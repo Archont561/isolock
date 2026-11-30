@@ -2,7 +2,7 @@
 id: decision-8
 title: 0.1 release scope review and support claim boundary
 date: '2026-11-25 16:00'
-status: proposed
+status: accepted
 ---
 
 ## Context
@@ -79,24 +79,34 @@ closes ISO-25.
 
 | Field | Value |
 | --- | --- |
-| Reviewer | *(pending)* |
-| Role | *(pending)* |
-| Date | *(pending)* |
+| Reviewer | Archont561 |
+| Role | Maintainer |
+| Date | 2026-11-30 |
 | Candidate commit reviewed | `a5fac17909bb288135268a9d80821f97d14440a8` |
 | CI run on that commit | [run 45974246760](https://github.com/Archont561/isolock/actions/runs/45974246760), success |
 | Non-publishing release rehearsal run | [run 46373192217](https://github.com/Archont561/isolock/actions/runs/46373192217), success, both publish jobs skipped, no tag created |
-| Decision | *(pending: GO / NO-GO / HOLD)* |
+| Decision | **GO** |
 
-The candidate and run fields are evidence and were filled from completed runs. Reviewer,
-role, date, and the verdict are judgement and remain pending: filling them is the act that
-closes ISO-25 AC #4.
+The candidate and run fields are evidence and were filled from completed runs. The
+verdict was given explicitly by the maintainer on 2026-11-30 and is recorded here; the
+reviewer name is the repository owner, which is the only maintainer identity this
+repository has recorded.
+
+One limitation belongs in the record rather than behind it. ISO-29 AC #3 asks for
+consumer-side verification of the candidate's checksums. That was not performed by
+re-hashing downloaded bytes: the drafting environment could not reach the artifact hosts,
+so every `gh run download` and `gh release download` failed with a transport error. What
+the record rests on instead is the pipeline's own `verify-release-assets` job, which
+downloads each artifact and checks it against `SHA256SUMS`, plus the SHA-256 digests
+GitHub independently records per release asset. That is attestation, not independent
+re-hashing, and it is weaker in one specific way: if the pipeline's verification step were
+wrong in the same way as the artifacts it produced, nothing in this record would catch it.
 
 Note that `v0.1.0` already exists at `dcdf545`, published before this review. This candidate
 is a later `main`. Rehearsing it does not disturb the existing tag, and the decision below
 therefore governs whether a further release claim may be made, not whether `v0.1.0` exists.
 
-Until every field above is filled by a person, this decision is `proposed`, ISO-25 AC #4
-stays open, and ISO-29 must not record a GO.
+Every field above is now filled, this decision is `accepted`, and ISO-25 AC #4 is closed.
 
 ## Verification performed while drafting
 
