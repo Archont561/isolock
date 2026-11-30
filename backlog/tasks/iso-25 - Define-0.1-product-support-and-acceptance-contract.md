@@ -73,3 +73,14 @@ cross-compilation exclusion is enforced rather than merely documented.
 `docs/content/docs/release-checklist.mdx` now requires decision-8 to be signed before ISO-29
 may record a GO, so the gate cannot close around an unsigned review. AC #4 closes when a
 maintainer fills the approval block; nothing in the repository does it on their behalf.
+
+Rehearsal evidence is now recorded. The release workflow was dispatched on `main` at
+`a5fac179` with `publish=false` and no tag, and it succeeded: acceptance, both per-profile
+jobs, all three native builds, standalone checksums and smokes, and Conda verification all
+passed, while both publication jobs skipped. `v0.1.0` still points at `dcdf545`; the
+rehearsal created no tag, which was verified directly rather than inferred from the run's
+success.
+
+Decision-8's candidate and run fields are filled from those runs. Reviewer, role, date, and
+the verdict remain pending, because those are judgement rather than evidence. AC #4 closes
+when a maintainer fills them.

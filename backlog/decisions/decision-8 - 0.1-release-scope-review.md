@@ -82,10 +82,18 @@ closes ISO-25.
 | Reviewer | *(pending)* |
 | Role | *(pending)* |
 | Date | *(pending)* |
-| Candidate commit reviewed | *(pending)* |
-| CI run on that commit | *(pending)* |
-| Non-publishing release rehearsal run | *(pending)* |
+| Candidate commit reviewed | `a5fac17909bb288135268a9d80821f97d14440a8` |
+| CI run on that commit | [run 45974246760](https://github.com/Archont561/isolock/actions/runs/45974246760), success |
+| Non-publishing release rehearsal run | [run 46373192217](https://github.com/Archont561/isolock/actions/runs/46373192217), success, both publish jobs skipped, no tag created |
 | Decision | *(pending: GO / NO-GO / HOLD)* |
+
+The candidate and run fields are evidence and were filled from completed runs. Reviewer,
+role, date, and the verdict are judgement and remain pending: filling them is the act that
+closes ISO-25 AC #4.
+
+Note that `v0.1.0` already exists at `dcdf545`, published before this review. This candidate
+is a later `main`. Rehearsing it does not disturb the existing tag, and the decision below
+therefore governs whether a further release claim may be made, not whether `v0.1.0` exists.
 
 Until every field above is filled by a person, this decision is `proposed`, ISO-25 AC #4
 stays open, and ISO-29 must not record a GO.
