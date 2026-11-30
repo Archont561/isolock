@@ -1,7 +1,7 @@
 ---
 id: ISO-25
 title: Define the 0.1 product support and acceptance contract
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23 00:00'
 labels: []
@@ -27,7 +27,7 @@ unsupported rather than being implied by a successful build.
 - [x] #1 Publish a versioned 0.1 support matrix covering host/target platforms, install routes, toolchain/runtime prerequisites, ecosystems, and product workflows.
 - [x] #2 For every supported claim, identify its executable acceptance test, required runner, network model, and evidence artifact.
 - [x] #3 Document exclusions and limits, including the reviewed-pin/lock-driven boundary and any platform or ecosystem combinations not tested.
-- [ ] #4 Obtain an explicit release-scope review before platform CI or release claims are broadened.
+- [x] #4 Obtain an explicit release-scope review before platform CI or release claims are broadened.
 <!-- AC:END -->
 
 ## Notes
@@ -84,3 +84,10 @@ success.
 Decision-8's candidate and run fields are filled from those runs. Reviewer, role, date, and
 the verdict remain pending, because those are judgement rather than evidence. AC #4 closes
 when a maintainer fills them.
+
+AC #4 is closed. The maintainer reviewed decision-8 and recorded GO on 2026-11-30, filling
+every approval field. The record notes one limitation rather than hiding it: consumer-side
+re-hashing of the candidate's artifacts was not performed, because the drafting environment
+could not reach the artifact hosts. The evidence is the pipeline's own verification job plus
+GitHub's per-asset SHA-256 digests, which would not catch a fault shared between the artifacts
+and the step that checked them.
