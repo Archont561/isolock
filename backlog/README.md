@@ -46,7 +46,7 @@ backlog/
 | **m-7** | Reviewed Ingestion and Storage Publication | `ISO-23`, `ISO-24` | Complete |
 | **m-8** | 0.1 Release Validation and Product Acceptance | `ISO-25` through `ISO-29` | Complete |
 | **m-9** | Adoption Ergonomics and Remaining Git Dependency Gaps | `ISO-30` through `ISO-36` | Complete |
-| **m-10** | Structural Clarity and Error Typing | `ISO-37` through `ISO-40` | To Do |
+| **m-10** | Structural Clarity and Error Typing | `ISO-37` through `ISO-41` | To Do |
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
@@ -61,7 +61,8 @@ acts on the 2026-12-02 source refactoring audit. The layering is already machine
 and complexity already bounded by clippy, so the tasks target what the gates cannot see: a
 duplicated commit validator whose copies have drifted (`ISO-37`), a `domain` directory that
 holds configuration rather than domain types (`ISO-38`), an unguarded crate graph
-(`ISO-39`), and a typed-error pattern for new code (`ISO-40`).
+(`ISO-39`), a typed-error pattern for new code (`ISO-40`), and a home for the one public error
+type that ships from an adapter file (`ISO-41`).
 
 **Previous:** [M9](milestones/m-9%20-%20m9-%E2%80%94-adoption-ergonomics-and-remaining-git-dependency-gaps.md)
 ranks correctness before ergonomics: transitive git dependencies (`ISO-30`), an actionable

@@ -103,11 +103,60 @@ Production files carrying large `#[cfg(test)]` blocks:
 largest file in the tree. The skill treats tests as specifications living at seams; mixing them
 into adapter files hides the adapter's actual size and discourages the `tdd` seam discipline.
 
+### `org-`: Type definitions are unevenly separated from the code that uses them
+
+The `refactor` skill's "Large Class/Module" smell is about one file knowing too much. Measured
+per file:
+
+| Measure | Result |
+| --- | --- |
+| Port traits with their own file | 12 of 12 |
+| Proxy adapters, one file per registry | `cargo`, `conda`, `npm`, `pypi` |
+| Largest type count in one file | 14, in `isolock-plan/src/profile/model.rs` |
+| Error enums outside a dedicated module | 4 of 4 |
+| `lib.rs` files carrying type definitions | 4 of 5 |
+
+Two conventions are held well and one is not.
+
+**Held: traits get their own file.** Every port in `src/application/ports/` is a separate
+module, and `RegistryAdapter` sits in `adapters/mod.rs` with one file per registry beside it.
+That is the convention carrying the most information, because a trait is a seam.
+
+**Held: related model types share a file.** `profile/model.rs` holds 14 types in 548 lines.
+Splitting `Profile`, `Artifact`, and `ArtifactKind` across files would scatter one vocabulary and
+make the model harder to read, not easier. Rust does not reward one type per file, and the `tdd`
+skill's seam rule is satisfied by the module boundary rather than by file count.
+
+**Not held: error enums live where the work happens.** All four error enums are declared inside a
+module that also does something else:
+
+| Error | File | File lines |
+| --- | --- | --- |
+| `CasError` | `isolock-cas/src/sharding.rs` | 657 |
+| `ExecutionError` | `infrastructure/execution/mod.rs` | 191 |
+| `CargoConfigError` | `infrastructure/execution/cargo.rs` | 89 |
+| `PixiConfigError` | `infrastructure/execution/pixi.rs` | 234 |
+
+`CasError` is the clear case. One file holds the error type, its `Display`, `Error`, and two
+`From` impls, `ShardManifest`, `ShardPart`, and the shard read and write functions. The error is
+re-exported from `lib.rs` and used in 40 places outside the module, so it is a public contract
+shipped from a file named for a storage layout. The code itself is fine; the file name
+understates what depends on it.
+
+`CargoConfigError` is the counter-example that keeps this honest: it is private to its module and
+used only there, so co-locating it is correct. The defect is a *public* error type sharing a file
+with heavy logic, not co-location itself.
+
+**Not held: `lib.rs` files do more than re-export.** `isolock-plan/src/lib.rs` is 402 lines with
+4 types and 11 functions; `isolock-cas/src/lib.rs` is 163 lines with 2 types and 10 functions. A
+`lib.rs` that defines behaviour becomes a place to put things that had no obvious home, which is
+how it grows.
+
 ### Missing: A consumer of the "layer boundaries" exit criterion
 
 No test or gate asserts the *crate* graph. The five `import_gate` rules cover paths
 inside `crates/isolock`. Nothing stops `isolock-plan` depending on `isolock-proxy`, which would
-invert the layering silently, because Cargo permits it and no rule forbids it.
+invert the layering with no warning, because Cargo permits it and no rule forbids it.
 
 ## Recommendations, in the order the skill's golden rules imply
 
@@ -119,7 +168,10 @@ invert the layering silently, because Cargo permits it and no rule forbids it.
    existing design most needs.
 4. **Defer the `Result<_, String>` conversion.** Large, touching 166 sites, and the current
    messages are load-bearing in tests. Do it with a typed error in new code first.
-5. **Leave function sizes alone.** Clippy already holds them at 70 lines and 15 complexity with
+5. **Give the public error types a home.** `CasError` ships from `sharding.rs` and is used 40
+   times outside it. A `cas/error.rs` costs one file and makes the contract findable. Leave
+   module-private errors such as `CargoConfigError` where they are.
+6. **Leave function sizes alone.** Clippy already holds them at 70 lines and 15 complexity with
    zero violations; a refactor here would be change for its own sake.
 
 ## Method and limits
@@ -128,6 +180,9 @@ Probes run: `alint` with an illegal domain import; `cargo clippy --workspace
 --all-targets` for complexity; `wc -l` and `grep -c` for file and function counts; `grep -r` for
 `Result<_, String>` and vocabulary location.
 
+Type-separation figures come from counting `pub struct`, `pub enum`, and `pub trait` per file and
+comparing that with `fn` and `impl` counts, not from reading every file whole.
+
 Not done: no dynamic analysis, no coverage-per-module measurement, and no review of
-`crates/isolock-proxy` beyond its dependency edges. Claims about the adapter layer rest on file
-inventory and the import gates, not on reading all 34 files.
+`crates/isolock-proxy` beyond its dependency edges and adapter layout. Claims about the adapter
+layer rest on file inventory and the import gates, not on reading all 34 files.

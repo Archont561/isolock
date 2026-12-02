@@ -21,6 +21,7 @@ defect behind it is absent.
 - [ ] No directory is named for a layer whose contents belong to another.
 - [ ] A crate that inverts the dependency direction fails a gate rather than compiling.
 - [ ] Typed errors exist for at least the newest code, so the pattern has a reference to copy.
+- [ ] Every public error type lives in a module named for the contract it represents.
 
 ## Scope boundaries
 
@@ -35,10 +36,14 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 - **ISO-38**: Rename or populate the domain layer - To Do.
 - **ISO-39**: Guard the crate dependency graph - To Do.
 - **ISO-40**: Introduce typed errors in new code - To Do.
+- **ISO-41**: Separate public error types from adapter logic - To Do.
 
 ## Status
 
-Registered 2026-12-02 from `backlog/audits/2026-12-02-source-refactoring-audit.md`. The audit
+Registered 2026-12-02 from `backlog/audits/2026-12-02-source-refactoring-audit.md`.
+ISO-41 was added after the first draft: a question about whether types and traits each get a
+file exposed that traits and model types already do, while every error enum sits inside a
+module that does other work. Only `CasError` is public, so only it is in scope. The audit
 probed each claim rather than reading it: an illegal domain import was added to confirm
 `domain-has-no-adapters` fails, and a full-workspace clippy run confirmed zero
 `too_many_lines` or `cognitive_complexity` violations at a 70-line, 15-complexity threshold. The
