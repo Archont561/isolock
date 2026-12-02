@@ -80,6 +80,10 @@ def acceptance(_: argparse.Namespace) -> None:
             "ingestion_profiles",
             "--test",
             "reviewed_ingestion",
+            "--test",
+            "cargo_git_dependencies",
+            "--test",
+            "cargo_git_materialize",
             "--offline",
         ]
     )

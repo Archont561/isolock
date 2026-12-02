@@ -153,6 +153,22 @@ resolve to. Requiring both means a moving tag cannot silently change which tree 
 }
 ```
 
+`Cargo.lock` must also record the full commit. Cargo writes `?rev=<ref>#<sha>`; when the
+reference is a tag, a branch, or an abbreviated commit, the lockfile pins nothing that can be
+verified, so planning stops. isolock never resolves a tag or branch to a commit, because a
+reference that moves is not a reviewed pin. The error names the crate, the offending
+reference, the repository, and the command that records the commit:
+
+```
+Cargo git dependency lib 0.1.0 from https://example.test/lib is pinned to v1.2.3, which
+is not a full lowercase commit. isolock does not resolve tags or branches, because a
+reference that moves is not a reviewed pin. Run `cargo update -p lib --precise <sha>` to
+record the exact commit, then pin it in the profile
+```
+
+Run that command, then put the resulting SHA in both `Cargo.lock` and the profile's
+`git.commit`. A lockfile with no resolved commit at all gets the same treatment.
+
 The ordering matters. `ingest` verifies bytes into the CAS, `plan` locks them, and `sync`
 materializes the profile:
 
