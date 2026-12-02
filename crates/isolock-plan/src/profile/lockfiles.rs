@@ -175,19 +175,24 @@ fn git_pin<'a>(
     version: &str,
     pins: &'a [CargoGitPin],
 ) -> Result<&'a CargoGitPin, String> {
-    let commit = full_commit(
-        origin
-            .precise()
-            .ok_or("Cargo git dependencies must be reviewed with a full commit in Cargo.lock")?,
-    )?;
+    let reference = origin
+        .precise()
+        .ok_or_else(|| unresolved_reference(origin, name, version))?;
+    let commit =
+        full_commit(reference).map_err(|_| unpinned_reference(origin, name, version, reference))?;
     let repository = origin.url().as_str().trim_end_matches('/');
     let candidates = pins
         .iter()
         .filter(|pin| pin.name == name && pin.version == version)
         .collect::<Vec<_>>();
     let [pin] = candidates.as_slice() else {
+        // Naming the repository matters for nested git dependencies: the reviewer
+        // already pinned one repository and needs to know which other one is missing.
         return Err(format!(
-            "Cargo git dependency {name} {version} requires exactly one reviewed pin"
+            "Cargo git dependency {name} {version} from {} requires exactly one reviewed pin, \
+             found {}",
+            origin.url().as_str().trim_end_matches('/'),
+            candidates.len()
         ));
     };
     if pin.commit != commit {
@@ -244,6 +249,46 @@ fn git_artifact(
         integrity: None,
         destinations: Vec::new(),
     })
+}
+
+/// Explains a lockfile entry that recorded a reference rather than a commit.
+///
+/// A pin that has to be resolved before it can be compared is not a pin, so the
+/// reference is never resolved. The message names the remedy instead.
+fn unresolved_reference(origin: &cargo_lock::SourceId, name: &str, version: &str) -> String {
+    format!(
+        "Cargo git dependency {name} {version} from {} has no resolved commit in Cargo.lock: {}. \
+         isolock never resolves a tag or branch, because a reference that moves is not a \
+         reviewed pin. Run `{}` to record the exact commit, then pin it in the profile",
+        repository_of(origin),
+        remedy(name),
+        remedy(name),
+    )
+}
+
+/// Explains a lockfile entry whose reference is a tag, branch, or abbreviated commit.
+fn unpinned_reference(
+    origin: &cargo_lock::SourceId,
+    name: &str,
+    version: &str,
+    reference: &str,
+) -> String {
+    format!(
+        "Cargo git dependency {name} {version} from {} is pinned to {reference}, which is not a \
+         full lowercase commit. isolock does not resolve tags or branches, because a reference \
+         that moves is not a reviewed pin. Run `{}` to record the exact commit, then pin it in \
+         the profile",
+        repository_of(origin),
+        remedy(name),
+    )
+}
+
+fn repository_of(origin: &cargo_lock::SourceId) -> String {
+    origin.url().as_str().trim_end_matches('/').to_owned()
+}
+
+fn remedy(name: &str) -> String {
+    format!("cargo update -p {name} --precise <sha>")
 }
 
 /// Rejects anything that is not already a full lowercase commit SHA.

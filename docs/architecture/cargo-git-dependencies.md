@@ -86,6 +86,15 @@ when it parses as `git+URL?rev=X#SHA` (or `?tag=` / `?branch=`), and **only the 
 `#SHA` fragment is authoritative**; it must be 40 or 64 hex digits. The query parameters are
 advisory provenance.
 
+**Decision (ISO-31): tags and branches are never resolved implicitly.** When the fragment is
+absent or is not a full lowercase commit, planning stops with a message naming the crate, the
+offending reference, the repository, and the `cargo update -p NAME --precise <sha>` command
+that records the commit. Resolving a tag would move the product toward implicit resolution,
+which the reviewed-artifact model excludes, and would make the reviewed bytes depend on
+whatever the tag pointed at when planning ran. Naming the remedy keeps the decision with the
+reviewer. This rejects rather than resolves: a reference that cannot be compared against a pin
+yields no artifact.
+
 `Artifact` needs no new fields. It already carries `metadata: serde_json::Value`,
 `integrity: Option<String>` and `destinations`, all `#[serde(default)]`, so a git artifact
 serialises as:
@@ -228,12 +237,16 @@ that get deleted.
 
 ## 8. Open questions
 
-- Should `branch = "main"` be permitted at plan time provided it resolves to a SHA, or
-  rejected as unreviewable? Resolving at plan time and storing only the SHA is consistent
-  with how `transport.rs` already treats a storage reference, but it does make the plan a
-  function of remote state at plan time.
+- **Resolved (ISO-31):** a `branch` or `tag` reference is rejected, not resolved. Planning
+  stops with a message naming the crate, the reference, the repository, and the
+  `cargo update -p NAME --precise <sha>` command. Resolving at plan time would make the
+  result a function of remote state and would let a moving reference decide which bytes are
+  reviewed.
 - Do we need to support `[patch]`-style substitutions from user lockfiles? Out of scope for
   the first increment, and §2 suggests they cannot work hermetically anyway.
-- Transitive git dependencies: a git crate's own `Cargo.lock` may pull further git sources.
-  `cargo vendor` vendors the whole graph, so ingestion must walk it rather than following
-  only first-level dependencies.
+- **Resolved (ISO-30):** nested git sources already work, because the planner iterates every
+  package in `Cargo.lock` rather than the app's direct dependencies, so a nested source gets
+  its own pin check, its own artifact, and its own commit-addressed vendor directory. A
+  missing pin fails at plan time with a message naming the crate and repository. The
+  `a_nested_git_dependency_materialises_twice_and_builds_offline` test proves it end to end
+  with both origin repositories deleted before the offline build.

@@ -206,7 +206,40 @@ fn a_lockfile_that_pins_only_a_branch_or_tag_is_rejected() {
     let source = lockfile(COMMIT).replace(&format!("?rev={COMMIT}#{COMMIT}"), "?rev=main#main");
     let profile = project.profile(&source, vec![pin("lib", "0.1.0", COMMIT, REPOSITORY)]);
     let error = project.plan(&profile).unwrap_err();
-    assert!(error.contains("full lowercase commit"), "{error}");
+    // The message must name the crate, the offending reference, and the remedy, so a
+    // reviewer can act on it without reading source.
+    assert!(error.contains("lib"), "{error}");
+    assert!(error.contains("main"), "{error}");
+    assert!(error.contains("cargo update -p lib --precise"), "{error}");
+    assert!(error.contains(REPOSITORY), "{error}");
+    // The reviewed-pin rationale, not only the format rule.
+    assert!(error.contains("not a reviewed pin"), "{error}");
+}
+
+#[test]
+fn a_lockfile_tag_reference_names_the_crate_and_remedy() {
+    let project = Project::new();
+    // `?tag=v1.2.3#v1.2.3`: a tag, which moves as the tag is re-pointed.
+    let source = lockfile(COMMIT).replace(&format!("?rev={COMMIT}#{COMMIT}"), "?tag=v1.2.3#v1.2.3");
+    let profile = project.profile(&source, vec![pin("lib", "0.1.0", COMMIT, REPOSITORY)]);
+    let error = project.plan(&profile).unwrap_err();
+    assert!(error.contains("lib"), "{error}");
+    assert!(error.contains("v1.2.3"), "{error}");
+    assert!(error.contains("cargo update -p lib --precise"), "{error}");
+    assert!(error.contains("not a reviewed pin"), "{error}");
+}
+
+#[test]
+fn a_lockfile_with_no_resolved_commit_names_the_crate_and_remedy() {
+    let project = Project::new();
+    // `?rev=main` with no fragment: Cargo recorded no resolved commit at all.
+    let source = lockfile(COMMIT).replace(&format!("?rev={COMMIT}#{COMMIT}"), "?rev=main");
+    let profile = project.profile(&source, vec![pin("lib", "0.1.0", COMMIT, REPOSITORY)]);
+    let error = project.plan(&profile).unwrap_err();
+    assert!(error.contains("lib"), "{error}");
+    assert!(error.contains("has no resolved commit"), "{error}");
+    assert!(error.contains("cargo update -p lib --precise"), "{error}");
+    assert!(error.contains("not a reviewed pin"), "{error}");
 }
 
 #[test]
@@ -257,4 +290,116 @@ checksum = "{}"
     assert_eq!(artifacts.len(), 1);
     assert_eq!(artifacts[0].filename, "serde-1.0.0.crate");
     assert_eq!(artifacts[0].metadata, serde_json::Value::Null);
+}
+
+// ---------------------------------------------------------------------------
+// ISO-30: a git crate that depends on a second git crate. The nested package
+// gets its own source in Cargo.lock, so it needs its own reviewed pin. These
+// fixtures reproduce what cargo_lock reports for `app -> outer(git) -> inner(git)`.
+// ---------------------------------------------------------------------------
+
+const OUTER_REPOSITORY: &str = "https://example.test/org/outer";
+const INNER_REPOSITORY: &str = "https://example.test/org/inner";
+const OUTER_COMMIT: &str = "1111111111111111111111111111111111111111";
+const INNER_COMMIT: &str = "2222222222222222222222222222222222222222";
+
+/// A lockfile with two distinct git sources plus one registry crate.
+fn nested_lockfile() -> String {
+    format!(
+        r#"version = 4
+
+[[package]]
+name = "app"
+version = "0.1.0"
+
+[[package]]
+name = "outer"
+version = "0.1.0"
+source = "git+{OUTER_REPOSITORY}?rev={OUTER_COMMIT}#{OUTER_COMMIT}"
+
+[[package]]
+name = "inner"
+version = "0.1.0"
+source = "git+{INNER_REPOSITORY}?rev={INNER_COMMIT}#{INNER_COMMIT}"
+
+[[package]]
+name = "serde"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "{checksum}"
+"#,
+        checksum = "a".repeat(64),
+    )
+}
+
+#[test]
+fn two_nested_git_sources_are_both_planned_from_their_own_pins() {
+    let project = Project::new();
+    let profile = project.profile(
+        &nested_lockfile(),
+        vec![
+            pin("outer", "0.1.0", OUTER_COMMIT, OUTER_REPOSITORY),
+            pin("inner", "0.1.0", INNER_COMMIT, INNER_REPOSITORY),
+        ],
+    );
+    let plans = project.plan(&profile).unwrap();
+    let artifacts = cargo_artifacts(&plans["rust"]);
+
+    // registry + outer + inner
+    assert_eq!(artifacts.len(), 3, "{artifacts:#?}");
+
+    let outer = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "outer")
+        .unwrap();
+    assert_eq!(outer.metadata["repository"], OUTER_REPOSITORY);
+    assert_eq!(outer.metadata["revision"], OUTER_COMMIT);
+
+    // The nested crate gets its own artifact and its own repository, not the outer's.
+    let inner = artifacts
+        .iter()
+        .find(|artifact| artifact.name == "inner")
+        .unwrap();
+    assert_eq!(inner.metadata["repository"], INNER_REPOSITORY);
+    assert_eq!(inner.metadata["revision"], INNER_COMMIT);
+    assert_ne!(inner.metadata["repository"], outer.metadata["repository"]);
+}
+
+#[test]
+fn a_nested_git_source_without_its_own_pin_fails_at_plan_time_and_names_it() {
+    let project = Project::new();
+    // Only the first-level crate is pinned, which is the reviewed state before
+    // ISO-30: the nested source does not inherit the outer crate's pin.
+    let profile = project.profile(
+        &nested_lockfile(),
+        vec![pin("outer", "0.1.0", OUTER_COMMIT, OUTER_REPOSITORY)],
+    );
+    let error = project.plan(&profile).unwrap_err();
+    assert!(error.contains("inner"), "{error}");
+    assert!(
+        error.contains("requires exactly one reviewed pin"),
+        "{error}"
+    );
+    // Naming the repository is what makes the message actionable here, since the
+    // reviewer must pin a different repo than the one they already reviewed.
+    assert!(error.contains(INNER_REPOSITORY), "{error}");
+}
+
+#[test]
+fn a_nested_git_source_pinned_to_the_wrong_repository_is_rejected() {
+    let project = Project::new();
+    let profile = project.profile(
+        &nested_lockfile(),
+        vec![
+            pin("outer", "0.1.0", OUTER_COMMIT, OUTER_REPOSITORY),
+            // Right commit, wrong repository: the pin would ship different bytes.
+            pin("inner", "0.1.0", INNER_COMMIT, OUTER_REPOSITORY),
+        ],
+    );
+    let error = project.plan(&profile).unwrap_err();
+    assert!(error.contains("inner"), "{error}");
+    assert!(
+        error.contains("does not match the lockfile repository"),
+        "{error}"
+    );
 }
