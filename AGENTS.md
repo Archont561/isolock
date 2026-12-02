@@ -12,7 +12,7 @@ This document governs agent-assisted development in `isolock`.
 1. **Airlock Separation**: All dependencies must be resolvable offline through CAS blobs on a reviewed `isolock/vN` storage generation (default `isolock/v1`).
 2. **Incremental Chores**: Publication within an active epoch uses linear `chore(deps): add ...` commits. Reviewed rollover atomically creates an orphan successor and an unchanged-tree source seal; old refs and code history are never rewritten.
 3. **No Tracked Blobs on `main`**: Binary blobs (`.conda`, `.tar.bz2`, `.whl`, `.tgz`, `.crate`) must never be committed to `main`.
-4. **Behavior Contracts**: User-facing promises must have an accompanying BDD scenario in `features/*.feature` with `rstest-bdd` step bindings.
+4. **Behavior Contracts**: User-facing promises must have an accompanying BDD scenario in `backlog/features/*.feature` with `rstest-bdd` step bindings.
 5. **No Network in CI**: Tests must run hermetically with `--offline`.
 6. **Pixi Inaccessibility Fallback**: Whenever `pixi` is inaccessible, missing from `PATH`, or fails in an unprovisioned environment, agents must run `bash scripts/restore.sh` to restore the locked developer sandbox.
 7. **Workflow Steps Stay Declarative**: Every `.github/workflows/` `run:` step is a single line that delegates to `tools/cli.py` through the `pixi run tools` task, a pixi task, or `scripts/restore.sh`. Multi-line logic belongs in `tools/*.py`.
