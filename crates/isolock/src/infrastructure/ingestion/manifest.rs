@@ -219,14 +219,11 @@ impl Artifact {
 
 /// Rejects anything that is not already a full lowercase commit SHA.
 ///
-/// Revisions may be abbreviated or symbolic; the *pin* may not, because a pin
-/// that has to be resolved to be compared is not a pin.
+/// The rule itself is shared; only the diagnostic is local, because an ingested
+/// manifest is rejecting a submitted artifact rather than explaining a lockfile
+/// remedy.
 pub fn full_commit(value: &str) -> Result<String, String> {
-    if !matches!(value.len(), 40 | 64)
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
+    if !isolock_core::is_full_commit(value) {
         return Err("invalid resolved Git commit".into());
     }
     Ok(value.to_owned())

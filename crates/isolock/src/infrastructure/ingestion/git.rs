@@ -563,11 +563,7 @@ pub(super) fn text(bytes: &[u8]) -> Result<&str, String> {
 
 pub(super) fn object_id(bytes: &[u8]) -> Result<String, String> {
     let value = text(bytes)?;
-    if !matches!(value.len(), 40 | 64)
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
+    if !isolock_core::is_full_commit(value) {
         return Err("invalid Git object ID".into());
     }
     Ok(value.into())

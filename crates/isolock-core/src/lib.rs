@@ -115,6 +115,22 @@ pub fn is_valid_semver(v: &str) -> bool {
     Semver::parse(v).is_ok()
 }
 
+/// Whether `value` is already a full lowercase commit SHA.
+///
+/// A revision may be abbreviated or symbolic; a *pin* may not, because a pin
+/// that has to be resolved before it can be compared is not a pin. The rule
+/// lives here so the two crates that pin commits enforce the same one. Each
+/// caller supplies its own diagnostic, because the audience differs: a lockfile
+/// planner is explaining a remedy to a reviewer, an ingestion manifest is
+/// rejecting a submitted artifact.
+#[must_use]
+pub fn is_full_commit(value: &str) -> bool {
+    matches!(value.len(), 40 | 64)
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +141,22 @@ mod tests {
         assert_eq!(version(), VERSION);
         assert!(is_valid_semver(VERSION));
         assert_eq!(Registry::Cargo.as_str(), "cargo");
+    }
+
+    #[test]
+    fn a_full_commit_is_exactly_40_or_64_lowercase_hex() {
+        assert!(is_full_commit("0123456789abcdef0123456789abcdef01234567"));
+        assert!(is_full_commit(&"a".repeat(64)));
+        // Abbreviated, uppercase, non-hex, empty, and oversized are all rejected.
+        for invalid in [
+            "0123456",
+            "0123456789ABCDEF0123456789ABCDEF01234567",
+            "0123456789abcdef0123456789abcdef0123456g",
+            "",
+            &"a".repeat(65),
+        ] {
+            assert!(!is_full_commit(invalid), "accepted {invalid:?}");
+        }
     }
 }
 
