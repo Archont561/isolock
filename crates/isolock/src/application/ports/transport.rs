@@ -18,14 +18,14 @@ pub trait ArtifactTransport {
     /// Resolves the configured source, optionally pinned to a locked identity.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when no source is configured, or the snapshot
+    /// Returns a [`crate::configuration::ConfigurationError`] when no source is configured, or the snapshot
     /// does not match the locked commit.
     fn snapshot(&self, locked: Option<&StorageIdentity>) -> UseCaseResult<Self::Snapshot>;
 
     /// Fetches the manifest graph into the store before any payload byte is copied.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when a manifest is missing, mismatched, or the
+    /// Returns a [`crate::configuration::ConfigurationError`] when a manifest is missing, mismatched, or the
     /// graph is inconsistent.
     fn fetch_graph(
         &self,
@@ -37,7 +37,7 @@ pub trait ArtifactTransport {
     /// Copies every reachable payload into CAS, returning how many were transferred.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when a payload is missing from the source or
+    /// Returns a [`crate::configuration::ConfigurationError`] when a payload is missing from the source or
     /// cannot be stored.
     fn fetch_blobs(
         &self,
@@ -49,7 +49,7 @@ pub trait ArtifactTransport {
     /// Writes the selected graph as an offline directory snapshot.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when a blob is absent or a file cannot be
+    /// Returns a [`crate::configuration::ConfigurationError`] when a blob is absent or a file cannot be
     /// written.
     fn export(
         &self,
@@ -66,30 +66,30 @@ pub trait BlobStore {
     /// Writes one verified manifest object into the store.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the object cannot be written.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the object cannot be written.
     fn write_manifest(&mut self, manifest: &ProfileManifest) -> UseCaseResult<()>;
 
     /// Reports whether CAS already holds a verified copy.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when CAS cannot be inspected.
+    /// Returns a [`crate::configuration::ConfigurationError`] when CAS cannot be inspected.
     fn holds(&self, digest: &Sha256Digest) -> UseCaseResult<bool>;
 
     /// Reads one blob's absolute path from the project CAS.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the blob is absent.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the blob is absent.
     fn path_of(&self, digest: &Sha256Digest) -> UseCaseResult<std::path::PathBuf>;
 
     /// Stores a file already verified under `digest`.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the bytes cannot be stored.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the bytes cannot be stored.
     fn put_file(&mut self, digest: &Sha256Digest, path: &Path) -> UseCaseResult<()>;
 
     /// Streams bytes into CAS under `digest`.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the bytes cannot be stored.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the bytes cannot be stored.
     fn put_reader(&mut self, digest: &Sha256Digest, reader: &mut dyn Read) -> UseCaseResult<()>;
 }

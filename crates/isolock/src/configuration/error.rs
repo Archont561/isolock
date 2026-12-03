@@ -8,11 +8,11 @@ use std::fmt;
 
 /// A rejected input or violated invariant, described for a person reading a diagnostic.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DomainError {
+pub struct ConfigurationError {
     message: String,
 }
 
-impl DomainError {
+impl ConfigurationError {
     /// Records a rejected value or violated invariant.
     #[must_use]
     pub fn new(message: impl Into<String>) -> Self {
@@ -34,22 +34,22 @@ impl DomainError {
     }
 }
 
-impl fmt::Display for DomainError {
+impl fmt::Display for ConfigurationError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.message)
     }
 }
 
-impl std::error::Error for DomainError {}
+impl std::error::Error for ConfigurationError {}
 
-impl From<String> for DomainError {
+impl From<String> for ConfigurationError {
     fn from(message: String) -> Self {
         Self::new(message)
     }
 }
 
-impl From<DomainError> for String {
-    fn from(error: DomainError) -> Self {
+impl From<ConfigurationError> for String {
+    fn from(error: ConfigurationError) -> Self {
         error.message
     }
 }

@@ -440,3 +440,32 @@ fn invalid_limits_are_rejected_before_listener_startup() {
     assert_eq!(legacy.limits, ProxyLimits::default());
     assert_eq!(legacy.mode, AirlockMode::LocalAirlock);
 }
+
+/// The bounds moved to `isolock-core` so configuration can name them without depending on this
+/// adapter crate. The re-export must stay the same type the proxy enforces, not a lookalike.
+#[test]
+fn proxy_limits_are_the_core_type_through_the_public_seam() {
+    let from_proxy: ProxyLimits = isolock_core::ProxyLimits::default();
+    assert_eq!(from_proxy, ProxyLimits::default());
+    assert!(isolock_core::ProxyLimits::default().validate().is_ok());
+
+    // Core now owns validation, so an out-of-range bound is rejected even when the caller never
+    // names `isolock_proxy`.
+    let too_small = isolock_core::ProxyLimits {
+        max_concurrency: 0,
+        ..isolock_core::ProxyLimits::default()
+    };
+    assert_eq!(
+        too_small.validate().unwrap_err().kind(),
+        std::io::ErrorKind::InvalidInput
+    );
+    assert!(
+        ProxyServer::bind(
+            ProxyConfig::default().with_limits(from_proxy),
+            AirlockPlan::new(),
+            InMemoryCas::new()
+        )
+        .is_ok(),
+        "the proxy must accept the core-owned bounds unchanged"
+    );
+}

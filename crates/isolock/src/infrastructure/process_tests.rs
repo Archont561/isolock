@@ -222,7 +222,7 @@ impl crate::application::ports::BlobStore for StreamSink {
         reader
             .read_to_end(&mut self.bytes)
             .map(|_| ())
-            .map_err(|error| crate::domain::DomainError::new(error.to_string()))
+            .map_err(|error| crate::configuration::ConfigurationError::new(error.to_string()))
     }
 }
 
@@ -231,7 +231,7 @@ fn the_materializer_accepts_an_injected_process_boundary() {
     let directory = temporary();
     let workspace = crate::infrastructure::profile_store::Workspace::new(
         directory.path(),
-        &crate::domain::Settings::default(),
+        &crate::configuration::Settings::default(),
     );
     let processes = FakeProcesses::new();
     let materializer = crate::infrastructure::FileMaterializer::new(workspace)

@@ -14,7 +14,7 @@ pub use publish::{publish, Publication};
 pub use roots::roots;
 
 use crate::application::ports::ProcessRunner;
-use crate::domain::Settings;
+use crate::configuration::Settings;
 use crate::infrastructure::profile_store::{self, StoreLease, Workspace};
 use manifest::Manifest;
 use std::path::Path;

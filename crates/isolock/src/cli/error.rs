@@ -3,12 +3,12 @@
 //! The mapping is deliberately narrow: every use-case failure is an execution failure, which
 //! `ExitPolicy::standard` renders as status 1, exactly as the string-typed implementation did.
 
-use crate::domain::DomainError;
+use crate::configuration::ConfigurationError;
 use clifacet::Failure;
 
 /// Converts one application failure into the CLI's failure category.
 #[must_use]
-pub fn execution(error: DomainError) -> Failure {
+pub fn execution(error: ConfigurationError) -> Failure {
     Failure::execution(error.message())
 }
 
@@ -26,7 +26,7 @@ mod tests {
 
     #[test]
     fn domain_failures_are_execution_failures_with_the_original_message() {
-        let failure = execution(DomainError::new("explicit --profile is required"));
+        let failure = execution(ConfigurationError::new("explicit --profile is required"));
         assert_eq!(failure.kind(), FailureKind::Execution);
         assert_eq!(failure.message(), "explicit --profile is required");
     }

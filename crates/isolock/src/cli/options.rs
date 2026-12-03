@@ -4,7 +4,7 @@
 //! [`LayeredOverrides`] before any use case sees it.
 
 use crate::application::ports::LayeredOverrides;
-use crate::domain::ProxyMode;
+use crate::configuration::ProxyMode;
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Default, clap::Args)]

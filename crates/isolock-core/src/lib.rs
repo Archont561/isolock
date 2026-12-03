@@ -109,6 +109,56 @@ impl Semver {
     }
 }
 
+/// Operational bounds for the loopback proxy; none of these affects artifact or plan
+/// identity, so they are configuration rather than a reviewed value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
+pub struct ProxyLimits {
+    /// Concurrent request workers (1–256); overload has no queue or extra worker.
+    pub max_concurrency: usize,
+    /// Absolute HTTP header deadline, including trickled bytes (1–60000 ms).
+    pub header_timeout_ms: u64,
+    /// Absolute wire-write deadline, including partial progress (1–60000 ms).
+    pub write_timeout_ms: u64,
+    /// Grace period after interrupting worker sockets (1–60000 ms).
+    pub shutdown_grace_ms: u64,
+}
+
+impl Default for ProxyLimits {
+    fn default() -> Self {
+        Self {
+            max_concurrency: 32,
+            header_timeout_ms: 5000,
+            write_timeout_ms: 5000,
+            shutdown_grace_ms: 2000,
+        }
+    }
+}
+
+impl ProxyLimits {
+    /// Validate resource bounds before binding a listener or starting workers.
+    ///
+    /// # Errors
+    /// Returns `InvalidInput` for zero/excessive concurrency or deadlines outside 1–60000 ms.
+    pub fn validate(&self) -> std::io::Result<()> {
+        if !(1..=256).contains(&self.max_concurrency)
+            || [
+                self.header_timeout_ms,
+                self.write_timeout_ms,
+                self.shutdown_grace_ms,
+            ]
+            .iter()
+            .any(|value| !(1..=60000).contains(value))
+        {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidInput,
+                "invalid proxy concurrency or deadline limits",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// Validates whether a given version string conforms to valid semver.
 #[must_use]
 pub fn is_valid_semver(v: &str) -> bool {
@@ -156,6 +206,81 @@ mod tests {
             &"a".repeat(65),
         ] {
             assert!(!is_full_commit(invalid), "accepted {invalid:?}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod proxy_limit_tests {
+    use super::ProxyLimits;
+
+    #[test]
+    fn default_bounds_are_valid_and_bounded() {
+        let limits = ProxyLimits::default();
+        assert_eq!(
+            limits,
+            ProxyLimits {
+                max_concurrency: 32,
+                header_timeout_ms: 5000,
+                write_timeout_ms: 5000,
+                shutdown_grace_ms: 2000,
+            }
+        );
+        assert!(limits.validate().is_ok());
+    }
+
+    #[test]
+    fn validate_rejects_out_of_range_bounds() {
+        let invalid = [
+            ProxyLimits {
+                max_concurrency: 0,
+                ..ProxyLimits::default()
+            },
+            ProxyLimits {
+                max_concurrency: 257,
+                ..ProxyLimits::default()
+            },
+            ProxyLimits {
+                header_timeout_ms: 0,
+                ..ProxyLimits::default()
+            },
+            ProxyLimits {
+                write_timeout_ms: 60_001,
+                ..ProxyLimits::default()
+            },
+            ProxyLimits {
+                shutdown_grace_ms: 0,
+                ..ProxyLimits::default()
+            },
+        ];
+        for limits in invalid {
+            let error = limits
+                .validate()
+                .expect_err("out-of-range bounds must be rejected");
+            assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+        }
+    }
+
+    #[test]
+    fn validate_accepts_the_closed_boundary_values() {
+        for limits in [
+            ProxyLimits {
+                max_concurrency: 1,
+                header_timeout_ms: 1,
+                write_timeout_ms: 1,
+                shutdown_grace_ms: 1,
+            },
+            ProxyLimits {
+                max_concurrency: 256,
+                header_timeout_ms: 60_000,
+                write_timeout_ms: 60_000,
+                shutdown_grace_ms: 60_000,
+            },
+        ] {
+            assert!(
+                limits.validate().is_ok(),
+                "boundary bounds {limits:?} must be accepted"
+            );
         }
     }
 }

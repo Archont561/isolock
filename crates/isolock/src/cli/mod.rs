@@ -17,7 +17,7 @@ use crate::application::use_cases::{
     garbage_collect, init_project, plan_profile, seed_manifest, serve_proxy, sync_profile,
     PlanOutcome, SeedPin,
 };
-use crate::domain::Settings;
+use crate::configuration::Settings;
 use clifacet::contract::ExitPolicy;
 use clifacet::policy::Policy;
 use clifacet::{App, Failure};
@@ -73,7 +73,9 @@ impl Isolock {
     fn reports_drift(outcome: &PlanOutcome, ci: bool) -> Result<String, Failure> {
         let text = view::plan(outcome, ci);
         if view::plan_fails_ci(outcome, ci) {
-            Err(error::execution(crate::domain::DomainError::new(text)))
+            Err(error::execution(
+                crate::configuration::ConfigurationError::new(text),
+            ))
         } else {
             Ok(text)
         }
@@ -99,8 +101,9 @@ fn context_from_cli(cli: &Isolock) -> Result<AppContext, Failure> {
 impl Isolock {
     /// Scaffold a minimal configuration and a reviewed manifest template.
     pub fn init(&self, #[clifacet(subcommand)] options: Init) -> Result<String, Failure> {
-        let seed = SeedPin::current()
-            .map_err(|message| error::execution(crate::domain::DomainError::new(message)))?;
+        let seed = SeedPin::current().map_err(|message| {
+            error::execution(crate::configuration::ConfigurationError::new(message))
+        })?;
         let outcome = init_project(
             self.context.root(),
             options.force,
@@ -108,7 +111,9 @@ impl Isolock {
             &options.platform,
             &seed,
         )
-        .map_err(|message| error::execution(crate::domain::DomainError::new(message)))?;
+        .map_err(|message| {
+            error::execution(crate::configuration::ConfigurationError::new(message))
+        })?;
         Ok(view::init(&outcome))
     }
 

@@ -21,7 +21,7 @@ impl CollectionReport {
     /// Renders the report exactly as the reviewed JSON document.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the report cannot be serialized.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the report cannot be serialized.
     pub fn render(&self) -> UseCaseResult<String> {
         let document = serde_json::json!({
             "roots": self.roots,
@@ -31,7 +31,7 @@ impl CollectionReport {
             "applied": self.applied,
         });
         serde_json::to_string_pretty(&document)
-            .map_err(|error| crate::domain::DomainError::new(error.to_string()))
+            .map_err(|error| crate::configuration::ConfigurationError::new(error.to_string()))
     }
 }
 
@@ -40,6 +40,6 @@ pub trait GarbageCollector {
     /// Runs one pass, deleting only when `apply` is set.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when no root exists or a registration is unsafe.
+    /// Returns a [`crate::configuration::ConfigurationError`] when no root exists or a registration is unsafe.
     fn collect(&self, roots: &[String], apply: bool) -> UseCaseResult<CollectionReport>;
 }

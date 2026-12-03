@@ -1,7 +1,7 @@
 //! Diffs the legacy `plan.json` against local CAS bytes behind the [`LegacyPlan`] port.
 
 use crate::application::ports::{DriftState, LegacyPlan, SessionSettings, UseCaseResult};
-use crate::domain::DomainError;
+use crate::configuration::ConfigurationError;
 use crate::infrastructure::execution;
 use isolock_cas::InMemoryCas;
 use isolock_plan::{
@@ -31,7 +31,8 @@ impl LegacyPlan for WorkspacePlan {
     }
 
     fn drift(&self) -> UseCaseResult<DriftState> {
-        let (expected, cas) = execution::inputs::load(&self.session).map_err(DomainError::new)?;
+        let (expected, cas) =
+            execution::inputs::load(&self.session).map_err(ConfigurationError::new)?;
         let current = available_in_cas(&expected, &cas);
         match check_plan_drift(&expected, &current) {
             PlanDrift::InSync => Ok(DriftState::InSync),
@@ -40,7 +41,8 @@ impl LegacyPlan for WorkspacePlan {
                 mismatched_digests,
             } => {
                 let missing = missing_artifacts(&expected, &current);
-                let commands = format_dispatch_commands(&missing).map_err(DomainError::new)?;
+                let commands =
+                    format_dispatch_commands(&missing).map_err(ConfigurationError::new)?;
                 let mut labels = Vec::new();
                 if !missing_names.is_empty() {
                     labels = missing

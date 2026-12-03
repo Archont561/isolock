@@ -8,7 +8,7 @@ use crate::application::ports::{
 };
 use crate::application::use_cases::plan;
 use crate::cli::error;
-use crate::domain::Settings;
+use crate::configuration::Settings;
 use crate::infrastructure::{
     config, execution, profile_store, FileMaterializer, FilePlanStore, FileTransport,
     FilesystemConfiguration, LoopbackProxy, ReviewedIngestion, WorkspacePlan,
@@ -149,12 +149,13 @@ impl AppContext {
         let graph = plan::locked_graph(&store, &self.settings, profile, platform)
             .map_err(error::execution)?;
         let manifest = graph.get(profile).ok_or_else(|| {
-            error::execution(crate::domain::DomainError::new(
+            error::execution(crate::configuration::ConfigurationError::new(
                 "selected profile is missing",
             ))
         })?;
-        execution::profile_session::prepare(&settings, manifest, &self.root)
-            .map_err(|message| error::execution(crate::domain::DomainError::new(message)))
+        execution::profile_session::prepare(&settings, manifest, &self.root).map_err(|message| {
+            error::execution(crate::configuration::ConfigurationError::new(message))
+        })
     }
 
     /// The legacy airlock plan adapter.

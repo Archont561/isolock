@@ -10,7 +10,7 @@ use crate::application::ports::{
     Materializer, PlanStore, ProfileGraph, ProxyRuntime, ProxySession as ChildSession, Recorded,
     SessionSettings, SourceSnapshot, UseCaseResult, WorkspaceSelection,
 };
-use crate::domain::{DomainError, Settings};
+use crate::configuration::{ConfigurationError, Settings};
 use isolock_cas::Sha256Digest;
 use isolock_plan::profile::{ProfileManifest, StorageIdentity, PROFILE_SCHEMA_VERSION};
 use std::cell::RefCell;
@@ -114,14 +114,14 @@ impl PlanStore for FakeStore {
     }
     fn load(&self, _profile: &str, _platform: &str) -> UseCaseResult<ProfileManifest> {
         if !self.locked {
-            return Err(DomainError::new(
+            return Err(ConfigurationError::new(
                 "no locked profile plan; run isolock plan --profile NAME --platform PLATFORM first",
             ));
         }
         self.graph
             .get("dev")
             .cloned()
-            .ok_or_else(|| DomainError::new("no locked profile plan"))
+            .ok_or_else(|| ConfigurationError::new("no locked profile plan"))
     }
     fn load_object(&self, _digest: &Sha256Digest) -> UseCaseResult<ProfileManifest> {
         self.load("dev", "linux-64")
@@ -250,7 +250,7 @@ impl ConfigProvenance for FakeProvenance {
         if path == "proxy.port" {
             Ok("proxy.port = 0\nsource: compiled defaults".into())
         } else {
-            Err(DomainError::new("unknown configuration path"))
+            Err(ConfigurationError::new("unknown configuration path"))
         }
     }
     fn render(&self) -> UseCaseResult<String> {
@@ -311,7 +311,7 @@ impl ChildSession for FakeChild {
     }
     fn close(self) -> UseCaseResult<()> {
         self.shutdown_error
-            .map_or(Ok(()), |message| Err(DomainError::new(message)))
+            .map_or(Ok(()), |message| Err(ConfigurationError::new(message)))
     }
 }
 
@@ -335,7 +335,7 @@ impl ProxyRuntime for FakeRuntime {
 
     fn start(&self) -> UseCaseResult<FakeChild> {
         if let Some(message) = self.start_error {
-            return Err(DomainError::new(message));
+            return Err(ConfigurationError::new(message));
         }
         Ok(FakeChild {
             shutdown_error: self.shutdown_error,

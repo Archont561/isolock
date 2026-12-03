@@ -1,6 +1,6 @@
 ---
 title: Layering and dependency rule
-description: The domain, application, adapter, and CLI layers of the isolock binary and the guardrails that keep them apart.
+description: The configuration, application, adapter, and CLI layers of the isolock binary and the guardrails that keep them apart.
 ---
 
 ## Why the binary has layers
@@ -13,28 +13,30 @@ tree, so they could only be tested by spawning the real binary.
 The binary now follows one dependency rule:
 
 ```text
-domain <- application <- infrastructure
+configuration <- application <- infrastructure
                ^
                |
           cli (clifacet adapter, composition root)
 ```
 
-An arrow means "may depend on." `domain` depends on nothing in this crate; `application`
-depends on `domain` and its own ports; `infrastructure` implements those ports; `cli` is the
+An arrow means "may depend on." `configuration` depends on no outer module in this crate;
+`application` depends on `configuration` and its own ports; `infrastructure` implements those ports; `cli` is the
 only module that names `clifacet`, and it is also the composition root.
 
 ## What each layer owns
 
 | Layer | Path | Owns | Never contains |
 | --- | --- | --- | --- |
-| Domain | `src/domain/` | Reviewed workspace value types (`Settings`, `Storage`, `Transport`, `ProxyMode`, `ProxySettings`), the schema version, and typed `DomainError`. | `clifacet`, `clap`, `figment`, file or process access, or any outer module. |
+| Configuration | `src/configuration/` | The reviewed workspace configuration model (`Settings`, `Storage`, `Transport`, `ProxyMode`, `ProxySettings`), the schema version, and typed `ConfigurationError`. Named for what it holds: the executable domain types live in the engine crates, so this layer is a configuration model rather than a domain layer. | `clifacet`, `clap`, `figment`, file or process access, or any outer module. |
 | Application | `src/application/ports/`, `src/application/use_cases/` | One function per workflow (`plan_profile`, `check_locked_profile`, `check_airlock_plan`, `fetch_profile`, `sync_profile`, `export_profile`, `seed_manifest`, `garbage_collect`, `exec_child`, `serve_proxy`, `check_configuration`, `show_configuration`, `explain_configuration`) plus the trait each one needs. | `clifacet`, `clap`, `figment`, `crate::cli`, `crate::infrastructure`, `std::env::args`, `current_dir`, printing, or spawning. |
 | Infrastructure | `src/infrastructure/` | The reviewed adapters: layered configuration loading, the plan store and CAS lease, directory and Git transport, materialization, ingestion and publication, the loopback proxy runtime, the legacy airlock diff. | `clifacet` or `clap`. |
 | CLI adapter | `src/cli/` | The `#[clifacet::app]`, `#[clifacet::commands]`, and `#[clifacet::group]` declarations, the `AppContext` composition root, outcome rendering, and failure mapping. | Plan diffing, CAS access, Git, transport, or configuration merging. |
 
 The reusable engines stay where they were: `isolock-core`, `isolock-cas`, `isolock-plan`, and
-`isolock-proxy` are still separate crates. `domain` re-uses `isolock_plan::Profile` and
-`isolock_proxy::ProxyLimits` instead of duplicating them, because both are already pure models.
+`isolock-proxy` are still separate crates. The configuration model re-uses `isolock_plan::Profile`
+instead of duplicating it. Proxy bounds are the exception: `ProxyLimits` and `ProxyLimits::validate`
+moved to `isolock-core`, and `isolock-proxy` re-exports them, so configuration names the bounds
+without depending on an adapter crate.
 
 ## Ports
 
@@ -73,7 +75,7 @@ as data (`ChildOutcome`), so a signalled child still maps to `128 + signal` exac
 `clifacet::App`, and `AppContext` is constructed lazily from the parsed root controller, so
 help, version, and usage errors never resolve configuration, open the store, or bind a
 listener. Every handler converts options into application data, calls one use case, and
-renders the typed outcome in `cli/view.rs`; `cli/error.rs` maps `DomainError` onto
+renders the typed outcome in `cli/view.rs`; `cli/error.rs` maps `ConfigurationError` onto
 `clifacet::Failure`. The child status `exec` must preserve travels through the context and the
 `after_success` hook, unchanged from the reviewed behaviour.
 
@@ -81,8 +83,8 @@ renders the typed outcome in `cli/view.rs`; `cli/error.rs` maps `DomainError` on
 
 Five blocking `.alint.yml` rules fail the quality gate, not just the reviewer:
 
-- `domain-has-no-adapters` forbids `clifacet`, `clap`, `figment`, and `crate::application`,
-  `crate::cli`, or `crate::infrastructure` anywhere under `src/domain/`.
+- `configuration-has-no-adapters` forbids `clifacet`, `clap`, `figment`, and `crate::application`,
+  `crate::cli`, or `crate::infrastructure` anywhere under `src/configuration/`.
 - `application-has-no-clifacet-or-adapters` forbids `clifacet`, `clap`, `figment`,
   `crate::cli`, and `crate::infrastructure` under `src/application/`.
 - `processes-only-in-the-process-adapter` forbids `std::process::Command` anywhere under

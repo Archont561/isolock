@@ -97,17 +97,6 @@ impl<'de> Deserialize<'de> for ProxyMode {
     }
 }
 
-impl From<ProxyMode> for isolock_proxy::ProxyConfig {
-    fn from(mode: ProxyMode) -> Self {
-        let mode = match mode {
-            ProxyMode::Connected => isolock_core::AirlockMode::Connected,
-            ProxyMode::Ci => isolock_core::AirlockMode::Ci,
-            ProxyMode::LocalAirlock => isolock_core::AirlockMode::LocalAirlock,
-        };
-        Self::new("127.0.0.1", 0, mode)
-    }
-}
-
 /// Proxy paths, mode, and the reviewed resource bounds.
 ///
 /// `limits` is the proxy crate's own value type: it is already a pure, validated model with no

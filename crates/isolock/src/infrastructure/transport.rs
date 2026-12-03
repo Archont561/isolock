@@ -1,7 +1,7 @@
 //! Selective directory transport and an explicitly reported full-snapshot Git fallback.
 
 use crate::application::ports::{BlobStore, ProcessRequest, ProcessRunner, UseCaseResult};
-use crate::domain::{DomainError, Storage, Transport};
+use crate::configuration::{ConfigurationError, Storage, Transport};
 use crate::infrastructure::profile_store;
 use isolock_cas::{FileStore, Sha256Digest};
 use isolock_plan::profile::{canonical_digest, ProfileManifest, StorageIdentity};
@@ -331,12 +331,12 @@ pub fn export(
 /// The transport port's fallible operations, expressed for `ArtifactTransport` adapters.
 ///
 /// # Errors
-/// Propagates the first transport failure as a [`DomainError`].
+/// Propagates the first transport failure as a [`ConfigurationError`].
 pub fn graph_for(
     processes: &dyn ProcessRunner,
     workspace: &mut dyn BlobStore,
     source: &Snapshot,
     digest: &Sha256Digest,
 ) -> UseCaseResult<BTreeMap<String, ProfileManifest>> {
-    fetch_graph(processes, workspace, source, digest).map_err(DomainError::new)
+    fetch_graph(processes, workspace, source, digest).map_err(ConfigurationError::new)
 }

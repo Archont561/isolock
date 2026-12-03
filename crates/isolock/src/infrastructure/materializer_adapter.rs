@@ -1,7 +1,7 @@
 //! Adapts profile materialization to the [`Materializer`] port.
 
 use crate::application::ports::{Materializer, ProcessRunner, ProfileGraph, UseCaseResult};
-use crate::domain::DomainError;
+use crate::configuration::ConfigurationError;
 use crate::infrastructure::materialize;
 use crate::infrastructure::process::SystemProcesses;
 use crate::infrastructure::profile_store::{self, Workspace};
@@ -50,22 +50,22 @@ impl Materializer for FileMaterializer {
             manifests,
             selected,
         )
-        .map_err(DomainError::new)
+        .map_err(ConfigurationError::new)
     }
 
     fn bootstrap_manifest(&self, manifest: &ProfileManifest) -> UseCaseResult<String> {
-        materialize::bootstrap_manifest(manifest).map_err(DomainError::new)
+        materialize::bootstrap_manifest(manifest).map_err(ConfigurationError::new)
     }
 
     fn write_seed(&self, manifest_path: &Path, contents: &str) -> UseCaseResult<()> {
         profile_store::write_file(manifest_path, contents.as_bytes(), false)
-            .map_err(DomainError::new)?;
+            .map_err(ConfigurationError::new)?;
         profile_store::write_file(
             &self.workspace.root.join(".isolock/bootstrap.sh"),
             include_bytes!("../../../../templates/bootstrap.sh"),
             false,
         )
-        .map_err(DomainError::new)
+        .map_err(ConfigurationError::new)
     }
 
     fn seed_path(&self, profile: &str, platform: &str) -> UseCaseResult<PathBuf> {

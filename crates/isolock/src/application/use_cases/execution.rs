@@ -34,7 +34,7 @@ impl ShutdownWarning {
 /// Runs a child command under a freshly started interceptor.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the command is empty or the session cannot
+/// Returns a [`crate::configuration::ConfigurationError`] when the command is empty or the session cannot
 /// start or run the child.
 pub fn exec_child<R: ProxyRuntime>(
     runtime: &R,
@@ -72,7 +72,7 @@ fn exit_status(outcome: ChildOutcome) -> ExitCode {
 /// Serves the locked registry snapshot on loopback until interrupted.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the listener cannot bind or fails.
+/// Returns a [`crate::configuration::ConfigurationError`] when the listener cannot bind or fails.
 pub fn serve_proxy<R: ProxyRuntime>(runtime: &R, progress: &mut dyn Progress) -> UseCaseResult<()> {
     let listener = runtime.bind()?;
     progress.line(&format!(
@@ -87,7 +87,7 @@ pub fn serve_proxy<R: ProxyRuntime>(runtime: &R, progress: &mut dyn Progress) ->
 mod tests {
     use super::*;
     use crate::application::ports::ProxySession as Session;
-    use crate::domain::DomainError;
+    use crate::configuration::ConfigurationError;
 
     struct FakeRuntime {
         status: ExitCode,
@@ -130,7 +130,7 @@ mod tests {
 
         fn close(self) -> UseCaseResult<()> {
             match self.shutdown {
-                Some(message) => Err(DomainError::new(message)),
+                Some(message) => Err(ConfigurationError::new(message)),
                 None => Ok(()),
             }
         }
@@ -156,7 +156,7 @@ mod tests {
 
         fn start(&self) -> UseCaseResult<FakeSession> {
             if self.fail_start {
-                return Err(DomainError::new("cannot start local proxy"));
+                return Err(ConfigurationError::new("cannot start local proxy"));
             }
             Ok(FakeSession {
                 status: self.status,

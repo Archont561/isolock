@@ -13,11 +13,11 @@ impl ChildCommand {
     /// Builds a command from the parsed trailing arguments.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when no program was supplied.
+    /// Returns a [`crate::configuration::ConfigurationError`] when no program was supplied.
     pub fn from_arguments(arguments: &[String]) -> UseCaseResult<Self> {
-        let (program, arguments) = arguments
-            .split_first()
-            .ok_or_else(|| crate::domain::DomainError::new("expected a child command"))?;
+        let (program, arguments) = arguments.split_first().ok_or_else(|| {
+            crate::configuration::ConfigurationError::new("expected a child command")
+        })?;
         Ok(Self {
             program: program.clone(),
             arguments: arguments.to_vec(),
@@ -35,14 +35,14 @@ pub trait ProxyRuntime {
     /// Binds the listener and prepares the child environment.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the plan cannot be read, the listener
+    /// Returns a [`crate::configuration::ConfigurationError`] when the plan cannot be read, the listener
     /// cannot bind, or the child environment cannot be prepared.
     fn start(&self) -> UseCaseResult<Self::Session>;
 
     /// Binds a listener that the caller then serves.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the plan cannot be read or the listener
+    /// Returns a [`crate::configuration::ConfigurationError`] when the plan cannot be read or the listener
     /// cannot bind.
     fn bind(&self) -> UseCaseResult<Self::Listener>;
 }
@@ -58,7 +58,7 @@ pub trait Listener {
     /// Accepts requests until the process is interrupted.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the listener fails.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the listener fails.
     fn serve(self) -> UseCaseResult<()>;
 }
 
@@ -76,12 +76,12 @@ pub trait Session {
     /// Runs the child and returns how it finished.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the child cannot be spawned or waited on.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the child cannot be spawned or waited on.
     fn run(&self, command: &ChildCommand) -> UseCaseResult<ChildOutcome>;
 
     /// Shuts the proxy down, reporting any failure for the caller to surface on stderr.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when shutdown fails.
+    /// Returns a [`crate::configuration::ConfigurationError`] when shutdown fails.
     fn close(self) -> UseCaseResult<()>;
 }

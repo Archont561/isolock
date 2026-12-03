@@ -5,7 +5,7 @@ use crate::application::ports::{
     ProfileGraph, Progress, UseCaseResult, WorkspaceSelection,
 };
 use crate::application::use_cases::plan::{locked_graph, require_present};
-use crate::domain::{DomainError, Settings, Transport};
+use crate::configuration::{ConfigurationError, Settings, Transport};
 use isolock_cas::Sha256Digest;
 use isolock_plan::profile::changed_input;
 use std::path::{Path, PathBuf};
@@ -53,7 +53,7 @@ pub struct SeedOutcome {
 /// Retrieves the selected manifest graph and its missing blobs.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when no plan is locked, the graph cannot be
+/// Returns a [`crate::configuration::ConfigurationError`] when no plan is locked, the graph cannot be
 /// fetched, or any artifact is still missing afterwards.
 pub fn fetch_profile<S: PlanStore, T: ArtifactTransport>(
     workspace: Workspace<'_, S, T>,
@@ -74,7 +74,7 @@ pub fn fetch_profile<S: PlanStore, T: ArtifactTransport>(
 /// Materializes the selected locked profile on this host.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the platform does not match the host, an
+/// Returns a [`crate::configuration::ConfigurationError`] when the platform does not match the host, an
 /// input changed, an artifact is missing, or materialization fails.
 pub fn sync_profile<S: PlanStore, T: ArtifactTransport, M: Materializer>(
     workspace: Workspace<'_, S, T>,
@@ -85,10 +85,10 @@ pub fn sync_profile<S: PlanStore, T: ArtifactTransport, M: Materializer>(
     let profile = workspace.selection.require_profile()?;
     let platform = workspace.selection.require_platform()?;
     let host = materializer.host_platform().ok_or_else(|| {
-        DomainError::new("profile materialization currently requires a supported POSIX host")
+        ConfigurationError::new("profile materialization currently requires a supported POSIX host")
     })?;
     if platform != host {
-        return Err(DomainError::new(
+        return Err(ConfigurationError::new(
             "selected seed platform does not match this host; host fallback is forbidden",
         ));
     }
@@ -96,14 +96,14 @@ pub fn sync_profile<S: PlanStore, T: ArtifactTransport, M: Materializer>(
     let (graph, transferred) = if offline {
         let graph = locked_graph(workspace.store, workspace.settings, profile, platform)?;
         if let Some(expected) = manifest {
-            let expected = Sha256Digest::parse(expected).map_err(DomainError::new)?;
+            let expected = Sha256Digest::parse(expected).map_err(ConfigurationError::new)?;
             if graph
                 .get(profile)
-                .ok_or_else(|| DomainError::new("profile is missing"))?
+                .ok_or_else(|| ConfigurationError::new("profile is missing"))?
                 .digest()?
                 != expected
             {
-                return Err(DomainError::new("selected manifest digest mismatch"));
+                return Err(ConfigurationError::new("selected manifest digest mismatch"));
             }
         }
         (graph, 0)
@@ -124,7 +124,7 @@ pub fn sync_profile<S: PlanStore, T: ArtifactTransport, M: Materializer>(
 /// Exports the selected locked profile to an offline directory snapshot.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the plan is not locked, an artifact is
+/// Returns a [`crate::configuration::ConfigurationError`] when the plan is not locked, an artifact is
 /// missing, or the snapshot cannot be written.
 pub fn export_profile<S: PlanStore, T: ArtifactTransport>(
     store: &S,
@@ -143,7 +143,7 @@ pub fn export_profile<S: PlanStore, T: ArtifactTransport>(
 /// Writes the reviewed POSIX seed manifest and bootstrap script.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the plan is not locked or a file cannot be
+/// Returns a [`crate::configuration::ConfigurationError`] when the plan is not locked or a file cannot be
 /// written.
 pub fn seed_manifest<S: PlanStore, M: Materializer>(
     store: &S,
@@ -179,7 +179,7 @@ fn retrieve<S: PlanStore, T: ArtifactTransport>(
     let settings = workspace.settings;
     let mut transferred = 0;
     let graph = if let Some(digest) = manifest {
-        let digest = Sha256Digest::parse(digest).map_err(DomainError::new)?;
+        let digest = Sha256Digest::parse(digest).map_err(ConfigurationError::new)?;
         let manifests = if settings.storage.source.is_none() {
             // A reviewed local bootstrap needs no remote merely because it pins its
             // already-available manifest explicitly.
@@ -189,11 +189,13 @@ fn retrieve<S: PlanStore, T: ArtifactTransport>(
             let mut blobs = StoreBlobs { store };
             transport.fetch_graph(&mut blobs, &source, &digest)?
         };
-        let selected = manifests
-            .get(profile)
-            .ok_or_else(|| DomainError::new("source does not contain the selected profile"))?;
+        let selected = manifests.get(profile).ok_or_else(|| {
+            ConfigurationError::new("source does not contain the selected profile")
+        })?;
         if selected.platform != platform || selected.digest()? != digest {
-            return Err(DomainError::new("selected manifest identity mismatch"));
+            return Err(ConfigurationError::new(
+                "selected manifest identity mismatch",
+            ));
         }
         crate::application::use_cases::plan::preflight(settings, &manifests)?;
         // Lock trust boundary before payload retrieval, even on the first restore.
@@ -209,9 +211,9 @@ fn retrieve<S: PlanStore, T: ArtifactTransport>(
             selected,
             actual
                 .get(profile)
-                .ok_or_else(|| DomainError::new("profile is missing"))?,
+                .ok_or_else(|| ConfigurationError::new("profile is missing"))?,
         )? {
-            return Err(DomainError::new(format!(
+            return Err(ConfigurationError::new(format!(
                 "Profile {profile}/{platform}: locked input changed: {path}"
             )));
         }
@@ -222,7 +224,7 @@ fn retrieve<S: PlanStore, T: ArtifactTransport>(
     };
     let selected = graph
         .get(profile)
-        .ok_or_else(|| DomainError::new("selected profile is missing"))?;
+        .ok_or_else(|| ConfigurationError::new("selected profile is missing"))?;
     if !store.missing(&graph)?.is_empty() {
         let source = transport.snapshot(Some(&selected.storage))?;
         // A source snapshot must supply the reviewed manifest before supplying any blob.
@@ -247,10 +249,10 @@ fn verify_inputs(root: &Path, manifests: &ProfileGraph) -> UseCaseResult<()> {
     for manifest in manifests.values() {
         for (path, digest) in &manifest.inputs {
             if isolock_cas::digest_file(&root.join(Path::new(path)))
-                .map_err(|_| DomainError::new("cannot verify local locked input"))?
+                .map_err(|_| ConfigurationError::new("cannot verify local locked input"))?
                 != *digest
             {
-                return Err(DomainError::new(format!(
+                return Err(ConfigurationError::new(format!(
                     "locked input changed before materialization: {path}"
                 )));
             }
@@ -296,7 +298,7 @@ impl<S: PlanStore> BlobStore for StoreBlobs<'_, S> {
 /// Reports unreachable CAS blobs; deletion requires an explicit apply.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when no root can be discovered or the shared CAS
+/// Returns a [`crate::configuration::ConfigurationError`] when no root can be discovered or the shared CAS
 /// registration is unsafe.
 pub fn garbage_collect<G: GarbageCollector>(
     collector: &G,
