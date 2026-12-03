@@ -1,8 +1,13 @@
 # Clean-architecture migration notes
 
-This note records the module move that introduced `domain`, `application`, `infrastructure`,
-and the `cli` adapter, and it is the place to look if a later reader wonders whether the
-command contract changed.
+This note records the module move that introduced the configuration model, `application`,
+`infrastructure`, and the `cli` adapter, and it is the place to look if a later reader wonders
+whether the command contract changed.
+
+The layer was called `domain` when this note was written. ISO-38 renamed it to `configuration`,
+because it held configuration records rather than product domain concepts. A directory named for
+a layer it is not invites exactly the confusion the audit found. Paths below keep their
+original spelling where they describe the move as it happened.
 
 ## Outcome
 

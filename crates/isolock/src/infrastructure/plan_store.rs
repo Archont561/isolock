@@ -3,7 +3,7 @@
 use crate::application::ports::{
     CollectionReport, GarbageCollector, LockGuard, PlanStore, ProfileGraph, UseCaseResult,
 };
-use crate::domain::{DomainError, Settings};
+use crate::configuration::{ConfigurationError, Settings};
 use crate::infrastructure::profile_store::{self, StoreLease, Workspace};
 use crate::infrastructure::transport;
 use isolock_cas::Sha256Digest;
@@ -45,7 +45,7 @@ impl FilePlanStore {
     /// Runs the conservative collector against explicit or discovered roots.
     ///
     /// # Errors
-    /// Returns a [`DomainError`] when no roots exist or the shared CAS registration is unsafe.
+    /// Returns a [`ConfigurationError`] when no roots exist or the shared CAS registration is unsafe.
     pub fn garbage_collect(
         &self,
         roots: &[String],
@@ -56,7 +56,8 @@ impl FilePlanStore {
         } else {
             roots
         };
-        profile_store::garbage_collect(&self.workspace, roots, apply).map_err(DomainError::new)
+        profile_store::garbage_collect(&self.workspace, roots, apply)
+            .map_err(ConfigurationError::new)
     }
 }
 
@@ -83,38 +84,44 @@ impl PlanStore for FilePlanStore {
     fn alias(&self, profile: &str, platform: &str) -> UseCaseResult<PathBuf> {
         self.workspace
             .alias(profile, platform)
-            .map_err(DomainError::new)
+            .map_err(ConfigurationError::new)
     }
 
     fn load(&self, profile: &str, platform: &str) -> UseCaseResult<ProfileManifest> {
         self.workspace
             .load(profile, platform)
-            .map_err(DomainError::new)
+            .map_err(ConfigurationError::new)
     }
 
     fn load_object(&self, digest: &Sha256Digest) -> UseCaseResult<ProfileManifest> {
-        self.workspace.load_object(digest).map_err(DomainError::new)
+        self.workspace
+            .load_object(digest)
+            .map_err(ConfigurationError::new)
     }
 
     fn graph(&self, manifest: ProfileManifest) -> UseCaseResult<ProfileGraph> {
-        self.workspace.graph(manifest).map_err(DomainError::new)
+        self.workspace
+            .graph(manifest)
+            .map_err(ConfigurationError::new)
     }
 
     fn save(&self, manifests: &ProfileGraph, capture_inputs: bool) -> UseCaseResult<()> {
         self.workspace
             .save(manifests, capture_inputs)
-            .map_err(DomainError::new)
+            .map_err(ConfigurationError::new)
     }
 
     fn missing(&self, manifests: &ProfileGraph) -> UseCaseResult<Vec<String>> {
-        self.workspace.missing(manifests).map_err(DomainError::new)
+        self.workspace
+            .missing(manifests)
+            .map_err(ConfigurationError::new)
     }
 
     fn verified(&self, digest: &Sha256Digest) -> UseCaseResult<bool> {
         self.workspace
             .cas
             .verified(digest)
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
     }
 
     fn put_file(&self, digest: &Sha256Digest, path: &Path) -> UseCaseResult<()> {
@@ -122,7 +129,7 @@ impl PlanStore for FilePlanStore {
             .cas
             .put_file(digest, path)
             .map(|_| ())
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
     }
 
     fn put_reader(
@@ -134,7 +141,7 @@ impl PlanStore for FilePlanStore {
             .cas
             .put_reader(digest, &mut &mut *reader)
             .map(|_| ())
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
     }
 
     fn blob_path(&self, digest: &Sha256Digest) -> PathBuf {
@@ -142,15 +149,15 @@ impl PlanStore for FilePlanStore {
     }
 
     fn save_object(&self, manifest: &ProfileManifest) -> UseCaseResult<()> {
-        let digest = manifest.digest().map_err(DomainError::new)?;
+        let digest = manifest.digest().map_err(ConfigurationError::new)?;
         profile_store::write_json(&self.workspace.object(&digest), manifest, true)
-            .map_err(DomainError::new)
+            .map_err(ConfigurationError::new)
     }
 
     fn lease(&self) -> UseCaseResult<Lease> {
         StoreLease::acquire(&self.workspace)
             .map(Lease)
-            .map_err(DomainError::new)
+            .map_err(ConfigurationError::new)
     }
 
     fn storage_identity(&self, locked: Option<&StorageIdentity>) -> UseCaseResult<StorageIdentity> {
@@ -160,7 +167,7 @@ impl PlanStore for FilePlanStore {
             &self.settings.storage,
             locked,
         )
-        .map_err(DomainError::new)
+        .map_err(ConfigurationError::new)
     }
 }
 

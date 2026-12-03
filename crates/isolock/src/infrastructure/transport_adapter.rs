@@ -3,7 +3,7 @@
 use crate::application::ports::{
     ArtifactTransport, BlobStore, ProcessRunner, ProfileGraph, SourceSnapshot, UseCaseResult,
 };
-use crate::domain::{DomainError, Settings};
+use crate::configuration::{ConfigurationError, Settings};
 use crate::infrastructure::process::SystemProcesses;
 use crate::infrastructure::transport::{self, Snapshot};
 use isolock_cas::Sha256Digest;
@@ -46,7 +46,7 @@ impl ArtifactTransport for FileTransport {
             locked,
         )
         .map(FetchedSnapshot)
-        .map_err(DomainError::new)
+        .map_err(ConfigurationError::new)
     }
 
     fn fetch_graph(
@@ -65,7 +65,7 @@ impl ArtifactTransport for FileTransport {
         manifests: &ProfileGraph,
     ) -> UseCaseResult<usize> {
         transport::fetch_blobs(self.processes.as_ref(), store, &source.0, manifests)
-            .map_err(DomainError::new)
+            .map_err(ConfigurationError::new)
     }
 
     fn export(
@@ -74,7 +74,7 @@ impl ArtifactTransport for FileTransport {
         manifests: &ProfileGraph,
         output: &Path,
     ) -> UseCaseResult<()> {
-        transport::export(store, manifests, output).map_err(DomainError::new)
+        transport::export(store, manifests, output).map_err(ConfigurationError::new)
     }
 }
 
@@ -107,7 +107,7 @@ mod tests {
     fn a_git_source_without_a_configured_source_is_rejected() {
         let temp = tempfile::tempdir().expect("temp dir");
         let mut settings = Settings::default();
-        settings.storage.transport = crate::domain::Transport::Git;
+        settings.storage.transport = crate::configuration::Transport::Git;
         let transport = FileTransport::new(temp.path(), &settings);
         assert!(transport.snapshot(None).is_err());
     }

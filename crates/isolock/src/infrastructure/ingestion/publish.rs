@@ -4,7 +4,7 @@ use super::epoch::{self, Policy};
 use super::git::Publisher;
 use super::manifest::{Artifact, Manifest};
 use crate::application::ports::{ProcessRunner, ProfileSnapshot, WorkspaceSelection};
-use crate::domain::Settings;
+use crate::configuration::Settings;
 use crate::infrastructure::profile_store::{StoreLease, Workspace};
 use isolock_plan::{AirlockPlan, PlannedArtifact};
 use std::path::Path;

@@ -3,7 +3,7 @@
 use crate::application::ports::{
     DriftState, LegacyPlan, PlanStore, ProfileGraph, UseCaseResult, WorkspaceSelection,
 };
-use crate::domain::{DomainError, Settings};
+use crate::configuration::{ConfigurationError, Settings};
 use isolock_plan::profile::{build_profiles, identifier, PlanRequest, ProfileManifest};
 
 /// What a plan command decided, rendered by the CLI adapter.
@@ -41,7 +41,7 @@ pub enum PlanOutcome {
 /// Builds and publishes a fresh plan for the selected profile and platform.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when an identifier is invalid, a locked input
+/// Returns a [`crate::configuration::ConfigurationError`] when an identifier is invalid, a locked input
 /// cannot be produced, or the plan cannot be written.
 pub fn plan_profile<S: PlanStore>(
     store: &S,
@@ -64,7 +64,7 @@ pub fn plan_profile<S: PlanStore>(
     store.save(&manifests, true)?;
     let manifest = manifests
         .get(profile)
-        .ok_or_else(|| DomainError::new("selected plan was not built"))?;
+        .ok_or_else(|| ConfigurationError::new("selected plan was not built"))?;
     let alias = store.alias(profile, platform)?;
     let missing = store.missing(&manifests)?.len();
     Ok(PlanOutcome::Planned {
@@ -79,7 +79,7 @@ pub fn plan_profile<S: PlanStore>(
 /// Checks that the locked graph matches the reviewed inputs and is fully present.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when an identifier is invalid, no plan is locked,
+/// Returns a [`crate::configuration::ConfigurationError`] when an identifier is invalid, no plan is locked,
 /// a locked input changed, or an artifact is missing.
 pub fn check_locked_profile<S: PlanStore>(
     store: &S,
@@ -101,10 +101,10 @@ pub fn check_locked_profile<S: PlanStore>(
 /// Reads the legacy airlock plan and reports whether it is satisfied.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the plan or CAS cannot be read.
+/// Returns a [`crate::configuration::ConfigurationError`] when the plan or CAS cannot be read.
 pub fn check_airlock_plan<L: LegacyPlan>(plan: &L) -> UseCaseResult<PlanOutcome> {
     if !plan.exists() {
-        return Err(DomainError::new(format!(
+        return Err(ConfigurationError::new(format!(
             "cannot evaluate lockfile drift: no airlock plan found at {}",
             plan.path()
         )));
@@ -165,10 +165,10 @@ pub(crate) fn locked_graph<S: PlanStore>(
     })?;
     let selected = actual
         .get(profile)
-        .ok_or_else(|| DomainError::new("selected profile is missing"))?;
+        .ok_or_else(|| ConfigurationError::new("selected profile is missing"))?;
     let changed = isolock_plan::profile::changed_input(&expected, selected)?;
     if let Some(path) = changed {
-        return Err(DomainError::new(format!(
+        return Err(ConfigurationError::new(format!(
             "Profile {profile}/{platform}: locked input changed: {path}"
         )));
     }
@@ -205,7 +205,7 @@ pub(crate) fn require_present<S: PlanStore>(
             labels.into_iter().collect::<Vec<_>>().join(", ")
         );
     }
-    Err(DomainError::new(report.trim_end().to_owned()))
+    Err(ConfigurationError::new(report.trim_end().to_owned()))
 }
 
 /// Proves each locked constituent still matches its reviewed configuration and inputs.
@@ -215,19 +215,22 @@ pub(crate) fn preflight(settings: &Settings, manifests: &ProfileGraph) -> UseCas
         actual.specification = settings
             .profiles
             .get(&expected.profile)
-            .ok_or_else(|| DomainError::new("locked profile was removed from configuration"))?
+            .ok_or_else(|| {
+                ConfigurationError::new("locked profile was removed from configuration")
+            })?
             .resolve(&expected.platform)?;
         if let Some(path) = isolock_plan::profile::changed_input(expected, &actual)? {
-            return Err(DomainError::new(format!(
+            return Err(ConfigurationError::new(format!(
                 "Profile {}/{}: locked input changed: {path}",
                 expected.profile, expected.platform
             )));
         }
         for (path, digest) in &expected.inputs {
-            let current = isolock_cas::digest_file(std::path::Path::new(path))
-                .map_err(|_| DomainError::new(format!("locked input is missing: inputs.{path}")))?;
+            let current = isolock_cas::digest_file(std::path::Path::new(path)).map_err(|_| {
+                ConfigurationError::new(format!("locked input is missing: inputs.{path}"))
+            })?;
             if &current != digest {
-                return Err(DomainError::new(format!(
+                return Err(ConfigurationError::new(format!(
                     "Profile {}/{}: locked input changed: inputs.{path}",
                     expected.profile, expected.platform
                 )));
@@ -244,5 +247,5 @@ pub(crate) fn selected<'a>(
 ) -> UseCaseResult<&'a ProfileManifest> {
     graph
         .get(profile)
-        .ok_or_else(|| DomainError::new("selected profile is missing"))
+        .ok_or_else(|| ConfigurationError::new("selected profile is missing"))
 }

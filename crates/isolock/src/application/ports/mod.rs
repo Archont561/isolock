@@ -34,7 +34,7 @@ pub use proxy_runtime::{
 };
 pub use transport::{ArtifactTransport, BlobStore, SourceSnapshot};
 
-use crate::domain::DomainError;
+use crate::configuration::ConfigurationError;
 
 /// The result type use cases speak in, so the CLI adapter owns message formatting.
-pub type UseCaseResult<T> = Result<T, DomainError>;
+pub type UseCaseResult<T> = Result<T, ConfigurationError>;

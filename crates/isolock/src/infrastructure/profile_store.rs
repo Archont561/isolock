@@ -1,6 +1,6 @@
 //! Immutable manifest objects, explicit GC roots, and serialized CAS mutations.
 
-use crate::domain::Settings;
+use crate::configuration::Settings;
 use crate::infrastructure::config;
 use isolock_cas::{FileStore, Sha256Digest};
 use isolock_plan::profile::{identifier, ProfileManifest};

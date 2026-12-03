@@ -1,7 +1,7 @@
 //! Loading layered configuration is an adapter concern; use cases receive typed values.
 
 use super::UseCaseResult;
-use crate::domain::Settings;
+use crate::configuration::Settings;
 
 /// The overrides an adapter extracted from argv, env, and defaults.
 ///
@@ -28,7 +28,7 @@ pub struct LayeredOverrides {
     /// The `--port` override.
     pub proxy_port: Option<u16>,
     /// The `--mode` override, already parsed by the adapter's value parser.
-    pub proxy_mode: Option<crate::domain::ProxyMode>,
+    pub proxy_mode: Option<crate::configuration::ProxyMode>,
     /// The `--max-concurrency` override.
     pub proxy_max_concurrency: Option<usize>,
 }
@@ -64,13 +64,13 @@ pub trait ConfigProvenance {
     /// Renders `path = value` plus the layer that supplied it.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the path is unknown or unsourced.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the path is unknown or unsourced.
     fn explain(&self, path: &str) -> UseCaseResult<String>;
 
     /// Renders the effective settings as the exact document the CLI prints.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the settings cannot be serialized.
+    /// Returns a [`crate::configuration::ConfigurationError`] when the settings cannot be serialized.
     fn render(&self) -> UseCaseResult<String>;
 }
 
@@ -89,7 +89,7 @@ pub trait ConfigurationProvider {
     /// Loads layers in reviewed precedence order.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when a layer is unreadable, an explicit
+    /// Returns a [`crate::configuration::ConfigurationError`] when a layer is unreadable, an explicit
     /// project file is missing, or the merged values violate the reviewed schema.
     fn load(&self, root: &std::path::Path) -> UseCaseResult<LoadedConfiguration<Self::Provenance>>;
 }
@@ -148,20 +148,20 @@ impl WorkspaceSelection {
     /// The reviewed profile name, or the message every profile use case reports.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when `--profile` was not supplied.
+    /// Returns a [`crate::configuration::ConfigurationError`] when `--profile` was not supplied.
     pub fn require_profile(&self) -> UseCaseResult<&str> {
-        self.profile
-            .as_deref()
-            .ok_or_else(|| crate::domain::DomainError::new("explicit --profile is required"))
+        self.profile.as_deref().ok_or_else(|| {
+            crate::configuration::ConfigurationError::new("explicit --profile is required")
+        })
     }
 
     /// The reviewed platform name, or the message every profile use case reports.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when `--platform` was not supplied.
+    /// Returns a [`crate::configuration::ConfigurationError`] when `--platform` was not supplied.
     pub fn require_platform(&self) -> UseCaseResult<&str> {
-        self.platform
-            .as_deref()
-            .ok_or_else(|| crate::domain::DomainError::new("explicit --platform is required"))
+        self.platform.as_deref().ok_or_else(|| {
+            crate::configuration::ConfigurationError::new("explicit --platform is required")
+        })
     }
 }

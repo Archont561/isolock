@@ -152,13 +152,13 @@ rules:
     message: "Comments in TOML, YAML, and INI configuration files must be at most one line."
 
   # The clean-architecture dependency rule, enforced in the blocking quality gate.
-  - id: domain-has-no-adapters
+  - id: configuration-has-no-adapters
     kind: import_gate
-    paths: "crates/isolock/src/domain/**/*.rs"
+    paths: "crates/isolock/src/configuration/**/*.rs"
     language: rust
     forbid: "^(clifacet|clap|figment|crate::(application|cli|infrastructure))"
     level: error
-    message: "The domain layer may not import clifacet, clap, figment, or any outer layer."
+    message: "The configuration model may not import clifacet, clap, figment, or any outer layer."
 
   - id: application-has-no-clifacet-or-adapters
     kind: import_gate

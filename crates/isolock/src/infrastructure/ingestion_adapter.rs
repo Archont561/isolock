@@ -3,7 +3,7 @@
 use crate::application::ports::{
     Ingestion, Publication, Selection, UseCaseResult, WorkspaceSelection,
 };
-use crate::domain::{DomainError, Settings};
+use crate::configuration::{ConfigurationError, Settings};
 use crate::infrastructure::ingestion;
 use crate::infrastructure::process::SystemProcesses;
 use std::path::{Path, PathBuf};
@@ -49,7 +49,7 @@ impl Ingestion for ReviewedIngestion {
             },
             download,
         })
-        .map_err(DomainError::new)
+        .map_err(ConfigurationError::new)
     }
 
     fn publish(&self, request: Publication<'_>) -> UseCaseResult<String> {
@@ -67,6 +67,6 @@ impl Ingestion for ReviewedIngestion {
                 packages: request.selection.packages,
             },
         })
-        .map_err(DomainError::new)
+        .map_err(ConfigurationError::new)
     }
 }

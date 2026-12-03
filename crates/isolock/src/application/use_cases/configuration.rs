@@ -12,7 +12,7 @@ pub struct ConfigurationOutcome {
 /// Validates the layered configuration and confirms the schema version.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when any layer is invalid.
+/// Returns a [`crate::configuration::ConfigurationError`] when any layer is invalid.
 pub fn check_configuration<P: ConfigurationProvider>(
     provider: &P,
     root: &std::path::Path,
@@ -29,7 +29,7 @@ pub fn check_configuration<P: ConfigurationProvider>(
 /// Renders the effective configuration as the reviewed settings document.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when any layer is invalid or cannot be rendered.
+/// Returns a [`crate::configuration::ConfigurationError`] when any layer is invalid or cannot be rendered.
 pub fn show_configuration<P: ConfigurationProvider>(
     provider: &P,
     root: &std::path::Path,
@@ -43,7 +43,7 @@ pub fn show_configuration<P: ConfigurationProvider>(
 /// Renders one configuration path together with the layer that supplied it.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the layer is invalid, the path is unknown,
+/// Returns a [`crate::configuration::ConfigurationError`] when the layer is invalid, the path is unknown,
 /// or the value has no provenance.
 pub fn explain_configuration<P: ConfigurationProvider>(
     provider: &P,

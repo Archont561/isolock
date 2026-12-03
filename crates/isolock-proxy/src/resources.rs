@@ -1,61 +1,12 @@
 //! Bounded request ownership, cancellation, socket deadlines, and shutdown accounting.
 
-use serde::{Deserialize, Serialize};
+use isolock_core::ProxyLimits;
 use std::io::{self, Write};
 use std::net::{Shutdown, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
-
-/// Operational resource bounds; none of these values affects artifact/plan identity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default, deny_unknown_fields, rename_all = "kebab-case")]
-pub struct ProxyLimits {
-    /// Concurrent request workers (1–256); overload has no queue or extra worker.
-    pub max_concurrency: usize,
-    /// Absolute HTTP header deadline, including trickled bytes (1–60000 ms).
-    pub header_timeout_ms: u64,
-    /// Absolute wire-write deadline, including partial progress (1–60000 ms).
-    pub write_timeout_ms: u64,
-    /// Grace period after interrupting worker sockets (1–60000 ms).
-    pub shutdown_grace_ms: u64,
-}
-
-impl Default for ProxyLimits {
-    fn default() -> Self {
-        Self {
-            max_concurrency: 32,
-            header_timeout_ms: 5000,
-            write_timeout_ms: 5000,
-            shutdown_grace_ms: 2000,
-        }
-    }
-}
-
-impl ProxyLimits {
-    /// Validate resource bounds before binding a listener or starting workers.
-    ///
-    /// # Errors
-    /// Returns `InvalidInput` for zero/excessive concurrency or deadlines outside 1–60000 ms.
-    pub fn validate(&self) -> io::Result<()> {
-        if !(1..=256).contains(&self.max_concurrency)
-            || [
-                self.header_timeout_ms,
-                self.write_timeout_ms,
-                self.shutdown_grace_ms,
-            ]
-            .iter()
-            .any(|value| !(1..=60000).contains(value))
-        {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "invalid proxy concurrency or deadline limits",
-            ));
-        }
-        Ok(())
-    }
-}
 
 /// Observable request accounting. Completed includes panics; detached is cumulative.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

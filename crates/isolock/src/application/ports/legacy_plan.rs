@@ -29,7 +29,7 @@ pub trait LegacyPlan {
     /// Compares the locked plan against local CAS.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the plan or CAS is unreadable, or a
+    /// Returns a [`crate::configuration::ConfigurationError`] when the plan or CAS is unreadable, or a
     /// dispatch command cannot be rendered.
     fn drift(&self) -> UseCaseResult<DriftState>;
 }

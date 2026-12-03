@@ -4,7 +4,7 @@ use crate::application::ports::{
     ChildCommand, ChildOutcome, Listener, ProxyRuntime, ProxySession, SessionSettings,
     UseCaseResult,
 };
-use crate::domain::DomainError;
+use crate::configuration::ConfigurationError;
 use crate::infrastructure::execution::{inputs, ExecutionSession};
 use isolock_proxy::ProxyServer;
 
@@ -28,13 +28,14 @@ impl ProxyRuntime for LoopbackProxy {
     fn start(&self) -> UseCaseResult<ChildSession> {
         ExecutionSession::start(&self.session)
             .map(ChildSession)
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
     }
 
     fn bind(&self) -> UseCaseResult<BoundListener> {
-        let (plan, cas) = inputs::load(&self.session).map_err(DomainError::new)?;
-        let server = ProxyServer::bind(self.session.proxy.clone(), plan, cas)
-            .map_err(|error| DomainError::new(format!("cannot bind loopback listener: {error}")))?;
+        let (plan, cas) = inputs::load(&self.session).map_err(ConfigurationError::new)?;
+        let server = ProxyServer::bind(self.session.proxy.clone(), plan, cas).map_err(|error| {
+            ConfigurationError::new(format!("cannot bind loopback listener: {error}"))
+        })?;
         let mode = format!("{:?}", self.session.proxy.mode);
         Ok(BoundListener { server, mode })
     }
@@ -58,7 +59,7 @@ impl Listener for BoundListener {
     fn serve(self) -> UseCaseResult<()> {
         self.server
             .serve()
-            .map_err(|error| DomainError::new(format!("listener failed: {error}")))
+            .map_err(|error| ConfigurationError::new(format!("listener failed: {error}")))
     }
 }
 
@@ -69,12 +70,12 @@ impl ProxySession for ChildSession {
     fn run(&self, command: &ChildCommand) -> UseCaseResult<ChildOutcome> {
         self.0
             .run(command)
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
     }
 
     fn close(self) -> UseCaseResult<()> {
         self.0
             .close()
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
     }
 }

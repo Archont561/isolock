@@ -31,7 +31,7 @@ pub trait Ingestion {
     /// Verifies and imports the selected batch, returning the operator-facing summary.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the manifest is invalid, a blob does not
+    /// Returns a [`crate::configuration::ConfigurationError`] when the manifest is invalid, a blob does not
     /// match its pin, or the store cannot be updated.
     fn ingest(
         &self,
@@ -44,7 +44,7 @@ pub trait Ingestion {
     /// Publishes already-verified reviewed artifacts to storage.
     ///
     /// # Errors
-    /// Returns a [`crate::domain::DomainError`] when the batch is unverified, the storage tip
+    /// Returns a [`crate::configuration::ConfigurationError`] when the batch is unverified, the storage tip
     /// moved, or publication fails.
     fn publish(&self, request: Publication<'_>) -> UseCaseResult<String>;
 }

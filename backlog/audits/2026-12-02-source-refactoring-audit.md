@@ -79,6 +79,14 @@ The enforced rule is real but guards a thin namespace. A directory named `domain
 configuration records misleads every future reader, which is a naming and `org-` defect even
 though it is not a layering violation. The types are coherent; the *label* is wrong.
 
+**Resolved by ISO-38.** The layer is now `src/configuration/`, and its gate is
+`configuration-has-no-adapters`. Populating it instead was rejected: the real domain types are
+in the engine crates *because* the rules that constrain them live there, so moving them into the
+binary would invert a healthy dependency. Deciding the rename also turned up a genuine layering
+inversion this audit missed, `Settings.proxy.limits` naming `isolock_proxy::ProxyLimits` from the
+innermost layer, which is fixed by moving the bounds to `isolock-core`. Paths and gate names
+elsewhere in this audit keep the spelling they had when the findings were written.
+
 ### `org-`: The structural split already exists, and it is not what a new one would add
 
 The layers you floated are already present:

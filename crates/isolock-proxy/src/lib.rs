@@ -11,7 +11,10 @@ pub use adapters::{
     default_adapters, AdapterRegistry, CargoAdapter, CondaAdapter, NpmAdapter, PypiAdapter,
     RegistryAdapter, RegistryContext, RegistryRouteAction,
 };
-pub use resources::{ProxyLimits, ProxyStats};
+/// The proxy re-exports the bounds it enforces, which now live in the core crate so
+/// configuration can name them without depending on this adapter.
+pub use isolock_core::ProxyLimits;
+pub use resources::ProxyStats;
 pub use server::{ProxyHandle, ProxyMonitor, ProxyServer};
 
 use isolock_core::AirlockMode;

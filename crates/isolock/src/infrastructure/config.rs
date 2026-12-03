@@ -1,14 +1,14 @@
 //! Layered configuration loading, validation, and provenance: the only Figment boundary.
 //!
-//! Values leave this module typed as [`crate::domain::Settings`]; the provenance payload stays
+//! Values leave this module typed as [`crate::configuration::Settings`]; the provenance payload stays
 //! adapter-internal so no use case can depend on Figment.
 
 use crate::application::ports::{
     ConfigProvenance, ConfigurationProvider, LayeredOverrides, LoadedConfiguration,
     SessionSettings, UseCaseResult,
 };
-use crate::domain::configuration::SCHEMA_VERSION;
-use crate::domain::{DomainError, ProxyMode, Settings};
+use crate::configuration::model::SCHEMA_VERSION;
+use crate::configuration::{ConfigurationError, ProxyMode, Settings};
 use figment::providers::{Env, Format, Serialized, Toml};
 use figment::value::{Dict, Map};
 use figment::{Figment, Metadata, Provider};
@@ -42,11 +42,11 @@ impl ConfigProvenance for Provenance {
         let value: serde_json::Value = self
             .figment
             .extract_inner(path)
-            .map_err(|_| DomainError::new("unknown configuration path"))?;
+            .map_err(|_| ConfigurationError::new("unknown configuration path"))?;
         let metadata = self
             .figment
             .find_metadata(path)
-            .ok_or_else(|| DomainError::new("configuration value has no provenance"))?;
+            .ok_or_else(|| ConfigurationError::new("configuration value has no provenance"))?;
         // Only validated, credential-free typed settings can reach rendering.
         Ok(format!(
             "{path} = {}\nsource: {}",
@@ -58,7 +58,7 @@ impl ConfigProvenance for Provenance {
     fn render(&self) -> UseCaseResult<String> {
         self.figment
             .extract::<Settings>()
-            .map_err(|error| DomainError::new(error.to_string()))
+            .map_err(|error| ConfigurationError::new(error.to_string()))
             .and_then(|settings| render_settings(&settings))
     }
 }
@@ -66,9 +66,10 @@ impl ConfigProvenance for Provenance {
 /// Serializes the effective settings exactly as the review view prints them.
 ///
 /// # Errors
-/// Returns a [`DomainError`] when the settings cannot be serialized.
+/// Returns a [`ConfigurationError`] when the settings cannot be serialized.
 pub fn render_settings(settings: &Settings) -> UseCaseResult<String> {
-    serde_json::to_string_pretty(settings).map_err(|error| DomainError::new(error.to_string()))
+    serde_json::to_string_pretty(settings)
+        .map_err(|error| ConfigurationError::new(error.to_string()))
 }
 
 /// Reads layered configuration from the filesystem and environment for one project root.
@@ -97,7 +98,7 @@ impl ConfigurationProvider for FilesystemConfiguration {
 /// Loads every layer for `root`, returning typed settings and provenance.
 ///
 /// # Errors
-/// Returns a [`DomainError`] when a layer is unreadable, an explicit project file is missing,
+/// Returns a [`ConfigurationError`] when a layer is unreadable, an explicit project file is missing,
 /// or the merged values violate the reviewed schema.
 pub fn load(
     root: &Path,
@@ -141,7 +142,7 @@ pub fn load(
     } else if overrides.project_config != Path::new("isolock.toml")
         && !overrides.project_config.as_os_str().is_empty()
     {
-        return Err(DomainError::new(
+        return Err(ConfigurationError::new(
             "explicit project configuration file does not exist",
         ));
     }
@@ -156,7 +157,7 @@ pub fn load(
     figment = merge_flags(figment, overrides)?;
     // Figment errors can include raw invalid values. Do not print those into CI diagnostics.
     let settings: Settings = figment.extract().map_err(|_| {
-        DomainError::new("invalid configuration: unknown fields, invalid TOML or values outside the typed schema")
+        ConfigurationError::new("invalid configuration: unknown fields, invalid TOML or values outside the typed schema")
     })?;
     validate(&settings)?;
     Ok(LoadedConfiguration {
@@ -168,10 +169,10 @@ pub fn load(
 fn validate_user_configuration(path: &Path) -> UseCaseResult<()> {
     let value: serde_json::Value = Figment::from(Toml::file(path))
         .extract()
-        .map_err(|_| DomainError::new("invalid user operational configuration"))?;
+        .map_err(|_| ConfigurationError::new("invalid user operational configuration"))?;
     let object = value
         .as_object()
-        .ok_or_else(|| DomainError::new("user operational configuration must be a table"))?;
+        .ok_or_else(|| ConfigurationError::new("user operational configuration must be a table"))?;
     if object
         .keys()
         .any(|key| !matches!(key.as_str(), "storage" | "gc" | "proxy"))
@@ -188,7 +189,7 @@ fn validate_user_configuration(path: &Path) -> UseCaseResult<()> {
                     .any(|key| !matches!(key.as_str(), "port" | "limits" | "cargo-home"))
             })
     {
-        return Err(DomainError::new(
+        return Err(ConfigurationError::new(
             "user configuration may only set operational CAS paths, GC roots, and proxy paths/limits/port",
         ));
     }
@@ -222,7 +223,7 @@ fn merge_environment(mut figment: Figment, profile: Option<&str>) -> UseCaseResu
         };
         if let Some(path) = path {
             if mapped.insert(path.clone(), variable.clone()).is_some() {
-                return Err(DomainError::new(
+                return Err(ConfigurationError::new(
                     "multiple environment variables override the same configuration key",
                 ));
             }
@@ -240,8 +241,8 @@ fn merge_environment(mut figment: Figment, profile: Option<&str>) -> UseCaseResu
 }
 
 fn profile_key(profile: Option<&str>, key: &str) -> UseCaseResult<String> {
-    let profile =
-        profile.ok_or_else(|| DomainError::new("profile-specific overrides require --profile"))?;
+    let profile = profile
+        .ok_or_else(|| ConfigurationError::new("profile-specific overrides require --profile"))?;
     identifier(profile)?;
     Ok(format!("profiles.{profile}.{key}"))
 }
@@ -253,7 +254,7 @@ fn merge_flags(mut figment: Figment, flags: &LayeredOverrides) -> UseCaseResult<
             "storage.cas-dir".into(),
             value
                 .to_str()
-                .ok_or_else(|| DomainError::new("CAS path is not UTF-8"))?
+                .ok_or_else(|| ConfigurationError::new("CAS path is not UTF-8"))?
                 .into(),
         ));
     }
@@ -294,7 +295,7 @@ fn merge_proxy_flags(mut figment: Figment, flags: &LayeredOverrides) -> UseCaseR
                 .proxy_mode
                 .map(serde_json::to_value)
                 .transpose()
-                .map_err(|_| DomainError::new("cannot serialize proxy mode"))?,
+                .map_err(|_| ConfigurationError::new("cannot serialize proxy mode"))?,
             "mode",
         ),
         (
@@ -316,10 +317,12 @@ fn merge_proxy_flags(mut figment: Figment, flags: &LayeredOverrides) -> UseCaseR
 
 fn validate(settings: &Settings) -> UseCaseResult<()> {
     if settings.schema_version != SCHEMA_VERSION {
-        return Err(DomainError::new("unsupported configuration schema-version"));
+        return Err(ConfigurationError::new(
+            "unsupported configuration schema-version",
+        ));
     }
     if settings.storage.cas_dir.as_os_str().is_empty() {
-        return Err(DomainError::new("storage.cas-dir cannot be empty"));
+        return Err(ConfigurationError::new("storage.cas-dir cannot be empty"));
     }
     if let Some(source) = &settings.storage.source {
         public_source(source)?;
@@ -328,7 +331,7 @@ fn validate(settings: &Settings) -> UseCaseResult<()> {
         || settings.storage.reference.starts_with('-')
         || settings.storage.reference.contains(['\0', '\n', '\r'])
     {
-        return Err(DomainError::new("invalid storage reference"));
+        return Err(ConfigurationError::new("invalid storage reference"));
     }
     validate_proxy(&settings.proxy)?;
     for root in &settings.gc.roots {
@@ -336,7 +339,7 @@ fn validate(settings: &Settings) -> UseCaseResult<()> {
     }
     for (name, profile) in &settings.profiles {
         if profile.platforms.is_empty() {
-            return Err(DomainError::new(format!(
+            return Err(ConfigurationError::new(format!(
                 "profile {name} must declare platforms"
             )));
         }
@@ -345,7 +348,7 @@ fn validate(settings: &Settings) -> UseCaseResult<()> {
         }
         for child in &profile.compose {
             if !settings.profiles.contains_key(child) {
-                return Err(DomainError::new(format!(
+                return Err(ConfigurationError::new(format!(
                     "profile {name} references an unknown constituent"
                 )));
             }
@@ -363,13 +366,13 @@ fn validate(settings: &Settings) -> UseCaseResult<()> {
     Ok(())
 }
 
-fn validate_proxy(proxy: &crate::domain::ProxySettings) -> UseCaseResult<()> {
+fn validate_proxy(proxy: &crate::configuration::ProxySettings) -> UseCaseResult<()> {
     proxy
         .limits
         .validate()
-        .map_err(|error| DomainError::new(error.to_string()))?;
+        .map_err(|error| ConfigurationError::new(error.to_string()))?;
     if proxy.plan.as_os_str().is_empty() || proxy.cargo_home.as_os_str().is_empty() {
-        return Err(DomainError::new(
+        return Err(ConfigurationError::new(
             "proxy plan and Cargo home paths cannot be empty",
         ));
     }
@@ -386,11 +389,11 @@ fn validate_composition(
         return Ok(());
     }
     if !active.insert(name.into()) {
-        return Err(DomainError::new("profile composition cycle"));
+        return Err(ConfigurationError::new("profile composition cycle"));
     }
     for child in &profiles
         .get(name)
-        .ok_or_else(|| DomainError::new("unknown constituent profile"))?
+        .ok_or_else(|| ConfigurationError::new("unknown constituent profile"))?
         .compose
     {
         validate_composition(child, profiles, active, complete)?;
@@ -403,7 +406,7 @@ fn validate_composition(
 /// Projects validated settings into the absolute paths an execution session needs.
 ///
 /// # Errors
-/// Returns a [`DomainError`] when configuration cannot be serialized for provenance lookup.
+/// Returns a [`ConfigurationError`] when configuration cannot be serialized for provenance lookup.
 pub fn session(
     root: &Path,
     loaded: &LoadedConfiguration<Provenance>,
@@ -431,7 +434,7 @@ pub fn session(
     })
 }
 
-fn proxy_config(proxy: &crate::domain::ProxySettings) -> isolock_proxy::ProxyConfig {
+fn proxy_config(proxy: &crate::configuration::ProxySettings) -> isolock_proxy::ProxyConfig {
     let mode = match proxy.mode {
         ProxyMode::Connected => isolock_core::AirlockMode::Connected,
         ProxyMode::Ci => isolock_core::AirlockMode::Ci,

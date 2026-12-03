@@ -115,7 +115,7 @@ pub fn seed(outcome: &SeedOutcome) -> String {
 /// Renders a collection report.
 ///
 /// # Errors
-/// Returns a [`crate::domain::DomainError`] when the report cannot be serialized.
+/// Returns a [`crate::configuration::ConfigurationError`] when the report cannot be serialized.
 pub fn collection(report: &CollectionReport) -> crate::application::UseCaseResult<String> {
     report.render()
 }
