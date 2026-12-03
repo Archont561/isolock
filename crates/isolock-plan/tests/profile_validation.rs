@@ -194,7 +194,14 @@ fn manifests_validate_schema_storage_destinations_and_derivation_identity() {
 
 #[test]
 fn git_storage_requires_a_full_immutable_hexadecimal_commit() {
-    for commit in ["short".to_owned(), "z".repeat(40)] {
+    // Uppercase hex is the same commit as its lowercase form, so accepting it
+    // would let one revision produce two spellings of one immutable identity.
+    for commit in [
+        "short".to_owned(),
+        "z".repeat(40),
+        "A".repeat(40),
+        "0123456789ABCDEF0123456789ABCDEF01234567".to_owned(),
+    ] {
         let mut candidate = manifest(StorageIdentity::default());
         candidate.storage = StorageIdentity {
             kind: "git".into(),

@@ -17,7 +17,7 @@ defect behind it is absent.
 
 ## Exit criteria
 
-- [ ] One commit validator exists, with one message per caller context.
+- [x] One commit validator exists, with one message per caller context.
 - [ ] No directory is named for a layer whose contents belong to another.
 - [ ] A crate that inverts the dependency direction fails a gate rather than compiling.
 - [ ] Typed errors exist for at least the newest code, so the pattern has a reference to copy.
@@ -32,7 +32,7 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 
 ## Tasks
 
-- **ISO-37**: Share one commit validator across the crate boundary - To Do.
+- **ISO-37**: Share one commit validator across the crate boundary - Done.
 - **ISO-38**: Rename or populate the domain layer - To Do.
 - **ISO-39**: Guard the crate dependency graph - To Do.
 - **ISO-40**: Introduce typed errors in new code - To Do.
@@ -48,3 +48,9 @@ probed each claim rather than reading it: an illegal domain import was added to 
 `domain-has-no-adapters` fails, and a full-workspace clippy run confirmed zero
 `too_many_lines` or `cognitive_complexity` violations at a 70-line, 15-complexity threshold. The
 duplication it reports has already drifted, which is why it ranks first.
+
+ISO-37 closed and reported more than the task asked for. The task named two duplicated copies;
+acting on it found six, spread across four crates, because the audit had searched by function name
+and the copies share only a predicate. Two of the six accepted uppercase hex, so the drift had
+produced a correctness defect: an immutable storage identity with two admissible spellings. The
+shared predicate fixes both the duplication and the drift, and a sabotage-checked test holds it.

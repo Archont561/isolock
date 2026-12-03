@@ -125,7 +125,10 @@ fn git_snapshot(
     .map_err(|_| "Git commit is not UTF-8")?
     .trim()
     .to_owned();
-    if !matches!(commit.len(), 40 | 64) || !commit.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+    // Shares the rule with the pin validators, which also require lowercase: an
+    // uppercase SHA is the same commit, so accepting it would let the same
+    // revision produce two spellings of one snapshot.
+    if !isolock_core::is_full_commit(&commit) {
         return Err("invalid resolved Git commit".into());
     }
     Ok(Snapshot::Git { repository, commit })

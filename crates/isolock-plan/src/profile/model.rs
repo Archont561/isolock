@@ -234,10 +234,11 @@ impl ProfileManifest {
         if self.storage.kind == "git"
             && (self.storage.repository.is_none()
                 || self.storage.reference.is_none()
-                || self.storage.commit.as_ref().is_none_or(|commit| {
-                    !matches!(commit.len(), 40 | 64)
-                        || !commit.bytes().all(|byte| byte.is_ascii_hexdigit())
-                }))
+                || self
+                    .storage
+                    .commit
+                    .as_ref()
+                    .is_none_or(|commit| !isolock_core::is_full_commit(commit)))
         {
             return Err("Git profile plans require an immutable storage commit".into());
         }

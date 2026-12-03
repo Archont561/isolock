@@ -38,17 +38,32 @@ large, not because one function knows everything.
 
 ### `core-dry`: One validation duplicated across a crate boundary
 
-`full_commit` exists twice with identical bodies:
+**Corrected 2026-12-02 while acting on this finding.** The first count was two copies.
+Six copies exist, in four crates:
 
-- `crates/isolock/src/infrastructure/ingestion/manifest.rs:224`
-- `crates/isolock-plan/src/profile/lockfiles.rs:251`, where it is private
+| Location | Rule enforced |
+| --- | --- |
+| `infrastructure/ingestion/manifest.rs` | 40/64, lowercase |
+| `infrastructure/ingestion/git.rs` | 40/64, lowercase |
+| `infrastructure/ingestion/git_dependency.rs` | 40/64, lowercase |
+| `infrastructure/transport.rs` | 40/64, **any case** |
+| `isolock-plan/src/profile/lockfiles.rs` | 40/64, lowercase |
+| `isolock-plan/src/profile/model.rs` | 40/64, **any case** |
 
-Both assert the same rule: length 40 or 64, lowercase hex. They differ only in message:
-`"invalid resolved Git commit"` against
-`"Cargo git dependencies require a full lowercase commit, not a tag or branch"`. The divergence is not
-deliberate: the same rejected input produces two different diagnostics depending on which
-crate validated it. This is the classic duplication the skill warns about, and here it has
-already drifted.
+The drift is not only cosmetic. Two copies accepted uppercase hex, so the same commit had two
+admissible spellings and a plan could record an immutable identity that its own validator would
+reject on a later pass. `transport.rs` and `model.rs` also accepted any case in a field the docs
+describe as a full lowercase commit.
+
+The messages differed too: `invalid resolved Git commit`, `invalid Git object ID`,
+`Cargo git dependencies require a full lowercase commit, not a tag or branch`,
+`Cargo git dependency did not resolve to a full commit`, and
+`Git profile plans require an immutable storage commit`. Those differences are legitimate, since
+each caller has a different audience, so the shared rule keeps them and only removes the
+duplicated predicate.
+
+The original finding also undercounted because the search was by function name. The copies do not
+share a name; only the predicate does.
 
 ### `core-separation-of-concerns`: The domain layer does not hold the domain
 

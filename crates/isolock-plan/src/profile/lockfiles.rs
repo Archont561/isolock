@@ -292,12 +292,11 @@ fn remedy(name: &str) -> String {
 }
 
 /// Rejects anything that is not already a full lowercase commit SHA.
+///
+/// The rule is shared with ingestion; the message is local because a planner is
+/// explaining a remedy to a reviewer.
 fn full_commit(value: &str) -> Result<String, String> {
-    if !matches!(value.len(), 40 | 64)
-        || !value
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
+    if !isolock_core::is_full_commit(value) {
         return Err(
             "Cargo git dependencies require a full lowercase commit, not a tag or branch".into(),
         );

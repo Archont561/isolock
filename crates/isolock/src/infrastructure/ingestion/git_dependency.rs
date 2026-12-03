@@ -230,11 +230,7 @@ fn resolved(processes: &dyn ProcessRunner, repository: &Path) -> Result<String, 
     let commit = String::from_utf8(bytes)
         .map_err(|_| ValidationError("Cargo git dependency commit is not UTF-8".into()))?;
     let commit = commit.trim().to_owned();
-    if !matches!(commit.len(), 40 | 64)
-        || !commit
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase())
-    {
+    if !isolock_core::is_full_commit(&commit) {
         return Err(ValidationError(
             "Cargo git dependency did not resolve to a full commit".into(),
         ));
