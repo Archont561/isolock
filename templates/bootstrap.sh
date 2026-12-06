@@ -1,8 +1,10 @@
 #!/bin/sh
-# Restore a named toolchain environment from a local Isolock CAS or isolock/v1.
+# Restore a named toolchain environment from a local Isolock CAS or the locked storage generation.
 # Source the generated .isolock/state/<environment>/activate to use the tools.
 
 set -eu
+# Replaced by the generator with the storage generation the plan locked.
+storage_generation=@STORAGE_GENERATION@
 LC_ALL=C
 export LC_ALL
 IFS=$(printf ' \t')
@@ -16,7 +18,7 @@ usage() {
         '' \
         'Restore an environment (default: active) from .isolock/blobs and' \
         '.isolock/environments/<environment>.manifest. With --remote, fetch' \
-        'isolock/v1 and read its top-level blobs/ and environments/ directories.'
+        'the configured storage generation and read its top-level blobs/ and environments/ directories.'
 }
 
 fail() {
@@ -73,7 +75,7 @@ profile_bootstrap() {
     if [ "$remote" -eq 1 ]; then
         command -v git >/dev/null 2>&1 || fail 'git is required'
         printf '%s\n' 'isolock transport: Git fallback fetches a broader snapshot; shallow history is not blob-selective transfer' >&2
-        git -C "$project_root" fetch --depth=1 --no-tags origin refs/heads/isolock/v1 || fail 'cannot fetch isolock/v1'
+        git -C "$project_root" fetch --depth=1 --no-tags origin "refs/heads/$storage_generation" || fail "cannot fetch $storage_generation"
         storage_commit=$(git -C "$project_root" rev-parse --verify 'FETCH_HEAD^{commit}') || fail 'cannot resolve storage snapshot'
     fi
     read_source() {
@@ -229,23 +231,23 @@ fi
 
 if [ "$remote" -eq 1 ]; then
     command -v git >/dev/null 2>&1 || fail 'git is required for --remote'
-    storage_ref=refs/remotes/origin/isolock/v1
-    if ! git -C "$project_root" fetch --depth=1 origin "refs/heads/isolock/v1:$storage_ref"; then
-        fail 'cannot fetch remote storage branch isolock/v1'
+    storage_ref=refs/remotes/origin/$storage_generation
+    if ! git -C "$project_root" fetch --depth=1 origin "refs/heads/$storage_generation:$storage_ref"; then
+        fail "cannot fetch remote storage branch $storage_generation"
     fi
     if [ -z "$(git -C "$project_root" ls-tree "$storage_ref" blobs)" ]; then
-        fail 'isolock/v1 does not contain a top-level blobs/ directory'
+        fail "$storage_generation does not contain a top-level blobs/ directory"
     fi
     if [ -z "$(git -C "$project_root" ls-tree "$storage_ref" environments)" ]; then
-        fail 'isolock/v1 does not contain a top-level environments/ directory'
+        fail "$storage_generation does not contain a top-level environments/ directory"
     fi
-    storage_archive=$work_dir/isolock-v1.tar
+    storage_archive=$work_dir/storage.tar
     if ! git -C "$project_root" archive --format=tar "$storage_ref" blobs environments > "$storage_archive"; then
-        fail 'cannot archive storage from isolock/v1'
+        fail "cannot archive storage from $storage_generation"
     fi
     mkdir -p "$isolock_dir"
     if ! (CDPATH='' cd -P "$isolock_dir" && tar -xf "$storage_archive"); then
-        fail 'cannot unpack storage from isolock/v1'
+        fail "cannot unpack storage from $storage_generation"
     fi
 fi
 

@@ -79,4 +79,4 @@ sh .isolock/bootstrap.sh
 . .isolock/state/active/activate
 ```
 
-The manifest at `.isolock/environments/active.manifest` lists one lowercase SHA-256 digest and one archive filename per line. Verified archives must unpack a top-level `bin/` directory. To fetch the storage tree from the origin's `isolock/v1` branch, pass `--remote`.
+The manifest at `.isolock/environments/active.manifest` lists one lowercase SHA-256 digest and one archive filename per line. Verified archives must unpack a top-level `bin/` directory. To fetch the storage tree from the origin's storage generation, pass `--remote`; the generated script names the generation the plan locked, defaulting to `isolock/v1`.

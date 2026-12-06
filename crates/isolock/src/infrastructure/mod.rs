@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod execution;
+pub mod generation;
 pub mod ingestion;
 pub mod ingestion_adapter;
 pub mod legacy_plan;

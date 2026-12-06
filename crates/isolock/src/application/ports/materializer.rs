@@ -22,9 +22,19 @@ pub trait Materializer {
 
     /// Writes the seed manifest and the reviewed bootstrap script.
     ///
+    /// `reference` is the storage generation the selected plan locked. The script
+    /// fetches that generation rather than the default, so a project pinned to a
+    /// later epoch restores from its own remote.
+    ///
     /// # Errors
-    /// Returns a [`crate::configuration::ConfigurationError`] when either file cannot be written.
-    fn write_seed(&self, manifest_path: &Path, contents: &str) -> UseCaseResult<()>;
+    /// Returns a [`crate::configuration::ConfigurationError`] when the reference is not a storage
+    /// generation or either file cannot be written.
+    fn write_seed(
+        &self,
+        manifest_path: &Path,
+        contents: &str,
+        reference: &str,
+    ) -> UseCaseResult<()>;
 
     /// The reviewed seed manifest path for one profile and platform.
     fn seed_path(&self, profile: &str, platform: &str) -> UseCaseResult<PathBuf>;
