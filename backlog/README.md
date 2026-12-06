@@ -20,9 +20,10 @@ backlog/
 │   ├── m-7 - m7-—-reviewed-ingestion-and-storage-publication.md
 │   ├── m-8 - m8-—-0.1-release-validation-and-product-acceptance.md
 │   ├── m-9 - m9-—-adoption-ergonomics-and-remaining-git-dependency-gaps.md
-│   └── m-10 - m10-—-structural-clarity-and-error-typing.md
+│   ├── m-10 - m10-—-structural-clarity-and-error-typing.md
+│   └── m-11 - m11-—-the-restore-loop-closes.md
 ├── tasks/                     # Task files tracking work items
-│   └── iso-1 through iso-36
+│   └── iso-1 through iso-50
 ├── docs/                      # Architectural documentation
 │   └── doc-1 through doc-9
 ├── decisions/                 # Architecture Decision Records (ADRs)
@@ -46,7 +47,8 @@ backlog/
 | **m-7** | Reviewed Ingestion and Storage Publication | `ISO-23`, `ISO-24` | Complete |
 | **m-8** | 0.1 Release Validation and Product Acceptance | `ISO-25` through `ISO-29` | Complete |
 | **m-9** | Adoption Ergonomics and Remaining Git Dependency Gaps | `ISO-30` through `ISO-36` | Complete |
-| **m-10** | Structural Clarity and Error Typing | `ISO-37` through `ISO-41` | To Do |
+| **m-10** | Structural Clarity and Error Typing | `ISO-37` through `ISO-45` | Complete |
+| **m-11** | The Restore Loop Closes | `ISO-46` through `ISO-50` | To Do |
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
@@ -56,15 +58,23 @@ adoption. Unsupported legacy/sharded formats receive conversion guidance. Direct
 solving, selective Git/HTTP transport, connected proxy-miss fetching, and broader native
 publication coverage remain deferred.
 
-**Next:** [M10](milestones/m-10%20-%20m10-%E2%80%94-structural-clarity-and-error-typing.md)
-acts on the 2026-12-02 source refactoring audit. The layering is already machine-enforced
-and complexity already bounded by clippy, so the tasks target what the gates cannot see: a
-duplicated commit validator whose copies have drifted (`ISO-37`), a `domain` directory that
-holds configuration rather than domain types (`ISO-38`), an unguarded crate graph
-(`ISO-39`), a typed-error pattern for new code (`ISO-40`), and a home for the one public error
-type that ships from an adapter file (`ISO-41`).
+**Next:** [M11](milestones/m-11%20-%20m11-%E2%80%94-the-restore-loop-closes.md)
+makes the documented loop runnable from an empty repository. Tracing it found two unrelated
+defects - `init` pins a seed that `ingest` rejects (`ISO-46`), and a generated bootstrap script
+cannot name its own generation (`ISO-49`) - plus a missing verb, since no command derives the
+seed pins a profile requires (`ISO-47`). Inference (`ISO-48`) and separating executable bytes
+from reviewed artifacts (`ISO-50`) are improvements the loop does not require.
 
-**Previous:** [M9](milestones/m-9%20-%20m9-%E2%80%94-adoption-ergonomics-and-remaining-git-dependency-gaps.md)
+**Previous:** [M10](milestones/m-10%20-%20m10-%E2%80%94-structural-clarity-and-error-typing.md)
+acted on the 2026-12-02 source refactoring audit. The layering is already machine-enforced
+and complexity already bounded by clippy, so the tasks targeted what the gates cannot see: a
+duplicated commit validator whose copies had drifted (`ISO-37`), a `domain` directory that
+held configuration rather than domain types (`ISO-38`), an unguarded crate graph
+(`ISO-39`), a typed-error pattern for new code (`ISO-40`), and a home for the one public error
+type that shipped from an adapter file (`ISO-41`). A design-intent conformance audit reopened
+it and `ISO-42`, `ISO-43` closed the reopening; `ISO-44` and `ISO-45` followed.
+
+**Earlier:** [M9](milestones/m-9%20-%20m9-%E2%80%94-adoption-ergonomics-and-remaining-git-dependency-gaps.md)
 ranks correctness before ergonomics: transitive git dependencies (`ISO-30`), an actionable
 tag/branch rejection (`ISO-31`), sentinel-digest validation (`ISO-32`), and profile-aware
 `exec` (`ISO-33`) all precede the scaffolding that open issue #30 requested (`ISO-34`,
