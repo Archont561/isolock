@@ -151,7 +151,7 @@ rules:
     level: error
     message: "Comments in TOML, YAML, and INI configuration files must be at most one line."
 
-  # The clean-architecture dependency rule, enforced in the blocking quality gate.
+  # The clean-architecture dependency rule, enforced in the quality gate: these rules match the `use` form, so crates/isolock/tests/layer_path_policy.rs checks the same paths in every other position.
   - id: configuration-has-no-adapters
     kind: import_gate
     paths: "crates/isolock/src/configuration/**/*.rs"
