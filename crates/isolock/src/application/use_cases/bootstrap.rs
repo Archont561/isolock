@@ -157,7 +157,15 @@ pub fn seed_manifest<S: PlanStore, M: Materializer>(
     let manifest = crate::application::use_cases::plan::selected(&graph, profile)?;
     let contents = materializer.bootstrap_manifest(manifest)?;
     let path = materializer.seed_path(profile, platform)?;
-    materializer.write_seed(&path, &contents)?;
+    // The script fetches the generation the plan locked, not the configured default:
+    // a plan may deliberately name an earlier or later epoch than the current setting.
+    let reference = manifest
+        .storage
+        .reference
+        .as_deref()
+        .ok_or_else(|| ConfigurationError::new("locked plan names no storage reference"))?;
+    let contents = format!("{contents}reference {reference} -\n");
+    materializer.write_seed(&path, &contents, reference)?;
     Ok(SeedOutcome {
         manifest: path.display().to_string(),
         bootstrap: store

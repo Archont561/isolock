@@ -570,16 +570,7 @@ pub(super) fn object_id(bytes: &[u8]) -> Result<String, String> {
 }
 
 pub(super) fn generation(reference: &str) -> Result<u64, String> {
-    let generation = reference.strip_prefix("isolock/v").unwrap_or_default();
-    if generation.starts_with('0')
-        || generation.is_empty()
-        || !generation.bytes().all(|byte| byte.is_ascii_digit())
-    {
-        return Err("publication requires a storage reference isolock/vN; code branches and tags are forbidden".into());
-    }
-    generation
-        .parse()
-        .map_err(|_| "storage generation exceeds the supported integer range".into())
+    crate::infrastructure::generation::storage_generation(reference)
 }
 
 fn parse_tree(bytes: &[u8]) -> Result<BTreeMap<String, Blob>, String> {

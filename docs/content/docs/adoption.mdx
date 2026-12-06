@@ -168,7 +168,9 @@ If per-repo variance grows, a generator becomes worthwhile. It does not yet.
 - **Lockfiles.** Isolock never writes `Cargo.lock`, `pixi.lock`, or equivalents. Your package
   manager produces them and you commit them.
 - **`bootstrap.sh` and the seed manifest.** `seed-manifest` derives these from a locked plan;
-  `init` does not emit them.
+  `init` does not emit them. The script fetches the storage generation that plan locked, which
+  the seed manifest records as a `reference` line so a reviewer can see the target without
+  executing the script. A locked plan naming anything but `isolock/vN` fails closed.
 - **Storage repository and Git identity.** Provisioning the remote is yours. `push` reports a
   discovery failure rather than creating one implicitly.
 - **CI workflow choice.** Documented as a template to copy and review, per the section above.

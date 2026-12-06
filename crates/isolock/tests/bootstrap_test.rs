@@ -8,7 +8,12 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-const BOOTSTRAP_TEMPLATE: &str = include_str!("../../../templates/bootstrap.sh");
+/// Rendered the way the binary renders it, so a fixture never executes a script
+/// the generator could not produce. Tests that need a later generation pass one.
+fn bootstrap_script(reference: &str) -> String {
+    isolock::fixture_support::render_bootstrap(reference)
+        .expect("the default storage generation renders")
+}
 const COMMAND_NAME: &str = "isolock-fixture-command";
 
 struct Fixture {
@@ -28,8 +33,11 @@ impl Fixture {
         ));
         let root = temp_root.join("project with ' quote");
         fs::create_dir_all(root.join(".isolock")).expect("creates fixture project");
-        fs::write(root.join(".isolock/bootstrap.sh"), BOOTSTRAP_TEMPLATE)
-            .expect("installs bootstrap template into the fixture project");
+        fs::write(
+            root.join(".isolock/bootstrap.sh"),
+            bootstrap_script("isolock/v1"),
+        )
+        .expect("installs bootstrap template into the fixture project");
         Self { root, temp_root }
     }
 
@@ -265,7 +273,8 @@ fn bootstrap_remote_mode_fetches_storage_tree_without_checking_it_out() {
         ],
     );
     let bootstrap = fixture.root.join(".isolock/bootstrap.sh");
-    fs::write(&bootstrap, BOOTSTRAP_TEMPLATE).expect("restores bootstrap template after git init");
+    fs::write(&bootstrap, bootstrap_script("isolock/v1"))
+        .expect("restores bootstrap script after git init");
 
     let output = fixture.run(&["--remote"]);
     assert!(
@@ -280,4 +289,98 @@ fn bootstrap_remote_mode_fetches_storage_tree_without_checking_it_out() {
         .join(COMMAND_NAME)
         .is_file());
     assert!(fixture.root.join(".isolock/blobs").is_dir());
+}
+
+/// The defect ISO-49 records: a project locked to a later generation generated a
+/// script that still fetched `isolock/v1`, so restoring from a remote holding only
+/// the locked generation failed with "selected source object is missing".
+#[test]
+#[allow(clippy::too_many_lines)] // End-to-end fixture setup and lifecycle assertions stay together.
+fn bootstrap_remote_mode_fetches_the_generation_the_script_names() {
+    let fixture = Fixture::new();
+    let archive = create_toolchain_archive(&fixture.temp_root);
+    let digest = Sha256Digest::from_bytes(&archive);
+    let storage = fixture.temp_root.join("storage-worktree");
+    let remote = fixture.temp_root.join("storage-origin.git");
+    fs::create_dir_all(&storage).expect("creates storage worktree");
+    git(&storage, &["init", "--quiet"]);
+    git(&storage, &["config", "user.name", "Isolock Test"]);
+    git(
+        &storage,
+        &["config", "user.email", "isolock-test@example.invalid"],
+    );
+    git(&storage, &["checkout", "--quiet", "--orphan", "isolock/v2"]);
+
+    let blob = storage
+        .join("blobs")
+        .join(digest.sharded_path())
+        .join("toolchain.tar");
+    fs::create_dir_all(blob.parent().expect("storage blob has a parent directory"))
+        .expect("creates remote CAS directory");
+    fs::write(blob, &archive).expect("writes remote archive");
+    let environments = storage.join("environments");
+    fs::create_dir_all(&environments).expect("creates remote manifest directory");
+    fs::write(
+        environments.join("active.manifest"),
+        format!("{} toolchain.tar\n", digest.as_str()),
+    )
+    .expect("writes remote environment manifest");
+    git(&storage, &["add", "--all"]);
+    git(
+        &storage,
+        &["commit", "--quiet", "-m", "Initialize Isolock storage"],
+    );
+    git(
+        &storage,
+        &[
+            "init",
+            "--bare",
+            "--quiet",
+            remote.to_str().expect("remote path is UTF-8"),
+        ],
+    );
+    git(
+        &storage,
+        &[
+            "remote",
+            "add",
+            "origin",
+            remote.to_str().expect("remote path is UTF-8"),
+        ],
+    );
+    // Only the second generation exists. A script that asks for isolock/v1 fails,
+    // which is what makes this test able to detect the hardcoded template.
+    git(
+        &storage,
+        &["push", "--quiet", "origin", "HEAD:refs/heads/isolock/v2"],
+    );
+
+    git(&fixture.root, &["init", "--quiet"]);
+    git(
+        &fixture.root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            remote.to_str().expect("remote path is UTF-8"),
+        ],
+    );
+    let script = bootstrap_script("isolock/v2");
+    assert!(script.contains("storage_generation=isolock/v2"));
+    assert!(!script.contains("isolock/v1"));
+    let bootstrap = fixture.root.join(".isolock/bootstrap.sh");
+    fs::write(&bootstrap, script).expect("writes the generated bootstrap script");
+
+    let output = fixture.run(&["--remote"]);
+    assert!(
+        output.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(fixture
+        .root
+        .join(".isolock/state/active/bin")
+        .join(COMMAND_NAME)
+        .is_file());
 }

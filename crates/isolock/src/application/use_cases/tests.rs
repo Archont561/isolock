@@ -230,7 +230,12 @@ impl Materializer for FakeMaterializer {
     fn bootstrap_manifest(&self, _manifest: &ProfileManifest) -> UseCaseResult<String> {
         Ok("seed".into())
     }
-    fn write_seed(&self, _manifest_path: &Path, _contents: &str) -> UseCaseResult<()> {
+    fn write_seed(
+        &self,
+        _manifest_path: &Path,
+        _contents: &str,
+        _reference: &str,
+    ) -> UseCaseResult<()> {
         Ok(())
     }
     fn seed_path(&self, profile: &str, platform: &str) -> UseCaseResult<PathBuf> {
