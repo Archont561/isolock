@@ -20,6 +20,7 @@ explicitly tagged deferred specifications are not evidence of implemented capabi
 | `profiled-environment-materialization.feature` | Profile-scoped Pixi and standalone runtime materialization | `isolock-plan`, `isolock-cas`, `isolock` (CLI), `templates/bootstrap.sh` |
 | `profile-configuration.feature` | Typed project configuration, provenance, and locked override policy | `isolock` (CLI) |
 | `proxy-resource-bounds.feature` | Bounded loopback proxy concurrency and shutdown behavior | `isolock-proxy` |
+| `workspace-crate-graph.feature` | Rust workspace crate layering and dependency direction | `crates/isolock/tests/crate_graph_policy.rs` |
 
 The profile contracts are executable in `crates/isolock/tests/profile_bdd.rs` and
 `profile_safety.rs`. `profile-transport-and-safety.feature` additionally covers verified

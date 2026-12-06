@@ -34,7 +34,7 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 
 - **ISO-37**: Share one commit validator across the crate boundary - Done.
 - **ISO-38**: Rename or populate the domain layer - Done.
-- **ISO-39**: Guard the crate dependency graph - To Do.
+- **ISO-39**: Guard the crate dependency graph - Done.
 - **ISO-40**: Introduce typed errors in new code - To Do.
 - **ISO-41**: Separate public error types from adapter logic - To Do.
 

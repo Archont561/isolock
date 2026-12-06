@@ -94,5 +94,31 @@ Five blocking `.alint.yml` rules fail the quality gate, not just the reviewer:
 - `clifacet-only-in-the-cli-adapter` forbids `clifacet` and `clap` everywhere under
   `crates/isolock/src/` except the `src/cli/` allowlist.
 
+## Enforced crate graph
+
+The rules above police imports *inside* `crates/isolock`. They say nothing about the Cargo edges
+between crates, so `crates/isolock/tests/crate_graph_policy.rs` asserts those:
+
+```text
+isolock-core <- isolock-cas <- isolock-plan <- isolock-proxy <- isolock
+```
+
+A crate may depend only on the crates to its left. The layering is declared once, lowest crate
+first, and every assertion derives from that list. Adding a workspace crate means placing it in
+the graph; until you do, the test fails instead of accepting an unranked crate.
+
+Two details are worth recording, because both look like the gate is redundant when it is not:
+
+- Cargo rejects an inverted *normal* dependency, but only incidentally: the inversion closes a
+  cycle. Treating Cargo as the guard would leave the next inversion unguarded as soon as some
+  other edge opens a path back.
+- An inverted *dev-dependency* is accepted by Cargo with no complaint. `isolock-plan` may declare
+  `isolock-proxy` under `[dev-dependencies]` and `cargo metadata` succeeds. That edge inverts the
+  layering as much as a normal one, so the test is the real gate, and it reads
+  all three sections plus target-specific ones.
+
+A `file_graph` rule with `forbidden_edges` was the first choice and does not work here: Cargo
+dependencies name packages, and `file_graph` resolves path-shaped references.
+
 Run `pixi run --as-is --offline tools quality lint` to check them locally; the rule ids are
 also visible in `alint list`.
