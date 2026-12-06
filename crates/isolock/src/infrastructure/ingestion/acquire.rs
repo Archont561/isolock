@@ -47,6 +47,15 @@ pub fn stage(
             stage_git(processes, &staging, artifact, pin, download)?;
             continue;
         }
+        // Local provenance is only admissible when the bytes are supplied: `curl`
+        // cannot fetch a `file://` URL, so accepting one under `--download` would
+        // fail later with a download error that never names the real mistake.
+        if download && artifact.source.starts_with("file://") {
+            return Err(
+                "a local file:// source cannot be downloaded; supply its bytes with --artifacts"
+                    .into(),
+            );
+        }
         let path = if download {
             download_one(processes, &downloads, artifact)?
         } else {

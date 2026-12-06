@@ -48,10 +48,17 @@ not the archive's package identity or dependency closure. The legacy `AirlockPla
 supports one archive per registry/name/version, not multiple wheel or Conda build variants.
 
 The schema rejects unknown fields, duplicate identities/filenames, unsafe basenames, and
-credential-bearing sources. Sources must be HTTPS URLs without userinfo, query parameters,
-or fragments. Do not put tokens or signed URLs in manifests. Both the input and its encoded
-audit object must fit 4 MiB; an original must be a regular, non-symlink file no larger than
-95 MiB.
+credential-bearing sources. Sources must be HTTPS or `file://` URLs without userinfo, query
+parameters, or fragments. Do not put tokens or signed URLs in manifests. Both the input and
+its encoded audit object must fit 4 MiB; an original must be a regular, non-symlink file no
+larger than 95 MiB.
+
+`source` records provenance; it is not the transport. A `file://` source is admissible
+because the bytes are supplied from `--artifacts` and digested like any other original, so
+the reviewer's digest is what vouches for them. It is refused under `--download`, where
+`curl` is expected to fetch the artifact and nothing would verify a local copy. That is the
+rule `isolock init` depends on: the seed it pins is this binary on local disk, so its source
+cannot be an HTTPS URL.
 
 ## Verify local originals
 

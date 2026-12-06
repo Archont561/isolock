@@ -1,7 +1,7 @@
 ---
 id: ISO-46
 title: Let init pin a seed that ingest can accept
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 00:00'
 labels: []
@@ -49,9 +49,37 @@ This blocks ISO-47 and ISO-48: nothing can publish a seed binary that cannot fir
 ## Acceptance criteria
 
 <!-- AC:BEGIN -->
-- [ ] #1 `init` followed by `ingest`, with no hand editing, puts the pinned seed into CAS, proven by running the two commands in an empty repository.
-- [ ] #2 A `file://` source is accepted only where it cannot weaken the review guarantee, and the rule that decides is written down rather than implied by a URL prefix check.
-- [ ] #3 An HTTPS source is still required wherever the manifest describes a remote artifact, so the local case does not become a hole for the remote one.
-- [ ] #4 `bootstrap.sh` completes for a profile whose only seed came from `init`, proven by running it and observing the environment activate.
-- [ ] #5 The failure the change removes has a regression test, because the current suite passed while the two commands disagreed.
+- [x] #1 `init` followed by `ingest`, with no hand editing, puts the pinned seed into CAS, proven by running the two commands in an empty repository.
+- [x] #2 A `file://` source is accepted only where it cannot weaken the review guarantee, and the rule that decides is written down rather than implied by a URL prefix check.
+- [x] #3 An HTTPS source is still required wherever the manifest describes a remote artifact, so the local case does not become a hole for the remote one.
+- [x] #4 `bootstrap.sh` completes for a profile whose only seed came from `init`, proven by running it and observing the environment activate.
+- [x] #5 The failure the change removes has a regression test, because the current suite passed while the two commands disagreed.
 <!-- AC:END -->
+
+## Notes
+
+### Closing
+
+Closed 2026-12-06. The reproduction, with the source's field name: `init` writes a seed pin
+whose `source` is `file:///…`, and a manifest naming that same URL failed with
+`reviewed artifact sources must be public HTTPS URLs`, before any byte was read.
+
+The rule was a prefix check in `Artifact::validate`, and it was wrong in both directions. It
+refused local provenance where the supplied bytes are digested anyway, and it would have
+admitted `file://` under `--download`, where `curl` cannot fetch it and nothing verifies a
+local copy. The replacement states the actual rule — `source` records provenance, not
+transport — and `acquire::stage` enforces the half validation cannot see, refusing a
+`file://` source under `--download` with a message naming `--artifacts`.
+
+Five tests hold it, and each sabotage was checked rather than assumed. Restoring the prefix
+check fails three of them. Removing the transport guard fails exactly the download test.
+
+The whole loop then ran in an empty repository on a release build of this binary: `init`,
+`ingest` of the local seed, `plan` resolving from CAS with nothing missing, `seed-manifest`,
+`bootstrap.sh` executing the verified seed and reporting the profile ready, and `exec`
+running through it. AC1 and AC4 asked for the commands and the activation, not a unit
+assertion, so that is how they were met.
+
+One limit found and not papered over: `ingest` accepts originals up to 95 MiB, so the 221 MB
+debug binary cannot be the seed. That is a pre-existing bound with its own message and is
+unrelated to this task; the loop was proven with the 17 MB release binary.
