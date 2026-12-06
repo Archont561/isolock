@@ -265,6 +265,8 @@ failing on the live advisory with that acceptance removed.
 The distinction matters in the other direction too: an offline audit is only evidence when
 the database is reviewed and current, and an absent database is not a silent pass.
 
-An advisory that is accepted carries a reason naming what removes it. The current
-acceptance, `RUSTSEC-2026-0592`, is blocked on refreshing the pinned sandbox vendor
-generation rather than on any incompatibility, and says so in place.
+An advisory that is accepted carries a reason naming what removes it. `RUSTSEC-2026-0592` was
+the one such acceptance. It is now fixed rather than accepted: `url` 2.5.9, which returned an
+opaque origin instead of recursing, is pinned, and the vendored sandbox generation was
+republished to carry it. The entry is gone and `cargo deny check advisories` reports clean
+without it.

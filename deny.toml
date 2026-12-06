@@ -30,8 +30,6 @@ allow = [
 yanked = "deny"
 # Reviewed exceptions. Each names what would remove it.
 ignore = [
-  # ACCEPTED RISK, not a false positive: url 2.5.8 is patched in 2.5.9; the upgrade is blocked by the pinned sandbox vendor, not by incompatibility. This entry is inert today because the offline gate does not run `advisories`; ISO-44 removes both the blocker and the entry.
-  { id = "RUSTSEC-2026-0592", reason = "url 2.5.8 reachable via cargo-lock; fixed in 2.5.9, upgrade blocked on the pinned vendored sandbox. Accepted risk pending ISO-44, not an exemption. Reaches us as a transitive crate; isolock never calls Url::origin" },
   { id = "RUSTSEC-2026-0374", reason = "Test-only rstest-bdd transitively requires unmaintained basic-toml; revisit on dependency update" },
   { id = "RUSTSEC-2024-0449", reason = "rattler_conda_types transitively pulls serde_yaml/unsafe-libyaml for legacy meta.yaml compatibility" },
 ]
