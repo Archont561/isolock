@@ -111,6 +111,48 @@ coverage instrumentation. Otherwise the instrumented child's profile is written 
 temporary project and deleted before aggregation, hiding executed CLI paths. Application
 configuration remains isolated; no additional source exclusions are used.
 
+## Typed errors
+
+`Result<T, String>` is the default in most of this tree, and converting it wholesale is not the
+policy: 166 sites carry messages that tests assert by content, so a broad rewrite would churn
+tests without changing behaviour. New code should not add to the count. When a function's failure
+has more than one *reason*, give it an enum, using `thiserror`:
+
+```rust
+#[derive(Debug, thiserror::Error)]
+pub enum AcquisitionError {
+    #[error("{0}")]
+    Rejected(#[from] Rejection),
+    #[error("cannot start Git")]
+    Unavailable,
+    #[error("{0}")]
+    Io(String),
+}
+```
+
+`thiserror` earns its place because it is already resolved at 2.0.21 in the dependency graph, so
+declaring it directly adds no crate for `cargo deny` to review, and it generates only the
+`Display` and `Error` impls that would otherwise be written by hand.
+
+Three rules follow from what actually went wrong in the first adoption,
+`infrastructure/ingestion/git_dependency.rs`:
+
+1. Preserve every message. A type split is a refactor, not a wording change, so text that tests
+   or operators already rely on survives verbatim. `#[error("{0}")]` on a string-carrying variant
+   keeps it byte-identical.
+2. Only earn the enum if a caller asks a question the `String` could not answer. That module had
+   a newtype whose doc comment claimed it was "distinguishable from an operational failure" while
+   four of its nine construction sites were IO or process failures, so a caller could not tell a
+   rejected review from a broken machine without reading English. The `is_rejection` method and
+   the `blame` call site that matches on variants are what justify the split. An enum nobody
+   branches on is a `String` with extra steps.
+3. Do not classify a failure as the reviewer's fault unless it is. A `git fetch` that fails is not
+   evidence the reviewed pin is wrong: the network may be down. Telling an operator to fix a
+   manifest that is already correct is worse than saying nothing.
+
+A caller converting to the old shape at its boundary uses `map_err(String::from)` or
+`map_err(|error| error.to_string())`, which keeps the surrounding `Result<T, String>` unchanged.
+
 ## Cargo metadata and supply-chain policy
 
 The CLI uses crates.io `clifacet` 0.10 with default features disabled; optional interactive,

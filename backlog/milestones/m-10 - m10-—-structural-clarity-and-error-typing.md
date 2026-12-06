@@ -20,7 +20,7 @@ defect behind it is absent.
 - [x] One commit validator exists, with one message per caller context.
 - [ ] No directory is named for a layer whose contents belong to another.
 - [ ] A crate that inverts the dependency direction fails a gate rather than compiling.
-- [ ] Typed errors exist for at least the newest code, so the pattern has a reference to copy.
+- [x] Typed errors exist for at least the newest code, so the pattern has a reference to copy.
 - [ ] Every public error type lives in a module named for the contract it represents.
 
 ## Scope boundaries
@@ -35,7 +35,7 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 - **ISO-37**: Share one commit validator across the crate boundary - Done.
 - **ISO-38**: Rename or populate the domain layer - Done.
 - **ISO-39**: Guard the crate dependency graph - Done.
-- **ISO-40**: Introduce typed errors in new code - To Do.
+- **ISO-40**: Introduce typed errors in new code - Done.
 - **ISO-41**: Separate public error types from adapter logic - To Do.
 
 ## Status
