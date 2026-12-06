@@ -39,6 +39,8 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 - **ISO-41**: Separate public error types from adapter logic - Done.
 - **ISO-42**: Close the fully qualified import-gate hole - Done.
 - **ISO-43**: State what the import gates actually enforce - Done.
+- **ISO-44**: Upgrade url past RUSTSEC-2026-0592 - Done.
+- **ISO-45**: Record which quality checks run only locally - Done.
 
 ## Status
 

@@ -17,9 +17,10 @@ Exit condition: Workspace compiles cleanly, rattler-build produces verified Cond
 
 ## Status
 
-**Complete**. All M0 tasks (`ISO-1`, `ISO-2`) are completed and passing in CI.
+**Complete**. All M0 tasks (`ISO-1`, `ISO-2`, `ISO-12`) are completed and passing in CI.
 
 ## Tasks
 
 - **ISO-1**: Scaffold modular domain crates and workspace.
 - **ISO-2**: Package isolock as conda package via rattler-build.
+- **ISO-12**: Automated release workflow for prefix dev and GitHub releases.
