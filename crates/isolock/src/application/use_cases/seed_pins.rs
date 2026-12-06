@@ -171,3 +171,109 @@ fn pin_block(
     }
     Ok(block)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use isolock_cas::Sha256Digest;
+    use serde_json::json;
+
+    fn artifact(name: &str, metadata: serde_json::Value) -> isolock_plan::profile::Artifact {
+        isolock_plan::profile::Artifact {
+            kind: ArtifactKind::Seed,
+            name: name.into(),
+            version: "1.0.0".into(),
+            platform: "linux-64".into(),
+            digest: Sha256Digest::from_bytes(b"seed bytes"),
+            filename: format!("{name}.tar"),
+            source: "https://example.invalid/seed".into(),
+            metadata,
+            integrity: None,
+            destinations: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_raw_artifact_emits_no_entry() {
+        let block = pin_block("dev", "seeds", "linux-64", &artifact("isolock", json!({}))).unwrap();
+        assert!(block.contains("format = \"raw\""), "{block}");
+        assert!(!block.contains("entry ="), "{block}");
+        assert!(
+            block.contains("[profiles.dev.platform-tools.linux-64.seeds.isolock]"),
+            "{block}"
+        );
+    }
+
+    #[test]
+    fn an_archived_artifact_emits_its_entry() {
+        let block = pin_block(
+            "dev",
+            "seeds",
+            "linux-64",
+            &artifact("pixi", json!({"format": "tar-gz", "entry": "bin/pixi"})),
+        )
+        .unwrap();
+        assert!(block.contains("format = \"tar-gz\""), "{block}");
+        assert!(block.contains("entry = \"bin/pixi\""), "{block}");
+    }
+
+    #[test]
+    fn a_raw_artifact_cannot_name_an_entry() {
+        let error = pin_block(
+            "dev",
+            "seeds",
+            "linux-64",
+            &artifact("isolock", json!({"entry": "bin/isolock"})),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("cannot select an archive entry"));
+    }
+
+    #[test]
+    fn an_archived_artifact_needs_an_entry() {
+        let error = pin_block(
+            "dev",
+            "seeds",
+            "linux-64",
+            &artifact("pixi", json!({"format": "tar"})),
+        )
+        .unwrap_err();
+        assert!(error
+            .to_string()
+            .contains("requires an executable entry path"));
+    }
+
+    #[test]
+    fn a_rust_runtime_cannot_be_raw() {
+        let error =
+            pin_block("dev", "runtimes", "linux-64", &artifact("rust", json!({}))).unwrap_err();
+        assert!(error.to_string().contains("bin/cargo"), "{error}");
+    }
+
+    #[test]
+    fn an_unknown_format_is_refused() {
+        let error = pin_block(
+            "dev",
+            "seeds",
+            "linux-64",
+            &artifact("pixi", json!({"format": "zip"})),
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("unsupported archived format"));
+    }
+
+    #[test]
+    fn a_rust_runtime_with_a_prefix_emits() {
+        let block = pin_block(
+            "dev",
+            "runtimes",
+            "linux-64",
+            &artifact("rust", json!({"format": "tar", "entry": "bin/cargo"})),
+        )
+        .unwrap();
+        assert!(
+            block.contains("[profiles.dev.platform-tools.linux-64.runtimes.rust]"),
+            "{block}"
+        );
+    }
+}

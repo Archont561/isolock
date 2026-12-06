@@ -2,7 +2,7 @@
 
 use crate::application::ports::{Materializer, ProcessRunner, ProfileGraph, UseCaseResult};
 use crate::configuration::ConfigurationError;
-use crate::infrastructure::generation::storage_generation;
+use crate::infrastructure::generation::{host_platform, storage_generation};
 use crate::infrastructure::materialize;
 use crate::infrastructure::process::SystemProcesses;
 use crate::infrastructure::profile_store::{self, Workspace};
@@ -102,13 +102,7 @@ impl Materializer for FileMaterializer {
     }
 
     fn host_platform(&self) -> Option<String> {
-        match (std::env::consts::OS, std::env::consts::ARCH) {
-            ("linux", "x86_64") => Some("linux-64".into()),
-            ("linux", "aarch64") => Some("linux-aarch64".into()),
-            ("macos", "x86_64") => Some("osx-64".into()),
-            ("macos", "aarch64") => Some("osx-arm64".into()),
-            _ => None,
-        }
+        host_platform()
     }
 }
 

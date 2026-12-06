@@ -29,6 +29,21 @@ pub fn storage_generation(reference: &str) -> Result<u64, String> {
         .map_err(|_| "storage generation exceeds the supported integer range".into())
 }
 
+/// The platform this host can materialize, if it is a supported target.
+///
+/// One mapping, used by the CLI context and the materializer. A second copy would
+/// drift, which is how the bootstrap template came to hardcode its generation.
+#[must_use]
+pub fn host_platform() -> Option<String> {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "x86_64") => Some("linux-64".into()),
+        ("linux", "aarch64") => Some("linux-aarch64".into()),
+        ("macos", "x86_64") => Some("osx-64".into()),
+        ("macos", "aarch64") => Some("osx-arm64".into()),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

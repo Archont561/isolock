@@ -68,7 +68,7 @@ bytes; the repair is to make vouching possible for local files, not to stop aski
 
 - **ISO-46**: Let init pin a seed that ingest can accept - Done.
 - **ISO-47**: Derive seed pins for a platform - Done.
-- **ISO-48**: Infer the profile and platform a command targets.
+- **ISO-48**: Infer the profile and platform a command targets - Done.
 - **ISO-49**: Generate bootstrap that fetches the configured generation - Done.
 - **ISO-50**: Separate the executable channel inside the generation.
 

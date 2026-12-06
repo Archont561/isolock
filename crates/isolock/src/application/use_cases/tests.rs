@@ -55,6 +55,8 @@ fn selection() -> WorkspaceSelection {
     WorkspaceSelection {
         profile: Some("dev".into()),
         platform: Some("linux-64".into()),
+        declared: vec!["dev".into()],
+        inferred: Default::default(),
     }
 }
 
@@ -549,6 +551,8 @@ fn sync_refuses_a_platform_that_is_not_the_host() {
     let selection = WorkspaceSelection {
         profile: Some("dev".into()),
         platform: Some("osx-arm64".into()),
+        declared: vec!["dev".into()],
+        inferred: Default::default(),
     };
     let error = super::bootstrap::sync_profile(
         Workspace {

@@ -135,6 +135,38 @@ pub struct ProfileSession {
     pub plan: isolock_plan::AirlockPlan,
 }
 
+/// Which selectors were filled from configuration and host rather than a flag.
+///
+/// Reported separately so a message never presents an explicit value as an
+/// inferred one: a caller that passed `--platform` must not be told the platform
+/// was chosen for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Inferred {
+    /// A sole declared profile supplied `--profile`.
+    pub profile: bool,
+    /// The host platform supplied `--platform`.
+    pub platform: bool,
+}
+
+impl Inferred {
+    /// A sentence naming only what was actually filled, with its reason.
+    #[must_use]
+    pub fn describe(&self, selection: &WorkspaceSelection) -> String {
+        let profile = selection.profile.as_deref().unwrap_or("-");
+        let platform = selection.platform.as_deref().unwrap_or("-");
+        match (self.profile, self.platform) {
+            (true, true) => format!(
+                "inferred profile {profile} from the single declared profile, and platform {platform} from this host"
+            ),
+            (true, false) => {
+                format!("inferred profile {profile} from the single declared profile")
+            }
+            (false, true) => format!("inferred platform {platform} from this host"),
+            (false, false) => String::new(),
+        }
+    }
+}
+
 /// The explicit profile selection a command-line invocation asked for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkspaceSelection {
@@ -142,6 +174,16 @@ pub struct WorkspaceSelection {
     pub profile: Option<String>,
     /// The `--platform` selection.
     pub platform: Option<String>,
+    /// Every profile the configuration declares, sorted.
+    ///
+    /// Carried so a refusal can name the candidates instead of telling a reader
+    /// only that a flag is missing.
+    pub declared: Vec<String>,
+    /// Which selectors inference filled rather than a flag.
+    ///
+    /// A command that branches on "was a profile asked for" must consult this,
+    /// because an inferred platform is not an instruction to publish a profile.
+    pub inferred: Inferred,
 }
 
 impl WorkspaceSelection {
@@ -150,9 +192,19 @@ impl WorkspaceSelection {
     /// # Errors
     /// Returns a [`crate::configuration::ConfigurationError`] when `--profile` was not supplied.
     pub fn require_profile(&self) -> UseCaseResult<&str> {
-        self.profile.as_deref().ok_or_else(|| {
-            crate::configuration::ConfigurationError::new("explicit --profile is required")
-        })
+        if let Some(profile) = self.profile.as_deref() {
+            return Ok(profile);
+        }
+        Err(crate::configuration::ConfigurationError::new(
+            match self.declared.as_slice() {
+                [] => "explicit --profile is required".to_owned(),
+                [only] => format!("profile {only} is declared; pass --profile {only}"),
+                many => format!(
+                    "several profiles are declared ({}); pass --profile NAME",
+                    many.join(", ")
+                ),
+            },
+        ))
     }
 
     /// The reviewed platform name, or the message every profile use case reports.
@@ -163,5 +215,120 @@ impl WorkspaceSelection {
         self.platform.as_deref().ok_or_else(|| {
             crate::configuration::ConfigurationError::new("explicit --platform is required")
         })
+    }
+
+    /// Fills the selectors the configuration and host can answer, and nothing else.
+    ///
+    /// The platform is ambient: the host can only materialize the platform it
+    /// runs on, so naming it is not a decision. The profile is a decision even
+    /// when only one is declared, because several profiles may share a provider
+    /// and nothing in the schema links an adapter name to one, so a profile is
+    /// only inferred from a single declared candidate and always reported.
+    ///
+    /// Deliberately not fatal. A command that needs no profile, such as `config
+    /// check`, must still run on a project that declares several, so an
+    /// unresolved or ambiguous profile is reported by the command that needs it
+    /// rather than at context construction. Ambiguity is never resolved by
+    /// picking one.
+    ///
+    /// # Errors
+    /// Returns a [`crate::configuration::ConfigurationError`] only when `--platform` was
+    /// omitted and this host is not a supported materialization target.
+    pub fn inferred(&self, host_platform: Option<&str>) -> UseCaseResult<(Self, Inferred)> {
+        let mut resolved = self.clone();
+        let mut noticed = Inferred::default();
+        if resolved.platform.is_none() {
+            let host = host_platform.ok_or_else(|| {
+                crate::configuration::ConfigurationError::new(
+                    "cannot infer the platform: this host is not a supported materialization target; pass --platform",
+                )
+            })?;
+            resolved.platform = Some(host.to_owned());
+            noticed.platform = true;
+        }
+        if resolved.profile.is_none() && resolved.declared.len() == 1 {
+            resolved.profile = Some(resolved.declared[0].clone());
+            noticed.profile = true;
+        }
+        resolved.inferred = noticed;
+        Ok((resolved, noticed))
+    }
+}
+
+#[cfg(test)]
+mod inference_tests {
+    use super::*;
+
+    fn selection(
+        profile: Option<&str>,
+        platform: Option<&str>,
+        declared: &[&str],
+    ) -> WorkspaceSelection {
+        WorkspaceSelection {
+            profile: profile.map(str::to_owned),
+            platform: platform.map(str::to_owned),
+            declared: declared.iter().map(|name| (*name).to_owned()).collect(),
+            inferred: Inferred::default(),
+        }
+    }
+
+    #[test]
+    fn a_sole_profile_and_the_host_platform_are_inferred() {
+        let (resolved, noticed) = selection(None, None, &["only"])
+            .inferred(Some("linux-64"))
+            .unwrap();
+        assert_eq!(resolved.profile.as_deref(), Some("only"));
+        assert_eq!(resolved.platform.as_deref(), Some("linux-64"));
+        // The inference is reported, never silent.
+        assert!(noticed.profile && noticed.platform);
+    }
+
+    #[test]
+    fn an_explicit_selector_is_never_overwritten() {
+        let (resolved, noticed) = selection(Some("chosen"), Some("osx-arm64"), &["other"])
+            .inferred(Some("linux-64"))
+            .unwrap();
+        assert_eq!(resolved.profile.as_deref(), Some("chosen"));
+        assert_eq!(resolved.platform.as_deref(), Some("osx-arm64"));
+        assert!(!noticed.profile && !noticed.platform);
+    }
+
+    #[test]
+    fn several_profiles_are_not_resolved_by_picking_one() {
+        // Inference leaves the profile empty rather than choosing. The refusal
+        // belongs to the use case, so a command that needs no profile still runs.
+        let (resolved, noticed) = selection(None, None, &["alpha", "beta"])
+            .inferred(Some("linux-64"))
+            .unwrap();
+        assert!(resolved.profile.is_none());
+        assert!(!noticed.profile);
+        let error = resolved.require_profile().unwrap_err().to_string();
+        assert!(error.contains("alpha") && error.contains("beta"), "{error}");
+    }
+
+    #[test]
+    fn the_platform_is_not_guessed_on_an_unsupported_host() {
+        let error = selection(Some("only"), None, &["only"])
+            .inferred(None)
+            .unwrap_err();
+        assert!(error.to_string().contains("pass --platform"), "{error}");
+    }
+
+    #[test]
+    fn a_project_with_no_profiles_says_so() {
+        let (resolved, _) = selection(None, Some("linux-64"), &[])
+            .inferred(Some("linux-64"))
+            .unwrap();
+        let error = resolved.require_profile().unwrap_err().to_string();
+        assert!(error.contains("--profile"), "{error}");
+    }
+
+    #[test]
+    fn a_partial_inference_reports_what_it_filled() {
+        // A profile was given, so only the platform is inferred.
+        let (_, noticed) = selection(Some("only"), None, &["only"])
+            .inferred(Some("linux-64"))
+            .unwrap();
+        assert!(noticed.platform && !noticed.profile);
     }
 }

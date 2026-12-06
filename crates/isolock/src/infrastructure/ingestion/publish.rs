@@ -44,7 +44,18 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
         selection,
     } = request;
     // A profile publication names its target first, so the recovery message is publication-specific.
-    if workspace.profile.is_some() || workspace.platform.is_some() {
+    // An inferred selector is not a request: publishing artifacts must not become
+    // profile publication merely because the host platform was filled in.
+    let asked = workspace.profile.is_some()
+        || (workspace.platform.is_some() && !workspace.inferred.platform);
+    if asked {
+        // Publication writes to a shared branch, so its target is named rather
+        // than inferred. Inference is for reads and materialization, where a
+        // wrong guess is discarded; here it would publish under a platform the
+        // operator never selected.
+        if workspace.inferred.platform || workspace.inferred.profile {
+            return Err("profile publication requires --platform and --profile".into());
+        }
         if epoch_policy.is_some() {
             return Err("epoch rollover requires a reviewed artifact batch, not profile publication; publish payloads and explicitly replan profile adoption separately".into());
         }
