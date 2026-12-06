@@ -94,17 +94,35 @@ Two blocking gates catch a layering violation, not just the reviewer. The first 
 - `clifacet-only-in-the-cli-adapter` forbids `clifacet` and `clap` everywhere under
   `crates/isolock/src/` except the `src/cli/` allowlist.
 
-All five rules inspect the `use` form. A path written inline, such as
-`std::process::Command::new("git")` or `crate::infrastructure::config::load()`, is not an import and
-once passed every one of them. A second gate covers that shape:
-`crates/isolock/tests/layer_path_policy.rs` parses each file under `crates/isolock/src` and walks its
-syntax tree, so a path is checked wherever it appears: in a type, a call, a macro argument, or a
-`use`. The layering is declared once, as a table of scope, forbidden path prefixes, and allowlist.
-Forbidding a new name means adding a row, not writing another regex to keep in step.
+These rules read import statements. They match the path in a `use` and nothing else, so a path
+written inline, such as `std::process::Command::new("git")` or
+`crate::infrastructure::config::load()`, is not an import and passed every one of them until
+ISO-42. The same was true of a path reached through a glob: `use std::process::*;` followed by a
+bare `Command::new(..)` builds a process while the string `std::process::Command` never appears in
+the file.
+
+`crates/isolock/tests/layer_path_policy.rs` is the second gate, and it closes both. It parses each
+file under `crates/isolock/src` and walks the syntax tree, so a path is checked wherever it
+appears: in a type, a call, a macro argument, a grouped import, or a glob. A glob is reported when
+it can reach a forbidden path at any depth, so `use std::*;` is caught as well as
+`use std::process::*;`. The layering is
+declared once, as a table of scope, forbidden path prefixes, and allowlist, matched segment by
+segment so `clap_builder` is not mistaken for `clap`. Forbidding a new name means adding a row, not
+writing another regex to keep in step.
 
 The two mechanisms are complementary, not redundant. `syn` does not descend into a `use` tree, so
 the `alint` rules stay in place for that form, and the syntax-tree check answers for everything
-else. Each was verified by adding the corresponding code and watching the gate fail.
+else. Every claim above was verified the same way: by adding the code the gate is supposed to
+reject, confirming it compiles, and watching the gate fail.
+
+**What is not covered.** Both gates are scoped to `crates/isolock/src`. The four crates beneath it
+are checked for their Cargo edges and nothing else. That was verified rather than assumed: adding
+`clap = { workspace = true }` to `isolock-plan`, the crate closest to the domain, compiles clean and
+passes the crate manifest schema. Nothing stops an inner crate from naming an adapter crate today.
+
+No file does it. That is a property of the current tree and of review, not of the gate, and the
+distinction is the whole point of this page. Extending the scope is a row in this table, not a new
+mechanism.
 
 ## Enforced crate graph
 

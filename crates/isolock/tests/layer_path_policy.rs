@@ -113,12 +113,35 @@ fn is_allowed(file: &str, rule: &Rule) -> bool {
         .any(|prefix| file == *prefix || file.starts_with(&format!("{prefix}/")))
 }
 
+/// Whether a globbed module and a forbidden path are ordered by containment, in either
+/// direction: the module above the path, at it, or below it.
+///
+/// `super` and `crate` are keywords rather than imports of a forbidden module, so a glob rooted at
+/// either is never a violation on its own.
+fn shares_a_containment(module: &[String], prefix: &str) -> bool {
+    if module.is_empty() || matches!(module[0].as_str(), "super" | "self" | "crate") {
+        return false;
+    }
+    let wanted = prefix.split("::").collect::<Vec<_>>();
+    let shared = module
+        .iter()
+        .zip(&wanted)
+        .take_while(|(found, expected)| found == expected)
+        .count();
+    // A shared leading segments means one contains the other.
+    shared == module.len() || shared == wanted.len()
+}
+
 /// Whether `path` begins with any prefix the rule forbids.
 ///
 /// `prefix` splits on `::` and must match segment by segment. Comparing rendered strings would
 /// match `clap` inside `clap_builder`; comparing segments does not.
 fn violates(path: &syn::Path, rule: &Rule) -> bool {
-    let actual = segments(path);
+    segments_match(&segments(path), rule)
+}
+
+/// Whether the segments begin with any prefix the rule forbids.
+fn segments_match(actual: &[String], rule: &Rule) -> bool {
     rule.forbidden.iter().any(|prefix| {
         let wanted = prefix.split("::").collect::<Vec<_>>();
         actual.len() >= wanted.len()
@@ -191,7 +214,53 @@ impl PathCollector<'_> {
                 segments.push(rename.ident.to_string());
                 self.record_segments(&segments);
             }
-            syn::UseTree::Glob(_) | syn::UseTree::Group(_) => self.record_segments(&prefix),
+            // `use std::process::*;` names no path, but it does bind every public item in it, so
+            // a bare `Command::new(...)` elsewhere in the file resolves to a forbidden path. A glob
+            // is a violation of the rule on the module it globs, which is the import that carries
+            // the dependency: `use super::*;` in a test module is not.
+            syn::UseTree::Glob(_) => self.record_glob(&prefix),
+            // `use std::{a, b};` nests the real imports one level down. Skipping this arm meant a
+            // grouped import was invisible, including the grouped form the process adapter itself
+            // uses, so the tree was already relying on a check that could not see it.
+            syn::UseTree::Group(group) => {
+                for tree in &group.items {
+                    self.record_use_tree(tree, prefix.clone());
+                }
+            }
+        }
+    }
+
+    /// Records a glob against the path it actually reaches.
+    ///
+    /// A glob names no item, so nothing later in the file can be resolved through it:
+    /// `use std::process::*;` followed by a bare `Command::new(..)` builds a process while the
+    /// string `std::process::Command` never appears. The glob is therefore the violation.
+    ///
+    /// A glob is recorded whenever it can reach a forbidden path, in either direction:
+    ///
+    /// - `use clap::*;` globs a forbidden path, or something beneath it.
+    /// - `use std::process::*;` globs the module holding `std::process::Command`.
+    /// - `use std::*;` globs a module above it, which still permits `process::Command::new(..)`.
+    ///
+    /// The recorded path is written as the glob itself (`std::*`), because that is what the file
+    /// says; reporting `std::process` would name an item the author never wrote. `use super::*;`,
+    /// which every test module here opens with, binds only siblings and stays silent.
+    fn record_glob(&mut self, module: &[String]) {
+        for rule in RULES {
+            if !in_scope(self.file, rule) || is_allowed(self.file, rule) {
+                continue;
+            }
+            let reaches = rule
+                .forbidden
+                .iter()
+                .any(|prefix| shares_a_containment(module, prefix));
+            if reaches {
+                self.violations.push(Violation {
+                    file: self.file.to_owned(),
+                    path: format!("{}::*", module.join("::")),
+                    because: rule.because,
+                });
+            }
         }
     }
 
@@ -237,15 +306,7 @@ impl PathCollector<'_> {
             if !in_scope(self.file, rule) || is_allowed(self.file, rule) {
                 continue;
             }
-            let hit = rule.forbidden.iter().any(|prefix| {
-                let wanted = prefix.split("::").collect::<Vec<_>>();
-                segments.len() >= wanted.len()
-                    && segments
-                        .iter()
-                        .zip(&wanted)
-                        .all(|(found, expected)| found == expected)
-            });
-            if hit {
+            if segments_match(segments, rule) {
                 self.violations.push(Violation {
                     file: self.file.to_owned(),
                     path: segments.join("::"),
@@ -449,5 +510,123 @@ fn a_sibling_name_sharing_a_prefix_is_not_forbidden() {
     assert!(
         violations.is_empty(),
         "clap_builder is not clap, found {violations:?}"
+    );
+}
+
+#[test]
+fn a_grouped_import_is_seen_through_its_braces() {
+    // `use std::{process::Command, io};` binds the same path as the ungrouped form. The first
+    // version of this check matched neither, and the process adapter itself writes the grouped
+    // form, so the tree was already relying on a check that could not see it.
+    let grouped = violations_in(
+        "crates/isolock/src/infrastructure/transport.rs",
+        "use std::{process::Command, io};",
+    );
+    assert!(
+        grouped
+            .iter()
+            .any(|violation| violation.path == "std::process::Command"),
+        "a grouped import escaped the rule: {grouped:?}"
+    );
+
+    let nested = violations_in(
+        "crates/isolock/src/infrastructure/transport.rs",
+        "use std::{process::{Command, Stdio}, io};",
+    );
+    assert!(
+        nested
+            .iter()
+            .any(|violation| violation.path == "std::process::Command"),
+        "a nested grouped import escaped the rule: {nested:?}"
+    );
+
+    // `use super::*;` is how every test module in this tree opens. It binds only siblings, so it
+    // must stay silent, or the gate would fire on the tree as it stands.
+    let siblings = violations_in(
+        "crates/isolock/src/infrastructure/transport.rs",
+        "use super::*;",
+    );
+    assert!(
+        siblings.is_empty(),
+        "a sibling glob is not a forbidden import: {siblings:?}"
+    );
+}
+
+#[test]
+fn a_glob_import_of_a_forbidden_module_is_a_violation() {
+    // A glob names no item, so no later path in the file can be checked against it: the file
+    // still builds a `Command` after `use std::process::*;` even though the string
+    // `std::process::Command` never appears. The glob itself is therefore the violation.
+    // Each triple is a glob, the file that may be checked for it, and the path to expect. `clap`
+    // is not forbidden in `infrastructure/`, only outside the CLI adapter, so the scope matters
+    // as much as the glob.
+    for (source, file, expected) in [
+        (
+            "use std::process::*;",
+            "crates/isolock/src/infrastructure/transport.rs",
+            "std::process::*",
+        ),
+        // The glob sits above the forbidden path and still permits `process::Command::new(..)`.
+        (
+            "use std::*;",
+            "crates/isolock/src/infrastructure/transport.rs",
+            "std::*",
+        ),
+        (
+            "use std::{process::*, io};",
+            "crates/isolock/src/infrastructure/transport.rs",
+            "std::process::*",
+        ),
+        (
+            "use clap::*;",
+            "crates/isolock/src/application/use_cases/plan.rs",
+            "clap::*",
+        ),
+    ] {
+        let violations = violations_in(file, source);
+        assert!(
+            violations
+                .iter()
+                .any(|violation| violation.path == expected),
+            "the glob {source} should be reported as {expected}, got {violations:?}"
+        );
+    }
+
+    // Globs that reach nothing forbidden stay silent. `use super::*;` opens every test module in
+    // this tree, so flagging it would fail the run on the tree as it stands.
+    for source in [
+        "use super::*;",
+        "use std::io::*;",
+        "use crate::infrastructure::*;",
+    ] {
+        let violations = violations_in("crates/isolock/src/infrastructure/transport.rs", source);
+        assert!(
+            violations.is_empty(),
+            "a harmless glob was flagged: {source} -> {violations:?}"
+        );
+    }
+}
+
+#[test]
+fn the_documented_scope_is_the_scope_that_runs() {
+    // The page names `crates/isolock/src` as the covered area and says the four crates beneath it
+    // are not covered. If a rule's scope ever widened, that sentence would quietly become false,
+    // which is the exact failure this pair of tasks exists to prevent. Fail here instead.
+    for rule in RULES {
+        assert!(
+            rule.scope.starts_with("crates/isolock/src"),
+            "rule scope left the documented area: {}",
+            rule.scope
+        );
+    }
+
+    // An inner crate is outside every rule, so the gate stays silent there, and the page says so.
+    let inner = violations_in(
+        "crates/isolock-plan/src/lib.rs",
+        "pub fn probe() -> std::process::Command { std::process::Command::new(\"git\") }",
+    );
+    assert!(
+        inner.is_empty(),
+        "an inner crate is documented as out of scope but a rule fired: {inner:?}"
     );
 }
