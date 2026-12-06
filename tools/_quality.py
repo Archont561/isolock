@@ -33,8 +33,25 @@ def clippy(_: argparse.Namespace) -> None:
 
 
 def deny(_: argparse.Namespace) -> None:
-    """Audit bans, licenses, and sources against the restored registry."""
-    run(["cargo", "deny", "--offline", "check", "bans", "licenses", "sources"])
+    """Audit bans, licenses, sources, and RustSec advisories against the restored registry.
+
+    `advisories` belongs here because leaving it out made the policy in `deny.toml` decorative:
+    the `[advisories]` section, `.cargo/audit.toml`, and the declared `cargo-audit` dependency all
+    existed and none of them ran anywhere. An advisory was present in the lockfile while this gate
+    reported success, which is the same defect the layer gates had.
+    """
+    run(
+        [
+            "cargo",
+            "deny",
+            "--offline",
+            "check",
+            "advisories",
+            "bans",
+            "licenses",
+            "sources",
+        ]
+    )
 
 
 def lint(_: argparse.Namespace) -> None:
