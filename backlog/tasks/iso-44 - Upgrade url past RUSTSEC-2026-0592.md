@@ -30,6 +30,19 @@ the change cannot land green from a sandbox without crates.io access.
 ISO-44 is the acceptance recorded in `deny.toml` under `RUSTSEC-2026-0592`. That entry states it is
 accepted risk rather than an exemption, and names this task as its removal condition.
 
+## The advisory check has no database
+
+Separate from the upgrade, and found while trying to wire `advisories` into the offline gate: cargo
+downloads the RustSec database into `cargo-home/advisory-db` on first use, and nothing in this
+repository provisions it. Not `scripts/restore.sh`, not the sandbox bundle, not any workflow. With
+the directory absent, `cargo deny check advisories` tries to fetch and exits non-zero when it
+cannot, so a hermetically restored checkout cannot run the check at all. Adding `advisories` to
+`tools/_quality.py` turned the CI gate red for that reason, and was reverted.
+
+Wiring it back needs the database to arrive as a restored input, reviewed and pinned like the
+vendor tree, rather than being fetched at check time. Until then the `RUSTSEC-2026-0592` entry in
+`deny.toml` is accepted on paper only: no gate reads it.
+
 The refresh, from a network-capable checkout:
 
 ```sh
@@ -54,6 +67,7 @@ pixi run --as-is --offline tools quality deny
 <!-- AC:BEGIN -->
 - [ ] #1 The developer sandbox is regenerated with `url` 2.5.9 or later in the vendor generation, from an environment with crates.io access.
 - [ ] #2 `Cargo.lock` pins the patched version and the workspace builds hermetically from the refreshed vendor, with no `url` 2.5.8 left in the tree.
-- [ ] #3 The `RUSTSEC-2026-0592` entry is removed from `deny.toml`, and `tools quality deny` fails if it is ever re-added while the advisory is live.
-- [ ] #4 The advisory is confirmed absent rather than assumed: `cargo deny check advisories` reports clean with the entry gone.
+- [ ] #3 A reviewed RustSec database is provisioned by the restore path, so `cargo deny check advisories` runs offline here and in CI without fetching.
+- [ ] #4 With that database present, adding `advisories` to `tools quality deny` fails on an unrecorded live advisory and passes on this tree once `RUSTSEC-2026-0592` is fixed rather than accepted.
+- [ ] #5 The advisory is confirmed absent rather than assumed: `cargo deny check advisories` reports clean with the entry gone.
 <!-- AC:END -->
