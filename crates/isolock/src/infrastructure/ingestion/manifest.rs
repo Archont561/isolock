@@ -156,18 +156,26 @@ impl Artifact {
         if let Some(pin) = &self.git {
             return self.validate_git(pin);
         }
-        let authority = self
+        // `source` records provenance for a reviewer; it is not the transport. A
+        // `file://` source is admissible only when the bytes are supplied from the
+        // original artifact directory, which `acquire::stage` enforces by refusing
+        // local provenance under `--download`. Checking the prefix here would admit
+        // `file://` exactly where nothing verifies the local copy and forbid it
+        // where the supplied file is digested anyway.
+        let remote = self
             .source
             .strip_prefix("https://")
             .and_then(|rest| rest.split('/').next())
             .unwrap_or_default();
-        if authority.is_empty()
-            || self
-                .source
-                .bytes()
-                .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control() || byte == b'\\')
-        {
-            return Err("reviewed artifact sources must be public HTTPS URLs".into());
+        let local = self.source.strip_prefix("file://").unwrap_or_default();
+        let malformed = self
+            .source
+            .bytes()
+            .any(|byte| byte.is_ascii_whitespace() || byte.is_ascii_control() || byte == b'\\');
+        if (remote.is_empty() && local.is_empty()) || malformed {
+            return Err(
+                "reviewed artifact sources must be public HTTPS URLs or local file URLs".into(),
+            );
         }
         if self
             .metadata
