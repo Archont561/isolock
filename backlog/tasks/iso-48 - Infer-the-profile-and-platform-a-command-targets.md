@@ -22,9 +22,13 @@ configuration already contains.
 
 Two of the three inputs are inferable without guessing:
 
-- **Platform** is ambient. `scripts/restore.sh` already maps `uname -s`/`uname -m` to `linux-64`,
-  `linux-aarch64`, `osx-arm64`, and `osx-64`. The binary should use the same table rather than a
-  second copy of the vocabulary.
+- **Platform** is ambient, and the mapping already exists in the binary.
+  `Materializer::host_platform` (`application/ports/materializer.rs:33`,
+  `materializer_adapter.rs:75-84`) maps OS and architecture to the four supported targets and returns
+  `None` otherwise. `sync_profile` already calls it, but only to compare and reject: a project that
+  omits `--platform` never reaches that check, because `require_platform` fails first. The work is to
+  use the existing mapping as the default, not to write a second copy of the vocabulary or to port
+  the `restore.sh` shell table into Rust.
 - **Profile** is unambiguous when the configuration declares exactly one. That case needs no new
   configuration key and covers the loop the tasks before this one enable.
 
@@ -44,7 +48,7 @@ profile. Ambient detection is acceptable for the platform and not for the profil
 
 <!-- AC:BEGIN -->
 - [ ] #1 With no flags and one profile declared, a profile command targets that profile, and the chosen profile is named in its output so the inference is visible rather than silent.
-- [ ] #2 With no `--platform`, the platform comes from host detection using the same mapping `restore.sh` uses, and an unrecognized host fails with the host named rather than defaulting to `linux-64`.
+- [ ] #2 With no `--platform`, the platform comes from the existing `Materializer::host_platform` mapping rather than a new table, and an unsupported host fails with the host named rather than defaulting to `linux-64`.
 - [ ] #3 With several profiles declared and no flag, the command fails and lists the candidates, instead of choosing one.
 - [ ] #4 An explicit `--profile` or `--platform` always wins over inference, including when it names a profile the other selector would not have chosen.
 - [ ] #5 Running inside a Pixi environment does not by itself select a profile, recorded as a decision with its reason so the behaviour is not later "improved" into ambiguity.
