@@ -298,3 +298,22 @@ fn unreadable_cas_paths_are_errors_not_cache_misses_or_empty_gc_candidates() {
     }
     assert!(store.verified(&digest).unwrap());
 }
+
+/// `CasError` is a public contract, so it has its own module rather than living in the shard
+/// layout that first needed it. The re-export path is what callers depend on, so it is asserted
+/// here: if it ever changes, four crates break at once and this test says so first.
+#[test]
+fn the_public_error_path_is_stable_and_complete() {
+    // Constructed through the public path only, which is the contract.
+    let error = isolock_cas::CasError::InvalidManifest("fixture".into());
+    assert!(error.to_string().contains("invalid shard manifest"));
+    // Every variant that carries a source error still reports it, so the `Error` impl moved whole.
+    let io_error: CasError = std::io::Error::other("boom").into();
+    assert!(io_error.source().is_some(), "{io_error}");
+    let json_error: CasError = serde_json::from_str::<serde_json::Value>("{")
+        .unwrap_err()
+        .into();
+    assert!(json_error.source().is_some(), "{json_error}");
+    // A variant with no source reports none, so the move did not invent a source.
+    assert!(CasError::InvalidFilename("x".into()).source().is_none());
+}
