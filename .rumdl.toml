@@ -7,6 +7,7 @@ respect-gitignore = true
 cache = true
 cache-dir = ".rumdl_cache"
 exclude = [
+  ".agents/**",
   ".pixi/**",
   "coverage/**",
   "target/**",

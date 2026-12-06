@@ -159,7 +159,7 @@ verified, so planning stops. isolock never resolves a tag or branch to a commit,
 reference that moves is not a reviewed pin. The error names the crate, the offending
 reference, the repository, and the command that records the commit:
 
-```
+```text
 Cargo git dependency lib 0.1.0 from https://example.test/lib is pinned to v1.2.3, which
 is not a full lowercase commit. isolock does not resolve tags or branches, because a
 reference that moves is not a reviewed pin. Run `cargo update -p lib --precise <sha>` to

@@ -56,9 +56,29 @@ def lint(_: argparse.Namespace) -> None:
     run(["alint"])
 
 
+def prose(_: argparse.Namespace) -> None:
+    """Lint the project's own Markdown and prose.
+
+    Scoped by `.rumdl.toml`, which excludes `.agents/`: 263 of the 267 findings that file used to
+    report were in vendored skill documents this project should not reformat, and a gate that
+    fails on files nobody here may edit gets switched off rather than fixed.
+    """
+    run(["rumdl", "check"])
+
+
+def links(_: argparse.Namespace) -> None:
+    """Resolve every link the documentation makes, without leaving the network alone.
+
+    Offline on purpose: this runs in the hermetic CI gate, where external hosts are unreachable
+    and an HTTP check would report TLS failures as broken links. Relative paths and fragments,
+    which are the links this repository can actually break, resolve without network.
+    """
+    run(["lychee", "--config", "lychee.toml", "--offline", "docs", "README.md", "AGENTS.md"])
+
+
 def quality(_: argparse.Namespace) -> None:
     """Run the complete blocking quality gate."""
-    for command in (fmt, clippy, deny, lint):
+    for command in (fmt, clippy, deny, lint, prose, links):
         command(argparse.Namespace())
 
 
@@ -169,6 +189,8 @@ def register(groups: argparse._SubParsersAction) -> None:
         ("deny", deny, "Audit bans, licenses, and sources."),
         ("advisories", advisories, "Check RustSec advisories, fetching the database."),
         ("lint", lint, "Enforce repository and workflow policy."),
+        ("prose", prose, "Lint the project's Markdown with rumdl."),
+        ("links", links, "Resolve documentation links with lychee."),
         ("all", quality, "Run every blocking quality gate."),
     ):
         commands.add_parser(name, help=help_text).set_defaults(handler=handler)

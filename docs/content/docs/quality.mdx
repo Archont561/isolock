@@ -15,7 +15,41 @@ pixi run --as-is --offline tools test bdd
 ```
 
 `tools quality all` runs `cargo fmt --check`, the blocking Clippy policy,
-`cargo deny check bans licenses sources`, and `alint` in that order.
+`cargo deny check bans licenses sources`, `alint`, `rumdl check`, and an offline `lychee`
+link pass, in that order.
+
+Every tool declared in `pixi.toml` falls on one side of this boundary, and the sides are not
+obvious from the configuration alone, so they are recorded here:
+
+| Check | Runs on a pull request | Notes |
+| --- | --- | --- |
+| `cargo fmt`, `cargo clippy` | yes, via `tools quality all` | |
+| `cargo deny` bans, licenses, sources | yes, via `tools quality deny` | |
+| `alint` | yes, via `tools quality lint` | |
+| `rumdl` | yes, via `tools quality prose` | scoped by `.rumdl.toml`, which excludes `.agents/` |
+| `lychee` | yes, via `tools quality links`, offline | external hosts unreachable in CI, so only local links resolve |
+| `cargo deny check advisories` | weekly, `advisories.yml` | needs a RustSec database; see below |
+| `cargo-audit` | **no** | declared but unreferenced; `cargo deny` covers the same database from `deny.toml` |
+| `vale` | **no** | exits 0 on warnings, so it cannot block; see below |
+
+`lefthook.yml` runs a wider set on commit, including `vale`. That is a convenience for
+contributors who install the hooks, never a guarantee: a commit made with `--no-verify`, or a
+clone without hooks installed, sees none of it. Any check that matters belongs in
+`tools quality all` or a workflow, not in a hook.
+
+`cargo-audit` and its `.cargo/audit.toml` are unused: removing the tool changes `pixi.lock`, which
+cannot be regenerated without network access, so it stays declared until a session can relock.
+Until then its exception list is a second place to record an advisory and must match `deny.toml`.
+The advisory check itself uses `cargo deny` for exactly that reason.
+
+`vale` stays out of the blocking gate for a reason that would not survive being assumed. It
+reports 0 errors and 28 warnings across the documentation and exits 0, because warnings do not
+change its status by default, so adding it to `quality all` would add runtime and no
+enforcement. Most of those warnings are noise in a technical register: the readability presets
+count adverbs, and `alex` flags "invalid", "disabled", and "special" as describing people when
+here they describe a lockfile. Two real errors found this way were fixed by hand. Promoting
+`vale` means deciding which style rules this project actually wants, which is a writing
+decision rather than a tooling one, and it is not made by switching the check on.
 
 Documentation is gated separately, because `tools quality all` reads files rather than
 compiling them. `tools docs verify` installs from the frozen `docs/bun.lock` and renders the
@@ -218,7 +252,7 @@ with no network it exits non-zero without producing an advisory report. A checko
 hermetically therefore cannot run this check, while one that happens to have a database
 directory passes and proves nothing about its currency.
 
-So the check does not belong in the offline gate until a reviewed database arrives as a
+The check does not belong in the offline gate until a reviewed database arrives as a
 restored input. Wiring it there made the gate fail rather than stronger.
 
 It runs instead in `advisories.yml`, on a weekly schedule and on demand, where network is
