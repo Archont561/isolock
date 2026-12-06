@@ -170,6 +170,15 @@ understates what depends on it.
 used only there, so co-locating it is correct. The defect is a *public* error type sharing a file
 with heavy logic, not co-location itself.
 
+**Resolved by ISO-41.** `CasError` now lives in `isolock-cas/src/error.rs` with its `Display`,
+`Error`, and `From` impls; `sharding.rs` keeps the layout types and the read and write functions,
+and the re-export keeps `isolock_cas::CasError` unchanged for all 55 call sites. Re-checking the
+table above first found it partly stale: `ExecutionError` no longer exists, and the remaining
+private enums are `CargoConfigError`, `PixiConfigError`, and `SessionError`. They stay put for a
+stronger reason than "used only there": every module of `crates/isolock` is private in its
+`lib.rs`, so those types are unreachable from outside the crate however they are declared. A
+private contract needs no public home.
+
 **Not held: `lib.rs` files do more than re-export.** `isolock-plan/src/lib.rs` is 402 lines with
 4 types and 11 functions; `isolock-cas/src/lib.rs` is 163 lines with 2 types and 10 functions. A
 `lib.rs` that defines behaviour becomes a place to put things that had no obvious home, which is

@@ -1,12 +1,10 @@
 //! Streaming file sharding and integrity verification for large artifacts.
 
-use crate::Sha256Digest;
+use crate::{CasError, Sha256Digest};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::error::Error;
-use std::fmt;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufReader, Read, Write};
+use std::io::{BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// Maximum size of a single stored blob shard: 95 MiB.
@@ -129,107 +127,6 @@ pub struct ShardPart {
     pub size_bytes: u64,
     /// SHA-256 digest of this part.
     pub sha256: Sha256Digest,
-}
-
-/// Errors from CAS file operations, manifest parsing, and integrity validation.
-#[derive(Debug)]
-pub enum CasError {
-    /// An operating-system file or stream error.
-    Io(io::Error),
-    /// Invalid or malformed JSON manifest data.
-    Json(serde_json::Error),
-    /// The artifact filename cannot be represented as a safe portable basename.
-    InvalidFilename(String),
-    /// The source is not a regular file.
-    InvalidSource(PathBuf),
-    /// A manifest violates its schema or sequence invariants.
-    InvalidManifest(String),
-    /// The source changed while it was being sharded.
-    SourceChanged {
-        path: PathBuf,
-        expected: u64,
-        actual: u64,
-    },
-    /// A stored part or reconstructed artifact has the wrong size.
-    SizeMismatch {
-        artifact: String,
-        expected: u64,
-        actual: u64,
-    },
-    /// A stored part or reconstructed artifact has the wrong digest.
-    DigestMismatch {
-        artifact: String,
-        expected: Sha256Digest,
-        actual: Sha256Digest,
-    },
-}
-
-impl fmt::Display for CasError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Io(error) => write!(formatter, "CAS I/O error: {error}"),
-            Self::Json(error) => write!(formatter, "invalid shard manifest JSON: {error}"),
-            Self::InvalidFilename(filename) => {
-                write!(
-                    formatter,
-                    "artifact filename is not a safe basename: {filename:?}"
-                )
-            }
-            Self::InvalidSource(path) => {
-                write!(formatter, "source {} is not a regular file", path.display())
-            }
-            Self::InvalidManifest(reason) => write!(formatter, "invalid shard manifest: {reason}"),
-            Self::SourceChanged {
-                path,
-                expected,
-                actual,
-            } => write!(
-                formatter,
-                "source {} changed while sharding (expected {expected} bytes, read {actual})",
-                path.display()
-            ),
-            Self::SizeMismatch {
-                artifact,
-                expected,
-                actual,
-            } => write!(
-                formatter,
-                "size mismatch for {artifact}: expected {expected} bytes, found {actual}"
-            ),
-            Self::DigestMismatch {
-                artifact,
-                expected,
-                actual,
-            } => write!(
-                formatter,
-                "SHA-256 mismatch for {artifact}: expected {}, found {}",
-                expected.as_str(),
-                actual.as_str()
-            ),
-        }
-    }
-}
-
-impl Error for CasError {
-    fn source(&self) -> Option<&(dyn Error + 'static)> {
-        match self {
-            Self::Io(error) => Some(error),
-            Self::Json(error) => Some(error),
-            _ => None,
-        }
-    }
-}
-
-impl From<io::Error> for CasError {
-    fn from(error: io::Error) -> Self {
-        Self::Io(error)
-    }
-}
-
-impl From<serde_json::Error> for CasError {
-    fn from(error: serde_json::Error) -> Self {
-        Self::Json(error)
-    }
 }
 
 /// Splits `source_path` into `.partNNN` files when it exceeds 95 MiB.

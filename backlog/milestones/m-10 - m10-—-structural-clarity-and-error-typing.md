@@ -1,7 +1,7 @@
 ---
 id: m-10
 title: "M10 - Structural clarity and error typing"
-status: To Do
+status: Done
 ---
 
 ## Purpose
@@ -18,10 +18,10 @@ defect behind it is absent.
 ## Exit criteria
 
 - [x] One commit validator exists, with one message per caller context.
-- [ ] No directory is named for a layer whose contents belong to another.
-- [ ] A crate that inverts the dependency direction fails a gate rather than compiling.
+- [x] No directory is named for a layer whose contents belong to another.
+- [x] A crate that inverts the dependency direction fails a gate rather than compiling.
 - [x] Typed errors exist for at least the newest code, so the pattern has a reference to copy.
-- [ ] Every public error type lives in a module named for the contract it represents.
+- [x] Every public error type lives in a module named for the contract it represents.
 
 ## Scope boundaries
 
@@ -36,7 +36,7 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 - **ISO-38**: Rename or populate the domain layer - Done.
 - **ISO-39**: Guard the crate dependency graph - Done.
 - **ISO-40**: Introduce typed errors in new code - Done.
-- **ISO-41**: Separate public error types from adapter logic - To Do.
+- **ISO-41**: Separate public error types from adapter logic - Done.
 
 ## Status
 
@@ -54,3 +54,31 @@ acting on it found six, spread across four crates, because the audit had searche
 and the copies share only a predicate. Two of the six accepted uppercase hex, so the drift had
 produced a correctness defect: an immutable storage identity with two admissible spellings. The
 shared predicate fixes both the duplication and the drift, and a sabotage-checked test holds it.
+
+## Closing
+
+Closed 2026-12-03 with all five exit criteria met and all five tasks Done.
+
+The milestone did what the audit's ordering asked: behaviour-preserving repairs first, and no
+restructuring of code that had no defect behind it. Four of the five tasks found more than they
+were scoped for, and each finding is recorded in the task that found it:
+
+- **ISO-37** named two duplicated predicates; there were six, and two of them accepted uppercase
+  hex, so an immutable commit identity had two admissible spellings.
+- **ISO-38** offered a rename or a move. Renaming was right, and deciding it exposed a real
+  layering inversion: the innermost layer named `isolock_proxy::ProxyLimits`, which the
+  architecture document described as already pure.
+- **ISO-39** claimed nothing prevented an inverted crate dependency. Cargo does reject the normal
+  form, though only because it closes a cycle; an inverted dev-dependency passes cleanly, which is
+  why the gate is a test rather than a restatement of Cargo.
+- **ISO-40** looked like a style migration. The chosen module was a defect: a newtype whose doc
+  comment claimed a distinction its single field could not express.
+- **ISO-41** listed an error type that no longer existed, and its case for leaving the private
+  errors alone was weaker than the real one, which is that their whole crate is private.
+
+What the milestone did not do is as deliberate as what it did. The 161 remaining
+`Result<_, String>` sites are untouched; they now have a reference to copy in
+`docs/content/docs/quality.mdx`. `lib.rs` files that define behaviour rather than re-exporting are
+recorded in the audit and unscheduled, because no caller is harmed by them today. Tests inlined
+beside adapters are likewise unscheduled: they are a readability cost, not a defect, and moving
+them is churn until someone is actually misled.
