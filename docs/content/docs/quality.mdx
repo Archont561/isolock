@@ -15,7 +15,7 @@ pixi run --as-is --offline tools test bdd
 ```
 
 `tools quality all` runs `cargo fmt --check`, the blocking Clippy policy,
-`cargo deny check advisories bans licenses sources`, and `alint` in that order.
+`cargo deny check bans licenses sources`, and `alint` in that order.
 
 Documentation is gated separately, because `tools quality all` reads files rather than
 compiling them. `tools docs verify` installs from the frozen `docs/bun.lock` and renders the
@@ -205,16 +205,25 @@ advisory, source, or duplicate-version authority.
 existing duplicate-version warning policy and specific advisory exceptions are not
 silently turned into Clippy failures or removed by M6.
 
-The hermetic CI gate checks advisories alongside bans, licenses, and sources, using the
-RustSec database restored into `cargo-home/advisory-db`. It ran without `advisories` for a
-while, and the consequence was concrete: `url` 2.5.8 carried RUSTSEC-2026-0592 in the
-lockfile while the gate reported `bans ok, licenses ok, sources ok`. The RustSec entries in
-`deny.toml` and the `cargo-audit` configuration existed and nothing read them. Checking
-advisories is therefore blocked on the same reviewed data as the rest of the gate, not
-deferred to a separate maintenance window.
+The gate ran without `advisories` for a while, and the consequence was concrete: `url`
+2.5.8 carried RUSTSEC-2026-0592 in the lockfile while the gate reported `bans ok, licenses
+ok, sources ok`. The RustSec entries in `deny.toml` and the `cargo-audit` configuration
+existed and nothing read them.
+
+**The advisory check is not hermetic, unlike the rest of the gate.** Cargo downloads the
+RustSec database into `cargo-home/advisory-db` on first use. Nothing in this repository
+provisions that directory: not `scripts/restore.sh`, not the sandbox bundle, and not any
+workflow. With the database absent, `cargo deny check advisories` attempts to fetch it, and
+with no network it exits non-zero without producing an advisory report. A checkout restored
+hermetically therefore cannot run this check, while one that happens to have a database
+directory passes and proves nothing about its currency.
+
+So the check belongs in a network-capable maintenance environment, or in a task that
+provisions a reviewed database as a restored input. It does not belong in the offline gate
+until one of those exists, and wiring it there made the gate fail rather than stronger. The
+distinction matters in the other direction too: an offline audit is only evidence when the
+database is reviewed and current, and an absent database is not a silent pass.
 
 An advisory that is accepted carries a reason naming what removes it. The current
 acceptance, `RUSTSEC-2026-0592`, is blocked on refreshing the pinned sandbox vendor
-generation rather than on any incompatibility, and says so in place. An offline audit is
-only evidence when the database is the reviewed one this repository restores; a stale or
-absent database would make the check silently weaker rather than louder.
+generation rather than on any incompatibility, and says so in place.
