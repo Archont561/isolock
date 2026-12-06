@@ -52,7 +52,7 @@ None of that is true:
 
 `tasknest` says to verify with `pixi run tools skill --check`. That fails:
 
-```
+```text
 tools: error: argument GROUP: invalid choice: 'skill'
 ```
 

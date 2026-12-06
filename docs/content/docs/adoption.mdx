@@ -182,6 +182,7 @@ Two rules hold for everything on this page:
    transitive dependency.
 2. **A placeholder cannot pass.** A zero digest fails validation with the artifact named, and
    a digest whose bytes are absent fails `ingest` with `reviewed original SHA-256 mismatch`:
+
    ```console
    $ isolock ingest --manifest isolock.ingest.json --artifacts originals
    isolock: reviewed original SHA-256 mismatch

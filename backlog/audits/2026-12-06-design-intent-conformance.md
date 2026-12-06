@@ -72,7 +72,7 @@ idiom and does not want a second mechanism.
 
 The binary's `--help` shows twelve commands plus `help`, including `init`:
 
-```
+```text
 init  config  plan  fetch  sync  export  seed-manifest  gc  serve  exec  push  ingest
 ```
 

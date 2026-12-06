@@ -40,7 +40,7 @@ offline = true
 A source replacement outranks `CARGO_REGISTRIES_CRATES_IO_INDEX`, so Cargo answers from
 disk. That is deliberate: a directory source cannot reach the network at all, so offline
 mode costs nothing. A crate must be in the reviewed lock to be vendored, so the adoption
-journey is "lock it, then promote it". A crate present in `Cargo.lock` but absent from
+journey is "lock it, then promote it." A crate present in `Cargo.lock` but absent from
 `[dependencies]` is added without any resolution:
 
 ```console
