@@ -97,7 +97,7 @@ profile_bootstrap() {
     isolock_seed=
     seen=' '
     while IFS=' ' read -r kind name digest filename entry format extra || [ -n "${kind:-}" ]; do
-        case "${kind:-}" in manifest|'') continue;; seed) :;; *) fail 'unknown seed manifest record';; esac
+        case "${kind:-}" in manifest|reference|'') continue;; seed) :;; *) fail 'unknown seed manifest record';; esac
         [ -z "${extra:-}" ] || fail 'invalid seed record'
         identifier "$name"; digest_valid "$digest"
         case "$name" in isolock|pixi) :;; *) fail 'unsupported seed tool';; esac
