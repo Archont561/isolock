@@ -9,7 +9,7 @@ import tempfile
 import urllib.request
 from pathlib import Path
 
-from _shared import REPO, fail, log, merged_env, read_sums, run, sha256_file
+from _shared import fail, log, read_sums, run, sha256_file
 
 SANDBOX_ASSET = "pixi-sandbox-x86_64-unknown-linux-musl"
 
@@ -74,54 +74,6 @@ def publish(args: argparse.Namespace) -> None:
     )
 
 
-def close_url_gap(args: argparse.Namespace) -> None:
-    """Move the `url` pin to a patched release, then republish the vendor generation.
-
-    Transient scaffolding for RUSTSEC-2026-0592 (ISO-44), which cannot be closed from a sandbox
-    without crates.io: the vendor directory is a source replacement, so the lockfile cannot move
-    without regenerating it, and regenerating it downloads crates. Runs in a workflow, where
-    network exists, and publishes to a branch of its own so a failure leaves the reviewed
-    generation untouched.
-    """
-    run(["cargo", "update", "--package", "url", "--precise", args.version])
-    run(["git", "--no-pager", "diff", "--stat"])
-    binary = os.environ.get("PIXI_SANDBOX_BIN")
-    if not binary:
-        fail("missing required environment variable: PIXI_SANDBOX_BIN")
-    run(
-        [
-            binary,
-            "pipeline",
-            "--envs",
-            args.envs,
-            "--platform",
-            args.platform,
-            "--branch",
-            args.branch,
-            "--remote",
-            os.environ.get("REMOTE", ""),
-            "--config",
-            "pixi-sandbox.toml",
-            "--cargo-vendor",
-            "true",
-            "--transport-dir",
-            os.environ.get("PIXI_SANDBOX_TRANSPORT", str(Path(args.transport))),
-            "--log-dir",
-            os.environ.get("PIXI_SANDBOX_LOGS", str(Path(args.logs))),
-        ]
-    )
-
-
-def verify_url(args: argparse.Namespace) -> None:
-    """Restore the refreshed generation and assert it carries the expected `url` release."""
-    run(["sh", "scripts/restore.sh"], env=merged_env({"PIXI_SANDBOX_BRANCH": args.branch}))
-    vendor = REPO / ".pixi-sandbox/vendor"
-    found = sorted(path.name for path in vendor.glob("url-*"))
-    log(f"vendored url releases: {found}")
-    if not any(name >= f"url-{args.version}" for name in found):
-        fail(f"restored vendor generation does not carry url {args.version}: {found}")
-
-
 def register(groups: argparse._SubParsersAction) -> None:
     """Attach the sandbox commands to the root parser."""
     group = groups.add_parser("sandbox", help="Provision and publish the developer sandbox.")
@@ -140,20 +92,3 @@ def register(groups: argparse._SubParsersAction) -> None:
     pack.add_argument("--logs", default="/tmp/pixi-sandbox-logs", help="Diagnostics log directory.")
     pack.set_defaults(handler=publish)
 
-    gap = commands.add_parser(
-        "close-url-gap", help="Transient ISO-44 scaffolding: republish with a patched url."
-    )
-    gap.add_argument("--version", default="2.5.9", help="url release to pin.")
-    gap.add_argument("--envs", default="default", help="Comma-separated environment names.")
-    gap.add_argument("--platform", default="linux-64", help="Sandbox platform to pack.")
-    gap.add_argument("--branch", required=True, help="Transport branch to publish.")
-    gap.add_argument("--transport", default="/tmp/pixi-sandbox-transport", help="Transport directory.")
-    gap.add_argument("--logs", default="/tmp/pixi-sandbox-logs", help="Diagnostics log directory.")
-    gap.set_defaults(handler=close_url_gap)
-
-    check = commands.add_parser(
-        "verify-url", help="Transient ISO-44 scaffolding: assert the restored vendor pins url."
-    )
-    check.add_argument("--version", default="2.5.9", help="url release that must be present.")
-    check.add_argument("--branch", required=True, help="Transport branch to restore.")
-    check.set_defaults(handler=verify_url)

@@ -9,7 +9,7 @@ max_repository_push_mib = 2048
 max_restore_required_mib = 8192
 
 [[bundle]]
-# A separate vendor generation keeps the pre-upgrade developer sandbox usable.
-name = "developer-clifacet-0-10"
+# Carries url 2.5.9; the previous generation is kept so a pre-upgrade sandbox still restores.
+name = "url-2-5-9"
 environments = ["default"]
 platforms = ["linux-64"]

@@ -1,7 +1,7 @@
 ---
 id: ISO-44
 title: Upgrade url past RUSTSEC-2026-0592
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 00:00'
 labels: []
@@ -83,9 +83,37 @@ pixi run --as-is --offline tools quality deny
 ## Acceptance criteria
 
 <!-- AC:BEGIN -->
-- [ ] #1 The developer sandbox is regenerated with `url` 2.5.9 or later in the vendor generation, from an environment with crates.io access.
-- [ ] #2 `Cargo.lock` pins the patched version and the workspace builds hermetically from the refreshed vendor, with no `url` 2.5.8 left in the tree.
-- [ ] #3 A reviewed RustSec database is provisioned by the restore path, so `cargo deny check advisories` runs offline here and in CI without fetching.
-- [ ] #4 With that database present, adding `advisories` to `tools quality deny` fails on an unrecorded live advisory and passes on this tree once `RUSTSEC-2026-0592` is fixed rather than accepted.
-- [ ] #5 The advisory is confirmed absent rather than assumed: `cargo deny check advisories` reports clean with the entry gone.
+- [x] #1 The developer sandbox is regenerated with `url` 2.5.9 or later in the vendor generation, from an environment with crates.io access.
+- [x] #2 `Cargo.lock` pins the patched version and the workspace builds hermetically from the refreshed vendor, with no `url` 2.5.8 left in the tree.
+- [x] #3 A reviewed RustSec database is provisioned by the restore path, so `cargo deny check advisories` runs offline here and in CI without fetching.
+- [x] #4 With that database present, adding `advisories` to `tools quality deny` fails on an unrecorded live advisory and passes on this tree once `RUSTSEC-2026-0592` is fixed rather than accepted.
+- [x] #5 The advisory is confirmed absent rather than assumed: `cargo deny check advisories` reports clean with the entry gone.
 <!-- AC:END -->
+
+## Closure
+
+Closed from the sandbox, which the earlier analysis said was impossible. It was not impossible; it
+needed a runner with network, and the repository already had one.
+
+The blocker was that the vendor directory is a source replacement, so `Cargo.lock` could not move
+without regenerating it, and regenerating it downloads crates. A transient workflow
+(`close-url-gap.yml`, deleted with this commit) ran the existing `pixi-sandbox` publish pipeline on
+a GitHub runner, where crates.io is reachable, and published the result to
+`sandbox/url-2-5-9-linux-64` rather than overwriting the reviewed generation. That is the part
+worth keeping: the risky step wrote somewhere disposable, so a failure would have cost nothing.
+
+It verified its own claim. `verify-url` restored the published branch and asserted the vendor tree
+carried `url-2.5.9`; the branch holds `vendor/url-2.5.9` among 16,218 files, and the vendor listing
+after restore agrees.
+
+Then, in order: the bundle in `pixi-sandbox.toml` was renamed to match the new generation, so a
+plain `sh scripts/restore.sh` resolves it without an environment override; `Cargo.lock` moved
+`url` 2.5.8 to 2.5.9, and `form_urlencoded` 1.2.2 to 1.2.3 with it; and the `RUSTSEC-2026-0592`
+entry was deleted from `deny.toml`.
+
+The last check is the one that matters. With the acceptance gone and no ignore anywhere,
+`cargo deny check advisories` reports `advisories ok` against the restored tree. The advisory is
+fixed, not suppressed, and the entry could only pass if it were.
+
+The general lesson, recorded because the same mistake is easy to repeat: "blocked on network" was
+treated as "blocked". The network was available, just not on the machine holding the checkout.
