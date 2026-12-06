@@ -13,7 +13,7 @@ Build and test software hermetically without internet access or container daemon
 
 | Crate / Tool | What it is | Description |
 | :-- | :-- | :-- |
-| [`isolock`](crates/isolock) | Main CLI binary | User-facing commands: `ingest`, `push`, `config`, `plan`, `fetch`, `sync`/`bootstrap`, `export`, `seed-manifest`, `gc`, `exec`, `serve` |
+| [`isolock`](crates/isolock) | Main CLI binary | User-facing commands: `init`, `config`, `plan`, `fetch`, `sync`/`bootstrap`, `export`, `seed-manifest`, `gc`, `exec`, `serve`, `push`, `ingest` |
 | [`isolock-core`](crates/isolock-core) | Core domain types | Operational modes (`Connected`, `Ci`, `LocalAirlock`), Registry enum, and Semver validation |
 | [`isolock-cas`](crates/isolock-cas) | Content-Addressed Storage | SHA-256 digest addressability, large blob sharding (>95 MiB), and POSIX `cat` reassembly |
 | [`isolock-plan`](crates/isolock-plan) | Airlock plan engine | Lockfile plan diffing, immutable artifact manifest, and CI drift detection |
