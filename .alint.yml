@@ -196,6 +196,7 @@ rules:
     level: error
     message: "clifacet and clap declarations belong only in the CLI adapter."
 
+  # Crate-graph companion to the import_gate rules: the layering is asserted in crates/isolock/tests/crate_graph_policy.rs.
   - id: workflow-run-steps-are-single-line
     kind: file_content_forbidden
     paths:
