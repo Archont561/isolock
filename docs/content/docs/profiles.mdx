@@ -258,6 +258,7 @@ provider without dumping rejected inputs.
 
 ```sh
 isolock plan --profile rust-pixi --platform linux-64
+isolock seed-pins --profile rust-pixi --platform linux-64
 isolock seed-manifest --profile rust-pixi --platform linux-64
 # Review/version the text plan objects, alias, seed manifest, and bootstrap script.
 isolock fetch --profile rust-pixi --platform linux-64
@@ -329,6 +330,24 @@ sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --source /srv/i
 ```
 
 `seed-manifest` generates the reviewed shell-readable `.isolock/seeds/PROFILE-PLATFORM.manifest`.
+
+### Deriving seed and runtime pins
+
+`seed-pins` prints the `platform-tools.<platform>.seeds.*` and `runtimes.*` block for
+the locked plan, so the digests do not have to be transcribed from a release page. It
+reads only from the lock: a pin is emitted for a digest CAS verifies, and a missing
+object is an error rather than a written guess.
+
+```sh
+isolock seed-pins --profile rust-pixi --platform linux-64
+isolock seed-pins --profile rust-pixi --platform linux-64 --adapter pixi
+```
+
+Paste the block into `isolock.toml` and run `isolock config check`. The rules a
+provider imposes are reported by the generator rather than left to the rejected
+configuration: a Rust runtime cannot be `format = "raw"`, an archived seed needs an
+entry path, and a raw artifact cannot name one. Nothing is fetched, so run
+`isolock fetch` first if the plan's bytes are not in CAS yet.
 It declares a byte-pinned plan object and separate seed archive records. The shell first
 fetches/verifies that object, then verifies each seed and atomically exposes it under
 `.isolock/bin`. Version-owned `.isolock/bin/.seeds/DIGEST/TOOL` paths, not convenience

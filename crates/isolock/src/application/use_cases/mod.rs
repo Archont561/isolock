@@ -8,10 +8,11 @@ pub mod configuration;
 pub mod execution;
 pub mod init;
 pub mod plan;
+pub mod seed_pins;
 
 pub use bootstrap::{
     export_profile, fetch_profile, garbage_collect, seed_manifest, sync_profile, FetchOutcome,
-    SeedOutcome, SyncOutcome,
+    SeedOutcome, SeedPinsOutcome, SeedPinsRequest, SyncOutcome,
 };
 pub use configuration::{
     check_configuration, explain_configuration, show_configuration, ConfigurationOutcome,
@@ -19,6 +20,7 @@ pub use configuration::{
 pub use execution::{exec_child, serve_proxy, ExecOutcome};
 pub use init::{init_project, InitOutcome, SeedPin};
 pub use plan::{check_airlock_plan, check_locked_profile, plan_profile, PlanOutcome};
+pub use seed_pins::derive_pins;
 
 #[cfg(test)]
 mod tests;

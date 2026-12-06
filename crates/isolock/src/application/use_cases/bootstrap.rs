@@ -50,6 +50,24 @@ pub struct SeedOutcome {
     pub bootstrap: String,
 }
 
+/// Which artifacts a pin derivation should emit.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeedPinsRequest {
+    /// Explicit artifact names; empty means every seed the plan holds.
+    pub adapters: Vec<String>,
+}
+
+/// What a seed-pin derivation produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SeedPinsOutcome {
+    pub profile: String,
+    pub platform: String,
+    /// How many pins the text contains.
+    pub pins: usize,
+    /// The configuration block, ready to paste and review.
+    pub text: String,
+}
+
 /// Retrieves the selected manifest graph and its missing blobs.
 ///
 /// # Errors

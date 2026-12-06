@@ -18,6 +18,15 @@ pub struct Plan {
     pub(crate) check: bool,
 }
 
+/// Derive reviewed seed and runtime pins from the locked plan.
+#[clifacet::group]
+#[command(display_name = "isolock")]
+pub struct SeedPins {
+    /// Emit only these artifact names; the default is every seed the plan holds.
+    #[clifacet(long, value_delimiter = ',')]
+    pub(crate) adapter: Vec<String>,
+}
+
 #[clifacet::group]
 #[command(display_name = "isolock")]
 pub struct Fetch {

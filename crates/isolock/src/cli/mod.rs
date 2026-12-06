@@ -13,9 +13,9 @@ mod view;
 use crate::application::ports::{Ingestion, ProfileSnapshot, Progress};
 use crate::application::use_cases::bootstrap::Workspace;
 use crate::application::use_cases::{
-    check_airlock_plan, check_locked_profile, exec_child, export_profile, fetch_profile,
-    garbage_collect, init_project, plan_profile, seed_manifest, serve_proxy, sync_profile,
-    PlanOutcome, SeedPin,
+    check_airlock_plan, check_locked_profile, derive_pins, exec_child, export_profile,
+    fetch_profile, garbage_collect, init_project, plan_profile, seed_manifest, serve_proxy,
+    sync_profile, PlanOutcome, SeedPin, SeedPinsRequest,
 };
 use crate::configuration::Settings;
 use clifacet::contract::ExitPolicy;
@@ -24,7 +24,7 @@ use clifacet::{App, Failure};
 use commands::configuration::Config;
 use commands::ingestion::{Ingest, Push};
 use commands::init::Init;
-use commands::profiles::{Export, Fetch, Gc, NoArguments, Plan, Sync};
+use commands::profiles::{Export, Fetch, Gc, NoArguments, Plan, SeedPins, Sync};
 use commands::proxy::Exec;
 use context::AppContext;
 use options::Overrides;
@@ -207,6 +207,20 @@ impl Isolock {
         )
         .map_err(error::execution)?;
         Ok(view::seed(&outcome))
+    }
+
+    /// Derive reviewed seed and runtime pins from the locked plan.
+    pub fn seed_pins(&self, #[clifacet(subcommand)] options: SeedPins) -> Result<String, Failure> {
+        let outcome = derive_pins(
+            &self.context.store(),
+            self.settings(),
+            self.context.selection(),
+            &SeedPinsRequest {
+                adapters: options.adapter,
+            },
+        )
+        .map_err(error::execution)?;
+        Ok(view::seed_pins(&outcome))
     }
 
     /// Report unreachable CAS blobs; deletion requires --apply.

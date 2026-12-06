@@ -1,0 +1,173 @@
+//! Derives `platform-tools.<platform>.seeds.*` pins from bytes already in CAS.
+//!
+//! A provider is rejected without the seeds it requires, and no command wrote
+//! them: a reviewer transcribed digests by hand from a release page, which is the
+//! step that produced the loop's gaps. This module emits the reviewed block from
+//! the locked manifest, so the digest in the file is the digest of the bytes the
+//! plan already verified.
+//!
+//! Nothing is fetched here. A pin is derived from a verified CAS object, and a
+//! missing object is an error rather than a guess, because a digest that does not
+//! name bytes you hold is exactly what the reviewed boundary forbids.
+
+use super::{SeedPinsOutcome, SeedPinsRequest};
+use crate::application::ports::{PlanStore, UseCaseResult, WorkspaceSelection};
+use crate::configuration::ConfigurationError;
+use isolock_plan::profile::{ArchiveFormat, ArtifactKind, ProfileManifest};
+use std::fmt::Write as _;
+
+/// Formats one pin block for every seed and runtime in the locked manifest.
+///
+/// # Errors
+/// Returns a [`ConfigurationError`] when no plan is locked for the selection, an
+/// artifact's bytes are absent from CAS, or the artifact's metadata cannot be
+/// represented in the emitted block.
+pub fn derive_pins<S: PlanStore>(
+    store: &S,
+    settings: &crate::configuration::Settings,
+    selection: &WorkspaceSelection,
+    request: &SeedPinsRequest,
+) -> UseCaseResult<SeedPinsOutcome> {
+    let profile = selection.require_profile()?;
+    let platform = selection.require_platform()?;
+    let graph = super::plan::locked_graph(store, settings, profile, platform)?;
+    let manifest = super::plan::selected(&graph, profile)?;
+
+    let names = requested_names(request, manifest)?;
+    let mut emitted = 0;
+    let mut text = format!("[profiles.{profile}.platform-tools.{platform}]\n");
+    for (section, kind) in [
+        ("seeds", ArtifactKind::Seed),
+        ("runtimes", ArtifactKind::Runtime),
+    ] {
+        for name in &names {
+            let Some(artifact) = manifest
+                .artifacts
+                .iter()
+                .find(|artifact| artifact.kind == kind && &artifact.name == name)
+            else {
+                continue;
+            };
+            // The digest must name bytes in CAS. Re-emitting the manifest's own
+            // digest would copy a pin that no verified object backs.
+            if !store.verified(&artifact.digest)? {
+                return Err(ConfigurationError::new(format!(
+                    "cannot derive a pin for {section}.{name}: its bytes are not in CAS; run isolock fetch first"
+                )));
+            }
+            text.push_str(&pin_block(profile, section, &manifest.platform, artifact)?);
+            emitted += 1;
+        }
+    }
+    if emitted == 0 {
+        return Err(ConfigurationError::new(
+            "the locked plan holds no seed or runtime for the requested names",
+        ));
+    }
+    Ok(SeedPinsOutcome {
+        profile: profile.into(),
+        platform: platform.into(),
+        pins: emitted,
+        text,
+    })
+}
+
+/// The artifact names to emit: the explicit list, or every seed the plan holds.
+fn requested_names(
+    request: &SeedPinsRequest,
+    manifest: &ProfileManifest,
+) -> UseCaseResult<Vec<String>> {
+    if !request.adapters.is_empty() {
+        for name in &request.adapters {
+            isolock_plan::profile::identifier(name)
+                .map_err(|error| ConfigurationError::new(error.to_string()))?;
+        }
+        return Ok(request.adapters.clone());
+    }
+    let seeds: Vec<String> = manifest
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.kind == ArtifactKind::Seed)
+        .map(|artifact| artifact.name.clone())
+        .collect();
+    if seeds.is_empty() {
+        return Err(ConfigurationError::new(
+            "the locked plan holds no seeds to derive pins from",
+        ));
+    }
+    Ok(seeds)
+}
+
+/// One `[profiles.<profile>.platform-tools.<platform>.{seeds,runtimes}.<name>]` block.
+fn pin_block(
+    profile: &str,
+    section: &str,
+    platform: &str,
+    artifact: &isolock_plan::profile::Artifact,
+) -> UseCaseResult<String> {
+    let format = match artifact
+        .metadata
+        .get("format")
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or("raw")
+    {
+        "raw" => ArchiveFormat::Raw,
+        "tar" => ArchiveFormat::Tar,
+        "tar-gz" => ArchiveFormat::TarGz,
+        other => {
+            return Err(ConfigurationError::new(format!(
+                "unsupported archived format {other} for {}",
+                artifact.name
+            )))
+        }
+    };
+    let entry = artifact
+        .metadata
+        .get("entry")
+        .and_then(serde_json::Value::as_str);
+    // The same rule `validate_tools` enforces, reported here so a reader learns it
+    // from the generator rather than from a rejected configuration file.
+    if format == ArchiveFormat::Raw && entry.is_some() {
+        return Err(ConfigurationError::new(format!(
+            "raw artifact {} cannot select an archive entry",
+            artifact.name
+        )));
+    }
+    if section == "runtimes" && artifact.name == "rust" && format == ArchiveFormat::Raw {
+        return Err(ConfigurationError::new(
+            "a Rust runtime requires a relocatable prefix containing bin/cargo and bin/rustc; a raw artifact cannot provide it",
+        ));
+    }
+    if format != ArchiveFormat::Raw && entry.is_none() {
+        return Err(ConfigurationError::new(format!(
+            "archived artifact {} requires an executable entry path",
+            artifact.name
+        )));
+    }
+    let mut block = format!(
+        "\n[profiles.{profile}.platform-tools.{platform}.{section}.{name}]\n\
+         version = \"{version}\"\n\
+         platform = \"{platform}\"\n\
+         digest = \"{digest}\"\n\
+         filename = \"{filename}\"\n\
+         source = \"{source}\"\n",
+        name = artifact.name,
+        version = artifact.version,
+        digest = artifact.digest.as_str(),
+        filename = artifact.filename,
+        source = artifact.source,
+    );
+    let _ = writeln!(
+        block,
+        "format = \"{}\"",
+        match format {
+            ArchiveFormat::Raw => "raw",
+            ArchiveFormat::Tar => "tar",
+            ArchiveFormat::TarGz => "tar-gz",
+        }
+    );
+    if let Some(entry) = entry {
+        let _ = writeln!(block, "entry = \"{entry}\"");
+    }
+    Ok(block)
+}

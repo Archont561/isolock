@@ -5,7 +5,7 @@
 use crate::application::ports::CollectionReport;
 use crate::application::use_cases::{
     ConfigurationOutcome, ExecOutcome, FetchOutcome, InitOutcome, PlanOutcome, SeedOutcome,
-    SyncOutcome,
+    SeedPinsOutcome, SyncOutcome,
 };
 use std::fmt::Write as _;
 
@@ -110,6 +110,15 @@ pub fn init(outcome: &InitOutcome) -> String {
 #[must_use]
 pub fn seed(outcome: &SeedOutcome) -> String {
     format!("POSIX bootstrap manifest: {}", outcome.manifest)
+}
+
+/// Renders derived pins, plus the block a reviewer pastes into the configuration.
+#[must_use]
+pub fn seed_pins(outcome: &SeedPinsOutcome) -> String {
+    format!(
+        "Derived {} pin(s) for {}/{}; every digest was verified in CAS.\n\n{}",
+        outcome.pins, outcome.profile, outcome.platform, outcome.text
+    )
 }
 
 /// Renders a collection report.

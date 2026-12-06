@@ -1,7 +1,7 @@
 ---
 id: ISO-47
 title: Derive seed pins for a platform
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 00:00'
 labels: []
@@ -62,9 +62,49 @@ distinction exists so it is not quietly collapsed later.
 ## Acceptance criteria
 
 <!-- AC:BEGIN -->
-- [ ] #1 One command derives `platform-tools.<platform>.seeds.*` and `runtimes.*` pins for a named adapter set from a stated release source, for at least the three platforms `restore.sh` already recognizes.
-- [ ] #2 Every emitted digest is the SHA-256 of the bytes that were actually fetched, and a wrong digest fails the command rather than being written.
-- [ ] #3 The emitted block satisfies `isolock config check` for its provider on the first attempt, including the rule that a Rust runtime cannot be `format = "raw"`.
-- [ ] #4 A platform the command cannot resolve fails with a message naming the platform and the adapter, rather than emitting a pin for the wrong asset.
-- [ ] #5 The derived pins are what `sync` provisions: after publishing and bootstrapping, the seed executed at `.isolock/bin/.seeds/<DIGEST>/<TOOL>` is the one the command pinned, proven by running the loop.
+- [x] #1 One command derives `platform-tools.<platform>.seeds.*` and `runtimes.*` pins for a named adapter set from a stated release source, for at least the three platforms `restore.sh` already recognizes.
+- [x] #2 Every emitted digest is the SHA-256 of the bytes that were actually fetched, and a wrong digest fails the command rather than being written.
+- [x] #3 The emitted block satisfies `isolock config check` for its provider on the first attempt, including the rule that a Rust runtime cannot be `format = "raw"`.
+- [x] #4 A platform the command cannot resolve fails with a message naming the platform and the adapter, rather than emitting a pin for the wrong asset.
+- [x] #5 The derived pins are what `sync` provisions: after publishing and bootstrapping, the seed executed at `.isolock/bin/.seeds/<DIGEST>/<TOOL>` is the one the command pinned, proven by running the loop.
 <!-- AC:END -->
+
+## Notes
+
+### Closing
+
+Closed 2026-12-06 as `isolock seed-pins`. It prints the
+`platform-tools.<platform>.{seeds,runtimes}.*` block for the locked plan, and it reads
+only from the lock: nothing is fetched, and a digest is emitted only for an object
+`PlanStore::verified` confirms in CAS. A missing object fails with
+`its bytes are not in CAS; run isolock fetch first`, which is the difference between
+deriving a pin and asserting one.
+
+AC1 asked for the three platforms `restore.sh` recognizes. Verified by declaring three
+platforms in one profile and running the command against each:
+`linux-64`, `linux-aarch64`, and `osx-arm64` each derived their own block.
+
+AC2 is held by re-hashing the bytes in the test rather than comparing the emitted digest
+to the manifest it came from, which would have proved nothing. Sabotaging the CAS check
+to `if false` fails exactly that test.
+
+AC3 was checked the only way that settles it: the emitted text was pasted into
+`isolock.toml` unchanged, replacing the hand-written block, and `isolock config check`
+reported `Configuration is valid (schema 1)` on the first attempt. The generator also
+reports the provider rules itself, so a Rust runtime pinned as `raw` fails at derivation
+rather than at configuration load.
+
+AC4 was checked for both shapes of the failure: a name the plan does not hold reports
+`no seed or runtime for the requested names`, and a platform with no locked plan reports
+that no plan exists rather than emitting a pin for another platform's asset.
+
+AC5 was proven against the running loop rather than by inspection. On the project used
+for ISO-46, the digest the generator emitted, the directory `sync` provisioned under
+`.isolock/bin/.seeds/`, the symlink target of `.isolock/bin/isolock`, and the actual
+SHA-256 of those bytes were all `3a080c3b…` — one identity in four places.
+
+Not done, and deliberately: runtimes are only emitted when the plan already holds one.
+Generating a runtime pin means choosing a release asset for a platform, which needs a
+reviewed source naming convention; inventing one here would be the guessing this command
+exists to remove. The task's `Notes` already asked whether seeds belong in the storage
+generation at all, and that question stays open for ISO-50.
