@@ -191,7 +191,8 @@ impl Artifact {
         if self.registry != "cargo" {
             return Err("reviewed git pins are only supported for Cargo artifacts".into());
         }
-        super::git_dependency::validate(&pin.repository, &pin.revision)?;
+        super::git_dependency::validate(&pin.repository, &pin.revision)
+            .map_err(|error| error.to_string())?;
         full_commit(&pin.commit)?;
         if self.filename != format!("{}-git.tar", self.name) {
             return Err("reviewed Cargo git dependency filename must be its crate name".into());

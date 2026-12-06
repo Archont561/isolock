@@ -41,6 +41,7 @@ tame-index = { version = "0.27.2", default-features = false }
 cargo-lock = "11.1.0"
 chaste = "0.6.0"
 serde = { version = "1.0", features = ["derive"] }
+thiserror = "2.0.21"
 serde_json = "1.0"
 proptest = "1.12.0"
 rstest = "0.28.0"

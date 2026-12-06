@@ -27,6 +27,7 @@ clifacet.workspace = true
 clap.workspace = true
 figment.workspace = true
 serde.workspace = true
+thiserror.workspace = true
 tempfile = "3.27.0"
 serde_json.workspace = true
 toml.workspace = true

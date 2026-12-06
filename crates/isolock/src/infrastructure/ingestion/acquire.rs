@@ -97,7 +97,7 @@ fn stage_git(
         &pin.repository,
         &pin.revision,
     )
-    .map_err(String::from)?;
+    .map_err(blame)?;
     // Every reviewed field is compared: a moved tag, an abbreviated revision, or
     // a rewrite between review and ingest fails here rather than in CAS.
     if exported.commit != pin.commit
@@ -107,7 +107,35 @@ fn stage_git(
     {
         return Err("reviewed Cargo git revision resolved to a different commit".into());
     }
-    git_dependency::store(staging.store, &artifact.sha256, &exported)
+    git_dependency::store(staging.store, &artifact.sha256, &exported).map_err(blame)
+}
+
+/// Turns an acquisition failure into the sentence the operator should read.
+///
+/// This is what the typed error buys. As a `String`, every failure produced the same shape of
+/// message and the only way to tell a rejected review from a broken machine was to read the
+/// English. Matching the variant lets the same underlying failure say different things: a
+/// rejection tells the operator to fix the manifest, while a failure that is not theirs says so
+/// and names the environment.
+fn blame(error: git_dependency::ValidationError) -> String {
+    use git_dependency::ValidationError;
+    match error {
+        ValidationError::Rejected(rejection) => {
+            format!("reviewed Cargo git dependency was rejected: {rejection}")
+        }
+        ValidationError::GitUnavailable => {
+            "cannot start Git; install it or fix PATH, then retry ingesting".to_owned()
+        }
+        ValidationError::GitFailed(message) => format!(
+            "{message} (if the reviewed pin is correct, check network access and Git credentials)"
+        ),
+        ValidationError::MalformedCommit(message) => {
+            format!("reviewed Cargo git dependency resolved unexpectedly: {message}")
+        }
+        ValidationError::Io(message) => {
+            format!("staging the Cargo git dependency failed: {message}")
+        }
+    }
 }
 
 /// Acquires one reviewed HTTPS source into `downloads`.

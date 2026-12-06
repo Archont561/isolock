@@ -75,13 +75,15 @@ pub fn export(
     repository: &str,
     revision: &str,
 ) -> Result<Exported, ValidationError> {
-    validate(repository, revision).map_err(ValidationError)?;
-    isolock_plan::profile::filename(&Exported::filename(name)).map_err(ValidationError)?;
+    validate(repository, revision)?;
+    isolock_plan::profile::filename(&Exported::filename(name))
+        .map_err(Rejection::Filename)
+        .map_err(ValidationError::from)?;
     let bare = staging.join("git-import");
     if bare.exists() {
-        fs::remove_dir_all(&bare).map_err(|error| ValidationError(error.to_string()))?;
+        fs::remove_dir_all(&bare).map_err(|error| ValidationError::Io(error.to_string()))?;
     }
-    fs::create_dir_all(&bare).map_err(|error| ValidationError(error.to_string()))?;
+    fs::create_dir_all(&bare).map_err(|error| ValidationError::Io(error.to_string()))?;
     git(processes, &bare, &["init", "--bare", "--quiet"])?;
     // Shallow, single-commit, no tags: this repository exists only long enough
     // to export one tree, so it must not accumulate history.
@@ -108,13 +110,11 @@ pub fn export(
             "archive",
             "--format=tar",
             "--output",
-            archive
-                .to_str()
-                .ok_or_else(|| ValidationError("staging path is not UTF-8".into()))?,
+            archive.to_str().ok_or(Rejection::StagingNotUtf8)?,
             &commit,
         ],
     )?;
-    let digest = digest_file(&archive).map_err(|error| ValidationError(error.to_string()))?;
+    let digest = digest_file(&archive).map_err(|error| ValidationError::Io(error.to_string()))?;
     Ok(Exported {
         repository: repository.to_owned(),
         commit,
@@ -138,21 +138,22 @@ pub fn store(
     store: &FileStore,
     reviewed: &Sha256Digest,
     exported: &Exported,
-) -> Result<(), String> {
+) -> Result<(), ValidationError> {
     let metadata = fs::symlink_metadata(&exported.archive)
-        .map_err(|_| "cannot read exported commit archive")?;
+        .map_err(|_| ValidationError::Io("cannot read exported commit archive".into()))?;
     if !metadata.file_type().is_file() {
-        return Err("exported commit archive must be a regular file".into());
+        return Err(Rejection::NotARegularFile.into());
     }
-    if digest_file(&exported.archive).map_err(|error| error.to_string())? != *reviewed
+    if digest_file(&exported.archive).map_err(|error| ValidationError::Io(error.to_string()))?
+        != *reviewed
         || exported.digest != *reviewed
     {
-        return Err("reviewed Cargo git dependency does not match its pinned digest".into());
+        return Err(Rejection::DigestMismatch.into());
     }
     store
         .put_file(reviewed, &exported.archive)
         .map(|_| ())
-        .map_err(|error| error.to_string())
+        .map_err(|error| ValidationError::Io(error.to_string()))
 }
 
 /// Rejects a source or revision that could steer `git` somewhere unintended.
@@ -160,35 +161,102 @@ pub fn store(
 /// This mirrors `infrastructure::transport`: a leading `-` would be parsed as an
 /// option, and a revision is interpolated into a fetch refspec, so control
 /// characters and the refspec separator are refused before any process starts.
-pub fn validate(repository: &str, revision: &str) -> Result<(), String> {
+pub fn validate(repository: &str, revision: &str) -> Result<(), Rejection> {
     if !(repository.starts_with("https://") || repository.starts_with("file://")) {
-        return Err("Cargo git dependency sources must be public HTTPS URLs".into());
+        return Err(Rejection::Source(
+            "Cargo git dependency sources must be public HTTPS URLs".into(),
+        ));
     }
-    isolock_plan::profile::public_source(repository)?;
+    // `public_source` returns the same `String` shape; carrying it as a rejection keeps the
+    // caller's question answerable, since a credential-bearing URL is a review defect.
+    isolock_plan::profile::public_source(repository).map_err(Rejection::Source)?;
     if repository.starts_with('-')
         || revision.starts_with('-')
         || revision.is_empty()
         || revision.contains(['\0', '\n', '\r', ':', '\\', ' '])
     {
-        return Err("invalid Cargo git dependency revision".into());
+        return Err(Rejection::Revision(
+            "invalid Cargo git dependency revision".into(),
+        ));
     }
     if repository.contains(['\\', ' '])
         || repository
             .bytes()
             .any(|byte| byte.is_ascii_control() || byte.is_ascii_whitespace())
     {
-        return Err("invalid Cargo git dependency source".into());
+        return Err(Rejection::Source(
+            "invalid Cargo git dependency source".into(),
+        ));
     }
     Ok(())
 }
 
-/// A reviewed-input rejection, distinguishable from an operational failure.
-#[derive(Debug)]
-pub struct ValidationError(pub String);
+/// Why acquiring a Cargo git dependency failed.
+///
+/// The distinction is the point. Before this enum, [`ValidationError`] was a newtype over
+/// `String` whose doc comment claimed it was "distinguishable from an operational failure"
+/// while nine call sites -- four of them IO or process failures -- all produced the same
+/// type. Every message survives unchanged; what is new is that a caller can now tell a
+/// rejected review from a broken machine without reading English.
+#[derive(Debug, thiserror::Error)]
+pub enum ValidationError {
+    /// The reviewed source or revision would steer `git` somewhere unintended.
+    #[error("{0}")]
+    Rejected(#[from] Rejection),
+    /// `git` ran but reported failure, which may be the reviewed input or the environment.
+    #[error("{0}")]
+    GitFailed(String),
+    /// `git` could not be started at all.
+    #[error("cannot start Git for Cargo git dependency export")]
+    GitUnavailable,
+    /// `git` succeeded but printed something this code cannot use as a commit.
+    #[error("{0}")]
+    MalformedCommit(String),
+    /// A filesystem operation failed.
+    #[error("{0}")]
+    Io(String),
+}
+
+/// A reviewed-input rejection: the manifest or the caller is wrong, not the machine.
+///
+/// Each variant keeps the exact text its tests assert, so this split changes no diagnostic.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Rejection {
+    /// The source is not a credential-free public `https://` or `file://` location.
+    #[error("{0}")]
+    Source(String),
+    /// The revision contains characters that would be read as a refspec or an option.
+    #[error("{0}")]
+    Revision(String),
+    /// The crate name does not yield a filename safe to record in a manifest.
+    #[error("{0}")]
+    Filename(String),
+    /// The exported archive does not match the reviewed digest.
+    #[error("reviewed Cargo git dependency does not match its pinned digest")]
+    DigestMismatch,
+    /// The exported archive is not a regular file.
+    #[error("exported commit archive must be a regular file")]
+    NotARegularFile,
+    /// The archive path has no UTF-8 representation to pass to `git archive`.
+    #[error("staging path is not UTF-8")]
+    StagingNotUtf8,
+}
 
 impl From<ValidationError> for String {
     fn from(error: ValidationError) -> Self {
-        error.0
+        error.to_string()
+    }
+}
+
+impl ValidationError {
+    /// Whether the reviewer supplied something wrong, as opposed to the environment failing.
+    ///
+    /// This is the question callers actually ask, and the one a `String` could not answer. A
+    /// `GitFailed` is deliberately not a rejection: the reviewed pin may be correct and the
+    /// network may simply be down, so it must not be reported as a review problem.
+    #[must_use]
+    pub const fn is_rejection(&self) -> bool {
+        matches!(self, Self::Rejected(_))
     }
 }
 
@@ -210,9 +278,9 @@ fn git(
                 .argument(repository.to_string_lossy())
                 .arguments(arguments.iter().copied()),
         )
-        .map_err(|_| ValidationError("cannot start Git for Cargo git dependency export".into()))?;
+        .map_err(|_| ValidationError::GitUnavailable)?;
     if !output.success {
-        return Err(ValidationError(format!(
+        return Err(ValidationError::GitFailed(format!(
             "Cargo git dependency {} failed; check the reviewed source and revision",
             arguments.first().copied().unwrap_or("command")
         )));
@@ -227,11 +295,12 @@ fn resolved(processes: &dyn ProcessRunner, repository: &Path) -> Result<String, 
         repository,
         &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
     )?;
-    let commit = String::from_utf8(bytes)
-        .map_err(|_| ValidationError("Cargo git dependency commit is not UTF-8".into()))?;
+    let commit = String::from_utf8(bytes).map_err(|_| {
+        ValidationError::MalformedCommit("Cargo git dependency commit is not UTF-8".into())
+    })?;
     let commit = commit.trim().to_owned();
     if !isolock_core::is_full_commit(&commit) {
-        return Err(ValidationError(
+        return Err(ValidationError::MalformedCommit(
             "Cargo git dependency did not resolve to a full commit".into(),
         ));
     }
@@ -281,7 +350,97 @@ mod tests {
         ] {
             let fake = FakeProcesses::new().printing(stdout);
             let error = resolved(&fake, Path::new("/tmp")).unwrap_err();
-            assert!(error.0.contains("full commit"), "{}", error.0);
+            // Matching the variant is the gain: the test no longer depends on the wording.
+            assert!(
+                matches!(&error, ValidationError::MalformedCommit(text) if text.contains("full commit")),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rejected_review_is_distinguishable_from_a_broken_environment() {
+        // The distinction the newtype could not make. Both of these used to be one type whose
+        // only difference was the wording, so a caller wanting to know whether to fix its
+        // manifest or its machine had to read English.
+        let rejected = export(
+            &FakeProcesses::new(),
+            Path::new("/tmp"),
+            "lib",
+            "http://example.test/a.git",
+            COMMIT,
+        )
+        .unwrap_err();
+        assert!(rejected.is_rejection(), "{rejected}");
+
+        // `git` could not start: nothing about the reviewed input is wrong.
+        let unavailable = export(
+            &FakeProcesses::new().unavailable("no git"),
+            Path::new("/tmp"),
+            "lib",
+            "https://example.test/a.git",
+            COMMIT,
+        )
+        .unwrap_err();
+        assert!(!unavailable.is_rejection(), "{unavailable}");
+        assert!(matches!(unavailable, ValidationError::GitUnavailable));
+    }
+
+    #[test]
+    fn a_git_run_that_fails_is_not_blamed_on_the_review() {
+        // A fetch can fail on a correct pin because the network is down. Reporting that as a
+        // review defect sends the operator to edit a manifest that is already right.
+        let error = export(
+            &FakeProcesses::new().failing_with(1, ""),
+            Path::new("/tmp"),
+            "lib",
+            "https://example.test/a.git",
+            COMMIT,
+        )
+        .unwrap_err();
+        assert!(!error.is_rejection(), "{error}");
+        assert!(matches!(error, ValidationError::GitFailed(_)));
+        // The message still names the operation, which the old string also did.
+        assert!(error.to_string().contains("failed"), "{error}");
+    }
+
+    #[test]
+    fn every_rejection_keeps_the_text_it_always_reported() {
+        // AC #3: a split of types must not silently rewrite diagnostics.
+        let cases = [
+            (
+                "http://example.test/a.git",
+                COMMIT,
+                Rejection::Source("Cargo git dependency sources must be public HTTPS URLs".into()),
+            ),
+            (
+                "https://example.test/a.git",
+                "",
+                Rejection::Revision("invalid Cargo git dependency revision".into()),
+            ),
+            (
+                "https://example.test/a.git",
+                "--upload-pack=x",
+                Rejection::Revision("invalid Cargo git dependency revision".into()),
+            ),
+            // Delegated to `isolock_plan::profile::public_source`, whose wording is preserved
+            // verbatim: the reason a credential-bearing URL is refused belongs to the planner.
+            (
+                "https://user:token@example.test/a.git",
+                COMMIT,
+                Rejection::Source(
+                    "artifact/storage sources must not contain credentials or query parameters"
+                        .into(),
+                ),
+            ),
+        ];
+        for (repository, revision, expected) in cases {
+            let actual = validate(repository, revision).unwrap_err();
+            assert_eq!(actual, expected, "{repository} {revision}");
+            // The typed error and the rejection render identically, so nothing downstream moved.
+            let typed = ValidationError::from(actual.clone());
+            assert_eq!(typed.to_string(), actual.to_string());
+            assert!(typed.is_rejection());
         }
     }
 
@@ -301,11 +460,12 @@ mod tests {
             "v1.2.3",
         )
         .unwrap_err();
-        // The scripted `git archive` wrote no file, so digesting fails closed.
+        // The scripted `git archive` wrote no file, so digesting fails closed. Before the typed
+        // error this could only assert substrings, because an IO failure and a rejected review
+        // were the same type; now the condition has a name.
         assert!(
-            exported.0.contains("No such file") || exported.0.contains("cannot"),
-            "{}",
-            exported.0
+            matches!(&exported, ValidationError::Io(message) if message.contains("No such file")),
+            "{exported}"
         );
         let invocations = fake.invocations();
         assert_eq!(invocations.len(), 4);
