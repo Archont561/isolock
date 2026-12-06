@@ -51,12 +51,32 @@ impl AppContext {
     ) -> Result<Self, Failure> {
         let root = std::env::current_dir()
             .map_err(|_| Failure::execution("cannot resolve project directory"))?;
-        let selection = WorkspaceSelection {
-            profile: overrides.profile.clone(),
-            platform: overrides.platform.clone(),
-        };
         let provider = FilesystemConfiguration::new(overrides.clone());
         let loaded = provider.load(&root).map_err(error::execution)?;
+        let declared: Vec<String> = loaded.settings.profiles.keys().cloned().collect();
+        let explicit = WorkspaceSelection {
+            profile: overrides.profile.clone(),
+            platform: overrides.platform.clone(),
+            declared,
+            inferred: Default::default(),
+        };
+        // Only the selectors configuration and host can answer are filled. A
+        // command that names neither still works when the project declares one
+        // profile, and the inference is printed so it is never silent.
+        let (selection, inferred) = explicit
+            .inferred(crate::infrastructure::generation::host_platform().as_deref())
+            .map_err(error::execution)?;
+        // On stderr: this is a diagnostic about how the invocation was resolved,
+        // and stdout stays the command's own output, which `serve` and the legacy
+        // plan report already use as data.
+        //
+        // Announced only when a profile was chosen, because that is a decision
+        // made on the operator's behalf. The platform is not announced: it is the
+        // host's only materialization target rather than a choice, and legacy
+        // commands that never use a profile would otherwise emit a notice.
+        if inferred.profile {
+            eprintln!("{}", inferred.describe(&selection));
+        }
         Ok(Self {
             root,
             settings: loaded.settings,
