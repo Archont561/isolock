@@ -1,7 +1,7 @@
 ---
 id: m-10
 title: "M10 - Structural clarity and error typing"
-status: In Progress
+status: Done
 ---
 
 ## Purpose
@@ -37,8 +37,8 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 - **ISO-39**: Guard the crate dependency graph - Done.
 - **ISO-40**: Introduce typed errors in new code - Done.
 - **ISO-41**: Separate public error types from adapter logic - Done.
-- **ISO-42**: Close the fully qualified import-gate hole - To Do.
-- **ISO-43**: State what the import gates actually enforce - To Do.
+- **ISO-42**: Close the fully qualified import-gate hole - Done.
+- **ISO-43**: State what the import gates actually enforce - Done.
 
 ## Status
 
@@ -102,3 +102,24 @@ for a layer whose contents belong to another" and "a crate that inverts the depe
 fails a gate," the criteria were met but the enforcement was weaker than recorded.
 ISO-42 closes the hole and ISO-43 corrects the documentation that overstates it. The exit criterion
 for typed errors and the public error home remain satisfied and are not reopened.
+
+## Closed again 2026-12-06
+
+ISO-42 and ISO-43 close the reopening. The layer guardrail is now two mechanisms rather than one,
+and the document describes both.
+
+Closing the hole found that the replacement had holes of its own, which is why the reopening was
+right to be specific rather than satisfied by a passing gate. `use std::{process::Command, io};`
+matched nothing in the new check, because the grouped-import arm recorded the enclosing prefix and
+never descended into the braces; the process adapter writes that form. `use std::process::*;`
+followed by a bare `Command::new(..)` defeated `alint`, the new check, and every other rule in the
+file. Both now fail, each held by a test, each proven by adding the code and watching the gate
+reject it.
+
+The documentation half found a claim that was false rather than merely overstated: the page said a
+dependency on an adapter crate from an inner crate would fail the workspace schema. It does not.
+`clap = { workspace = true }` in `isolock-plan` compiles and passes. The sentence is gone, replaced
+by the verified boundary and the reason the boundary is untested rather than safe.
+
+What remains outside both gates is recorded on the page rather than implied to be covered, which is
+the standard this milestone set for itself.

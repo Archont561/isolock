@@ -1,7 +1,7 @@
 ---
 id: ISO-43
 title: State what the import gates actually enforce
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-06 00:00'
 labels: []
@@ -28,7 +28,31 @@ strength.
 ## Acceptance criteria
 
 <!-- AC:BEGIN -->
-- [ ] #1 The architecture page describes what the gates match, naming the `use` form as the shape they police.
-- [ ] #2 If ISO-42 closes the gap, the page describes the closed behaviour instead, and the two changes land together or the order is recorded.
-- [ ] #3 No documentation claims a guarantee the gate cannot demonstrate, verified by attempting the bypass the page says is blocked.
+- [x] #1 The architecture page describes what the gates match, naming the `use` form as the shape they police.
+- [x] #2 If ISO-42 closes the gap, the page describes the closed behaviour instead, and the two changes land together or the order is recorded.
+- [x] #3 No documentation claims a guarantee the gate cannot demonstrate, verified by attempting the bypass the page says is blocked.
 <!-- AC:END -->
+
+## Closure
+
+The page now says what the gates read, not what they guarantee. Three claims were tested rather
+than restated, and all three were wrong or incomplete:
+
+1. **The rules read imports, and only imports.** Already named. A path reached through a glob was
+   equally invisible, which the page did not say and the check did not catch.
+2. **The syntax-tree gate covered the remaining positions.** It did not. `use std::{process::Command,
+   io};` matched nothing, because the grouped-import arm recorded the enclosing prefix and never
+   descended into the braces. The process adapter itself writes that form, so the tree was already
+   relying on a check that could not see its own allowlisted file. Found while verifying this task,
+   fixed in `crates/isolock/tests/layer_path_policy.rs`, with `a_grouped_import_is_seen_through_its_braces`
+   holding it.
+3. **An inner crate naming an adapter crate would fail something.** Stated on the page, then
+   probed: `clap = { workspace = true }` in `isolock-plan` compiles clean and passes
+   `schema-rust-crate-cargo`. Nothing catches it. The sentence was removed rather than softened,
+   and the page now records the boundary as verified and untested rather than enforced.
+
+That last one is the task working as intended. The claim had been written in good faith during
+ISO-42, and only adding the dependency showed it was false.
+
+`the_documented_scope_is_the_scope_that_runs` pins the two together: it fails if a rule scope leaves
+`crates/isolock/src`, so the sentence cannot quietly go stale again.
