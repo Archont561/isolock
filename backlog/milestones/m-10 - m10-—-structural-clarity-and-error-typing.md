@@ -1,7 +1,7 @@
 ---
 id: m-10
 title: "M10 - Structural clarity and error typing"
-status: Done
+status: In Progress
 ---
 
 ## Purpose
@@ -37,6 +37,8 @@ functions that already meet the clippy thresholds. No moving of `isolock-plan` o
 - **ISO-39**: Guard the crate dependency graph - Done.
 - **ISO-40**: Introduce typed errors in new code - Done.
 - **ISO-41**: Separate public error types from adapter logic - Done.
+- **ISO-42**: Close the fully qualified import-gate hole - To Do.
+- **ISO-43**: State what the import gates actually enforce - To Do.
 
 ## Status
 
@@ -82,3 +84,21 @@ What the milestone did not do is as deliberate as what it did. The 161 remaining
 recorded in the audit and unscheduled, because no caller is harmed by them today. Tests inlined
 beside adapters are likewise unscheduled: they are a readability cost, not a defect, and moving
 them is churn until someone is actually misled.
+
+## Reopened 2026-12-06
+
+Reopened by the design-intent conformance audit
+(`backlog/audits/2026-12-06-design-intent-conformance.md`), which tested the claim this milestone
+relied on rather than accepting it.
+
+ISO-38 and ISO-39 both leaned on the `import_gate` rules as the layer guardrail. The audit proved
+that a fully qualified reference passes every one of them: `std::process::Command::new("git")`
+inside `infrastructure/transport.rs`, and a `crate::infrastructure` reference from
+`configuration/`, both compile and both leave the gate reporting success. The `^` anchor matches a
+`use` path, and `import_gate` is documented to read import statements, not expressions.
+
+The original closing entry said the milestone's exit criteria were met. For "no directory is named
+for a layer whose contents belong to another" and "a crate that inverts the dependency direction
+fails a gate," the criteria were met but the enforcement was weaker than recorded.
+ISO-42 closes the hole and ISO-43 corrects the documentation that overstates it. The exit criterion
+for typed errors and the public error home remain satisfied and are not reopened.

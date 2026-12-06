@@ -16,7 +16,7 @@ Isolock runs an ephemeral loopback HTTP proxy that intercepts requests and trans
 1. Dynamic port binding prevents collision with other local services.
 2. Standard protocol endpoints:
    - Conda: `/conda/channel/<subdir>/repodata.json`
-   - PyPI: `/pypi/simple/<package>/` (PEP 503)
+   - PyPI: `/pypi/simple/<package>/` (PEP 691 JSON, zero HTML; see decision-4)
    - NPM: `/npm/<package>` (Packument)
    - Cargo: `/cargo/...` (RFC 2789 sparse registry)
 3. `isolock exec` injects standard environment variables (`PIP_INDEX_URL`, `NPM_CONFIG_REGISTRY`, `PIXI_CONDA_CHANNELS`, etc.) into child processes without requiring file modifications.
