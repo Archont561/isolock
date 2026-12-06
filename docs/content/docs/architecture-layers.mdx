@@ -81,7 +81,7 @@ renders the typed outcome in `cli/view.rs`; `cli/error.rs` maps `ConfigurationEr
 
 ## Enforced guardrails
 
-Five blocking `.alint.yml` rules fail the quality gate, not just the reviewer:
+Two blocking gates catch a layering violation, not just the reviewer. The first is five `.alint.yml` rules:
 
 - `configuration-has-no-adapters` forbids `clifacet`, `clap`, `figment`, and `crate::application`,
   `crate::cli`, or `crate::infrastructure` anywhere under `src/configuration/`.
@@ -93,6 +93,18 @@ Five blocking `.alint.yml` rules fail the quality gate, not just the reviewer:
   and `std::env::current_dir` under `src/application/`.
 - `clifacet-only-in-the-cli-adapter` forbids `clifacet` and `clap` everywhere under
   `crates/isolock/src/` except the `src/cli/` allowlist.
+
+All five rules inspect the `use` form. A path written inline, such as
+`std::process::Command::new("git")` or `crate::infrastructure::config::load()`, is not an import and
+once passed every one of them. A second gate covers that shape:
+`crates/isolock/tests/layer_path_policy.rs` parses each file under `crates/isolock/src` and walks its
+syntax tree, so a path is checked wherever it appears: in a type, a call, a macro argument, or a
+`use`. The layering is declared once, as a table of scope, forbidden path prefixes, and allowlist.
+Forbidding a new name means adding a row, not writing another regex to keep in step.
+
+The two mechanisms are complementary, not redundant. `syn` does not descend into a `use` tree, so
+the `alint` rules stay in place for that form, and the syntax-tree check answers for everything
+else. Each was verified by adding the corresponding code and watching the gate fail.
 
 ## Enforced crate graph
 
