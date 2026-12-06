@@ -43,6 +43,24 @@ Wiring it back needs the database to arrive as a restored input, reviewed and pi
 vendor tree, rather than being fetched at check time. Until then the `RUSTSEC-2026-0592` entry in
 `deny.toml` is accepted on paper only: no gate reads it.
 
+## The scheduled check closes the loop without the offline gate
+
+A scheduled workflow has network by design, so fetching the RustSec database there is correct rather
+than a workaround. That is where an advisory check belongs until a reviewed database is a restored
+input. It catches the next advisory without pretending the hermetic gate has a database.
+
+It runs `cargo deny check advisories` without `--offline`, in `.github/workflows/advisories.yml`, so
+it reads the same `deny.toml` as every other gate. `cargo-audit` was the obvious alternative and is
+the wrong one here: it reads a second exception list in `.cargo/audit.toml`, which would have to be
+kept in step with `deny.toml` by hand. One list cannot drift from itself.
+
+Verified before trusting it: with the `RUSTSEC-2026-0592` acceptance in place the job passes, and
+with the acceptance removed it fails naming that advisory. A scheduled check that cannot fail is
+decoration.
+
+`.cargo/audit.toml` now has no caller while `cargo-audit` is still declared in `pixi.toml`. That pair
+is either a tool to remove or one to wire up deliberately; ISO-45 records the decision.
+
 The refresh, from a network-capable checkout:
 
 ```sh

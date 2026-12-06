@@ -37,6 +37,20 @@ def deny(_: argparse.Namespace) -> None:
     run(["cargo", "deny", "--offline", "check", "bans", "licenses", "sources"])
 
 
+def advisories(_: argparse.Namespace) -> None:
+    """Check the lockfile against current RustSec advisories, fetching the database.
+
+    Separate from `deny` on purpose. The hermetic gate cannot run this: cargo downloads the
+    database on first use, and nothing in this repository provisions it, so `--offline` makes the
+    check fail without producing a report. This command is therefore for a scheduled job or a
+    network-capable session, where fetching is correct rather than a workaround.
+
+    It reads `deny.toml` through `cargo deny` rather than the second exception list in
+    `.cargo/audit.toml`, so there is one place to record an acceptance instead of two that drift.
+    """
+    run(["cargo", "deny", "check", "advisories"])
+
+
 def lint(_: argparse.Namespace) -> None:
     """Enforce the repository, schema, and workflow policy rules."""
     run(["alint"])
@@ -153,6 +167,7 @@ def register(groups: argparse._SubParsersAction) -> None:
         ("fmt", fmt, "Check Rust formatting."),
         ("clippy", clippy, "Run blocking Clippy lints."),
         ("deny", deny, "Audit bans, licenses, and sources."),
+        ("advisories", advisories, "Check RustSec advisories, fetching the database."),
         ("lint", lint, "Enforce repository and workflow policy."),
         ("all", quality, "Run every blocking quality gate."),
     ):

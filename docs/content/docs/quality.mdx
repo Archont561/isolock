@@ -218,11 +218,18 @@ with no network it exits non-zero without producing an advisory report. A checko
 hermetically therefore cannot run this check, while one that happens to have a database
 directory passes and proves nothing about its currency.
 
-So the check belongs in a network-capable maintenance environment, or in a task that
-provisions a reviewed database as a restored input. It does not belong in the offline gate
-until one of those exists, and wiring it there made the gate fail rather than stronger. The
-distinction matters in the other direction too: an offline audit is only evidence when the
-database is reviewed and current, and an absent database is not a silent pass.
+So the check does not belong in the offline gate until a reviewed database arrives as a
+restored input. Wiring it there made the gate fail rather than stronger.
+
+It runs instead in `advisories.yml`, on a weekly schedule and on demand, where network is
+expected and fetching the database is correct rather than a workaround. That job calls
+`tools quality advisories`, which reads `deny.toml` like every other gate, so an accepted
+advisory is recorded once rather than in a second list that can drift. It was checked in
+both directions before being trusted: passing with the current acceptance in place, and
+failing on the live advisory with that acceptance removed.
+
+The distinction matters in the other direction too: an offline audit is only evidence when
+the database is reviewed and current, and an absent database is not a silent pass.
 
 An advisory that is accepted carries a reason naming what removes it. The current
 acceptance, `RUSTSEC-2026-0592`, is blocked on refreshing the pinned sandbox vendor
