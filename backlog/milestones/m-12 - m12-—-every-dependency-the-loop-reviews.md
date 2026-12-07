@@ -92,7 +92,7 @@ the guide says so rather than implying the 958.2 MiB figure settles it.
 
 ## Closing
 
-Closed 2026-12-07 with all six tasks Done and the three exit criteria checked against the code
+Closed 2026-12-07 with all seven tasks Done and the three exit criteria checked against the code
 rather than against the task titles.
 
 **Derivation.** `ingest-pins` derives the reviewed manifest from the locked plan with no hand edit
