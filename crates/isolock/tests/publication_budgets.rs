@@ -1,0 +1,331 @@
+//! A publication states its budgets as measured numbers, and a refusal names the one it hit.
+//!
+//! The budgets already existed and already refused. What these tests pin is that the numbers
+//! reach an operator: a successful publication reports the live tree against the ceiling, a
+//! dry run reports the same measurement without writing, and a refusal says which reviewed
+//! budget was exceeded, by how much, and what a successor would have to cover. Nothing here
+//! asserts that the published content changed, because reporting a budget must not.
+#![cfg(unix)]
+#![allow(clippy::unwrap_used, clippy::expect_used)] // Invalid fixtures must fail the test.
+
+mod support;
+
+use serde_json::json;
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use support::{text, Fixture, PLATFORM};
+
+const PROFILE: &str = "rust-standalone";
+
+fn git(root: &Path, arguments: &[&str]) -> String {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(root)
+        .args(arguments)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output));
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+fn remote(fixture: &Fixture) -> PathBuf {
+    fixture.temp.path().join("remote.git")
+}
+
+/// The published tree, as `(path, object, size)` rows.
+fn tree(fixture: &Fixture, reference: &str) -> Vec<(String, String, u64)> {
+    git(
+        fixture.temp.path(),
+        &[
+            "--git-dir",
+            remote(fixture).to_str().unwrap(),
+            "ls-tree",
+            "-rl",
+            reference,
+        ],
+    )
+    .lines()
+    .map(|line| {
+        let (meta, path) = line.split_once('\t').unwrap();
+        let fields = meta.split_whitespace().collect::<Vec<_>>();
+        (
+            path.to_owned(),
+            fields[2].to_owned(),
+            fields[3].parse::<u64>().unwrap(),
+        )
+    })
+    .collect()
+}
+
+/// The distinct bytes the tree occupies: one charge per object, which is what the budget
+/// counts, so a payload published twice would be charged once and a test asserting sizes
+/// against this number would still be honest.
+fn live_bytes(rows: &[(String, String, u64)]) -> u64 {
+    let mut objects: BTreeMap<&str, u64> = BTreeMap::new();
+    for (_, object, size) in rows {
+        objects.insert(object, *size);
+    }
+    objects.values().sum()
+}
+
+/// A Git publisher whose reviewed batch carries the profile's whole closure.
+fn prepare(fixture: &Fixture) {
+    let remote = remote(fixture);
+    git(
+        fixture.temp.path(),
+        &["init", "--quiet", "--bare", "remote.git"],
+    );
+    git(&fixture.root, &["init", "--quiet", "--initial-branch=main"]);
+    git(
+        &fixture.root,
+        &["config", "user.name", "Reviewed publisher"],
+    );
+    git(
+        &fixture.root,
+        &["config", "user.email", "publisher@example.invalid"],
+    );
+    git(
+        &fixture.root,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    fixture.write_config(Some(&remote));
+    let path = fixture.root.join("isolock.toml");
+    let mut config: toml::Value = toml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    config["storage"]
+        .as_table_mut()
+        .unwrap()
+        .insert("transport".into(), toml::Value::String("git".into()));
+    fs::write(&path, toml::to_string(&config).unwrap()).unwrap();
+    write_batch(fixture);
+    fixture.success(&["push", "--manifest", "reviewed.json"]);
+    fixture.success(&["plan", "--profile", PROFILE, "--platform", PLATFORM]);
+}
+
+/// Writes and ingests a manifest carrying every fixture payload the profile locks.
+fn write_batch(fixture: &Fixture) {
+    let originals = fixture.root.join("originals");
+    fs::create_dir(&originals).unwrap();
+    let mut artifacts = Vec::new();
+    let mut payloads: BTreeMap<String, Vec<u8>> = fixture.blobs.clone();
+    payloads.insert(
+        "Cargo.lock".into(),
+        fs::read(fixture.root.join("Cargo.lock")).unwrap(),
+    );
+    for (name, bytes) in &payloads {
+        let filename = if name.contains('.') {
+            name.clone()
+        } else {
+            format!("{name}.bin")
+        };
+        fs::write(originals.join(&filename), bytes).unwrap();
+        artifacts.push(json!({
+            "registry": "generic", "name": name, "version": "1", "filename": filename,
+            "source": format!("https://github.com/example/reviewed/{filename}"),
+            "sha256": isolock_cas::Sha256Digest::from_bytes(bytes)
+        }));
+    }
+    fs::write(
+        fixture.root.join("reviewed.json"),
+        serde_json::to_vec_pretty(&json!({"schema-version":1,"artifacts":artifacts})).unwrap(),
+    )
+    .unwrap();
+    fixture.success(&[
+        "ingest",
+        "--manifest",
+        "reviewed.json",
+        "--artifacts",
+        "originals",
+    ]);
+}
+
+/// The line reporting the live tree, or the whole output when there is none.
+fn live_line(output: &str) -> &str {
+    output
+        .lines()
+        .find(|line| line.starts_with("live tree: "))
+        .unwrap_or_else(|| panic!("no live tree reported in: {output}"))
+}
+
+#[test]
+fn a_publication_reports_the_live_tree_against_the_ceiling() {
+    let fixture = Fixture::new();
+    prepare(&fixture);
+    let published = fixture.success_text(&["push", "--profile", PROFILE, "--platform", PLATFORM]);
+
+    let line = live_line(&published);
+    assert!(
+        line.contains(" of 1500.0 MiB ("),
+        "the ceiling is stated with the measurement: {published}"
+    );
+    // The same tree, counted the same way, so the reported size is the tree's size and not a
+    // second opinion about it.
+    let rows = tree(&fixture, "isolock/v1");
+    let measured = live_bytes(&rows);
+    let headroom = 1500 * 1024 * 1024 - measured;
+    let expected = format!("of 1500.0 MiB ({} of headroom)", human(headroom));
+    assert!(
+        line.ends_with(&expected),
+        "the reported headroom must match the published tree ({measured} B): {published}"
+    );
+}
+
+#[test]
+fn a_dry_run_reports_the_same_cost_and_writes_nothing() {
+    let fixture = Fixture::new();
+    prepare(&fixture);
+    let before = tree(&fixture, "isolock/v1");
+    let rehearsed = fixture.success_text(&["push", "--manifest", "reviewed.json", "--dry-run"]);
+    assert!(
+        rehearsed.starts_with("Dry run: nothing was written"),
+        "a dry run says it wrote nothing: {rehearsed}"
+    );
+    assert!(
+        rehearsed.contains("within budget"),
+        "a dry run says what a real publication would do: {rehearsed}"
+    );
+    // The rehearsal staged the batch, which is already published, so the numbers match the
+    // tree that is there; the tree itself is untouched, which is the promise of the flag.
+    assert_eq!(
+        live_line(&rehearsed),
+        format!(
+            "live tree: {} of 1500.0 MiB ({} of headroom)",
+            human(live_bytes(&before)),
+            human(1500 * 1024 * 1024 - live_bytes(&before))
+        ),
+        "a dry run measures the tree a real publication would leave: {rehearsed}"
+    );
+    assert_eq!(
+        tree(&fixture, "isolock/v1"),
+        before,
+        "a dry run must not change the published generation"
+    );
+}
+
+#[test]
+fn a_refused_rollover_names_the_budget_it_exceeded_and_by_how_much() {
+    let fixture = Fixture::new();
+    prepare(&fixture);
+    fixture.success(&["push", "--profile", PROFILE, "--platform", PLATFORM]);
+    let live = live_bytes(&tree(&fixture, "isolock/v1"));
+    // A policy whose budgets cannot hold the closure it would have to retain.
+    write_policy(&fixture, live / 2);
+    review_later(&fixture);
+    let refused = fixture.run(&[
+        "push",
+        "--manifest",
+        "later.json",
+        "--epoch-policy",
+        "epoch.json",
+    ]);
+
+    assert!(
+        !refused.status.success(),
+        "a closure that cannot fit must be refused: {}",
+        text(&refused)
+    );
+    let message = text(&refused);
+    // Which budget, how far past it, and out of what: a refusal that says only "exceeds
+    // budgets" leaves the operator guessing at all three.
+    for claimed in [
+        "retained closure exceeds reviewed epoch budgets",
+        "reviewed live budget: ",
+        " of ",
+        "over by ",
+    ] {
+        assert!(
+            message.contains(claimed),
+            "the refusal must state {claimed:?}: {message}"
+        );
+    }
+    // And the budget it names is the reviewed one, not an invented figure: half the tree the
+    // fixture measured, which is what it wrote into the policy.
+    assert!(
+        message.contains(&format!(" of {} (over by ", human(live / 2))),
+        "the refusal must name the budget it was measured against: {message}"
+    );
+    assert!(
+        !reference_exists(&fixture, "isolock/v2"),
+        "a refused rollover must not start a successor generation"
+    );
+}
+
+/// Writes a source-pinned policy whose two budgets are `budget`.
+fn write_policy(fixture: &Fixture, budget: u64) {
+    fs::write(
+        fixture.root.join("epoch.json"),
+        serde_json::to_vec_pretty(&json!({
+            "schema-version":1,"source-ref":"isolock/v1","source-commit":tip(fixture),
+            "next-ref":"isolock/v2",
+            "max-live-bytes": budget, "max-history-bytes": budget,
+            "retain-batches":[],"retain-manifests":[]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+}
+
+/// Ingests one more reviewed original, so a rollover has something to append.
+fn review_later(fixture: &Fixture) {
+    const BYTES: &[u8] = b"a later reviewed original\n";
+    fs::write(fixture.root.join("originals/later.bin"), BYTES).unwrap();
+    fs::write(
+        fixture.root.join("later.json"),
+        serde_json::to_vec_pretty(&json!({"schema-version":1,"artifacts":[{
+            "registry":"generic","name":"later","version":"1.0.0","filename":"later.bin",
+            "source":"https://github.com/example/reviewed/later.bin",
+            "sha256": isolock_cas::Sha256Digest::from_bytes(BYTES)
+        }]}))
+        .unwrap(),
+    )
+    .unwrap();
+    fixture.success(&[
+        "ingest",
+        "--manifest",
+        "later.json",
+        "--artifacts",
+        "originals",
+    ]);
+}
+
+/// Whether a storage reference exists on the remote.
+fn reference_exists(fixture: &Fixture, reference: &str) -> bool {
+    Command::new("git")
+        .arg("-C")
+        .arg(fixture.temp.path())
+        .args(["--git-dir", remote(fixture).to_str().unwrap()])
+        .args(["rev-parse", "--verify", "--quiet", reference])
+        .output()
+        .unwrap()
+        .status
+        .success()
+}
+
+fn tip(fixture: &Fixture) -> String {
+    git(
+        fixture.temp.path(),
+        &[
+            "--git-dir",
+            remote(fixture).to_str().unwrap(),
+            "rev-parse",
+            "isolock/v1",
+        ],
+    )
+}
+
+/// Formats bytes the way the report does.
+///
+/// The test repeats the unit rule rather than importing it, so it checks what an operator
+/// reads: a size is only comparable once both sides agree on the unit it was written in.
+fn human(count: u64) -> String {
+    const MIB: u64 = 1024 * 1024;
+    if count >= MIB {
+        let tenths = count.saturating_mul(10) / MIB;
+        format!("{}.{} MiB", tenths / 10, tenths % 10)
+    } else if count >= 1024 {
+        format!("{:.1} KiB", count as f64 / 1024.0)
+    } else {
+        format!("{count} B")
+    }
+}

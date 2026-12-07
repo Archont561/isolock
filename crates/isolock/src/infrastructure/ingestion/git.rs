@@ -656,8 +656,14 @@ impl<'a> Publisher<'a> {
     }
 
     pub fn finish(self, message: &str) -> Result<String, String> {
-        if self.live_bytes() > MAX_TREE_BYTES {
-            return Err("storage snapshot exceeds publication limits; use directory transport or an explicitly reviewed new epoch".into());
+        let live = self.live_bytes();
+        if live > MAX_TREE_BYTES {
+            return Err(format!(
+                "storage snapshot exceeds publication limits: live tree is {} of {} (over by {}); use directory transport or an explicitly reviewed new epoch",
+                super::budget::bytes(live),
+                super::budget::bytes(MAX_TREE_BYTES),
+                super::budget::bytes(live - MAX_TREE_BYTES),
+            ));
         }
         let tree = self.tree()?;
         if let Some(parent) = self.parent.as_deref() {

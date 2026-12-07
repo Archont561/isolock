@@ -337,6 +337,11 @@ impl Fixture {
     pub fn run(&self, arguments: &[&str]) -> Output {
         self.command(arguments).output().unwrap()
     }
+    /// Runs the CLI and succeeds, returning the text it printed.
+    pub fn success_text(&self, arguments: &[&str]) -> String {
+        text(&self.success(arguments))
+    }
+
     pub fn success(&self, arguments: &[&str]) -> Output {
         let output = self.run(arguments);
         assert!(output.status.success(), "{}", text(&output));

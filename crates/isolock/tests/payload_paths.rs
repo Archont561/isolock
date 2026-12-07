@@ -244,6 +244,33 @@ fn a_published_payload_has_one_name_and_a_rollover_retains_its_profile() {
 
     let published = tree(&fixture, "isolock/v1");
     assert_one_name_per_payload(&published);
+    // A publication states what it cost. The numbers are the measured ones, so the test
+    // asserts their shape and their agreement with the live tree rather than a constant.
+    let reported = text(&fixture.success(&["push", "--manifest", "reviewed.json"]));
+    let live = reported
+        .lines()
+        .find(|line| line.starts_with("live tree: "))
+        .unwrap_or_default();
+    assert!(
+        live.contains(" of 1500.0 MiB (") && live.contains("of headroom"),
+        "a publication reports the live tree against the ceiling: {reported}"
+    );
+    // A dry run reports the same cost and writes nothing: the reference still names the
+    // generation the publication above produced.
+    let dry = text(&fixture.success(&["push", "--manifest", "reviewed.json", "--dry-run"]));
+    assert!(
+        dry.starts_with("Dry run: nothing was written"),
+        "a dry run says it wrote nothing: {dry}"
+    );
+    assert!(
+        dry.contains("live tree: "),
+        "a dry run reports the same measured cost: {dry}"
+    );
+    assert_eq!(
+        tree(&fixture, "isolock/v1"),
+        published,
+        "a dry run must not change the published generation"
+    );
     let seed = &fixture.profiles[PROFILE].seeds["isolock"];
     assert!(
         published

@@ -36,6 +36,7 @@ own output.
 - **ISO-51**: Derive the reviewed ingestion manifest from the locked plan - Done.
 - **ISO-52**: Publish an artifact above one Git blob as parts - Done.
 - **ISO-53**: Count a payload once and keep the path it was published at - Done.
+- **ISO-54**: Report publication budgets as measured numbers - Done.
 
 ## Status
 
@@ -57,7 +58,12 @@ The third gap is budget. A published generation is 958.2 MiB across 16,182 files
 `MAX_TREE_BYTES` of 1,500 MiB, so about one more generation fits before an epoch rollover
 is mandatory rather than optional. ISO-53 makes that arithmetic honest before it is acted on:
 one payload used to have two published paths and the live-tree budget charged both, so a
-generation's measured size depended on how many names a layout gave one blob. What remains
-open is the policy itself (how much history a generation keeps, when an epoch turns over,
-whether a successor is built incrementally), which is a decision to make against measured
-numbers rather than inside a task that fixes the counting.
+generation's measured size depended on how many names a layout gave one blob.
+
+ISO-54 makes those numbers visible, which is the precondition for the decision rather than the
+decision itself. A publication now reports the live tree against its ceiling and the headroom it
+leaves, and `push --dry-run` reports the same measurement without writing, so a batch's cost can
+be read before a policy is reviewed for it. A refusal names the budget, the size, and the
+shortfall instead of only the fact of an overflow. What remains open is the policy itself (how
+much history a generation keeps, when an epoch turns over, whether a successor is built
+incrementally), which is now the only part of it that is still a judgement call.
