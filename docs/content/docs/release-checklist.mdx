@@ -10,6 +10,22 @@ The first release is `0.1.0` (`v0.1.0`). The tested support statement is in the
 architecture: no registry solver, no automatic legacy/sharded storage conversion, and no
 profile-materialization claim for macOS or Windows.
 
+## Precondition for 0.2 and later
+
+`0.1` released on fixture evidence: every mechanism had a passing test, and no test asked
+whether the product could publish and restore its own toolchain. Attempting that on 2026-12-07
+found four defects in sequence, none of which any fixture could see, because a fixture names
+the artifact it wants and a real lockfile names 472 nobody chose.
+
+So the 0.2 gate is evidence, not assurance. [M13](https://github.com/Archont561/isolock/blob/main/backlog/milestones/m-13%20-%20m13-%E2%80%94-the-loop-an-operator-can-actually-walk.md)
+must be `Done` before a `v0.2.0` tag is pushed, and ISO-60 is the spike that closes it: the full
+loop run against this repository's own `isolock.toml`, with the commands, output, digests, and
+measured generation size committed. A release note claiming the loop works, without that
+transcript, fails this gate.
+
+This is deliberately a gate rather than advice. A milestone can be postponed; a precondition on
+tagging cannot be argued past at the moment someone wants to ship.
+
 ## Required evidence before tagging
 
 Record the exact candidate commit and complete every item below against that commit. A CI
