@@ -164,6 +164,24 @@ pub enum Channel {
 }
 
 impl Channel {
+    /// The channel that owns the payload at a storage path, if the path is a payload path.
+    ///
+    /// Reading the channel back out of a path is what lets a caller that holds only the
+    /// published tree stage or retain a payload under the same tree it was published in.
+    /// The directory is the discriminator, so this parses the layout rather than trusting
+    /// a caller's guess about where an artifact of that kind would have gone.
+    #[must_use]
+    pub fn of_path(path: &str) -> Option<Self> {
+        let relative = path.strip_prefix("cas/")?;
+        if relative.starts_with("tools/") {
+            Some(Self::Tools)
+        } else if relative.starts_with("sha256/") {
+            Some(Self::Artifacts)
+        } else {
+            None
+        }
+    }
+
     /// The relative directory this channel stores blobs under, for the digest's sharded path.
     ///
     /// Returns the directory only, so callers own the join and a path can never be

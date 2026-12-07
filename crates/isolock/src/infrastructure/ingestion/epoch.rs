@@ -76,15 +76,20 @@ impl Policy {
     fn fits(&self, live: u64, history: u64) -> bool {
         live <= self.max_live_bytes && history <= self.max_history_bytes
     }
+    /// Whether a proposed orphan successor fits both budgets.
+    ///
+    /// Live and history agree exactly here: an orphan has no parents, so the objects its
+    /// tree reaches are the objects it stores. Both are counted once per distinct object,
+    /// because a path is a name for a blob and not another copy of it, which is also how
+    /// the ordinary append path counts them.
     fn fits_orphan(&self, entries: &BTreeMap<String, Blob>) -> bool {
-        let live = entries.values().map(|blob| blob.size).sum();
-        let unique = entries
+        let unique: u64 = entries
             .values()
             .map(|blob| (&blob.object, blob.size))
             .collect::<BTreeMap<_, _>>()
             .values()
             .sum();
-        self.fits(live, unique)
+        self.fits(unique, unique)
     }
 }
 

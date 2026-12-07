@@ -9,6 +9,7 @@ use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 use serde_json::json;
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -402,16 +403,19 @@ fn rollover_profile_to(world: &World, source_ref: &str, next_ref: &str) {
         }
     }
     let source = git(&remote(fixture), &["rev-parse", source_ref]);
+    // One count per distinct object. A budget bounds the bytes the tree occupies, and a
+    // path is a name for a blob rather than another copy of it: summing per path would
+    // over-count an alias or a payload published under two names, and the budget derived
+    // here would mean something the publisher does not enforce.
     let live: u64 = String::from_utf8(git(&remote(fixture), &["ls-tree", "-rl", source_ref]))
         .unwrap()
         .lines()
         .map(|line| {
-            line.split_whitespace()
-                .nth(3)
-                .unwrap()
-                .parse::<u64>()
-                .unwrap()
+            let fields = line.split_whitespace().collect::<Vec<_>>();
+            (fields[2].to_owned(), fields[3].parse::<u64>().unwrap())
         })
+        .collect::<BTreeMap<_, _>>()
+        .into_values()
         .sum();
     fs::write(fixture.root.join("epoch-policy.json"), serde_json::to_vec_pretty(&json!({
         "schema-version":1,"source-ref":source_ref,"source-commit":std::str::from_utf8(&source).unwrap().trim(),

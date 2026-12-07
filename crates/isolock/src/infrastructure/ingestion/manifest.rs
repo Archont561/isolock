@@ -2,7 +2,7 @@
 
 use isolock_cas::Sha256Digest;
 use isolock_core::Registry;
-use isolock_plan::profile::{canonical_digest, filename, public_source};
+use isolock_plan::profile::{canonical_digest, filename, public_source, Channel};
 use isolock_plan::PlannedArtifactMetadata;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -280,6 +280,17 @@ impl Artifact {
 
     pub fn key(&self) -> Result<Sha256Digest, String> {
         canonical_digest(&(&self.registry, &self.name, &self.version, &self.filename))
+    }
+
+    /// The storage path this artifact's bytes are published under.
+    ///
+    /// A reviewed artifact is always a reviewed-artifact payload, even when the same
+    /// digest is also a seed: the review record is what published it, and a projection
+    /// pinned into a profile does not move its bytes. One payload therefore keeps one
+    /// published name, and the profile export publishes an executable under `cas/tools/`
+    /// only when no reviewed record already published it.
+    pub fn channel_path(&self) -> String {
+        Channel::Artifacts.path(&self.sha256)
     }
 
     pub fn registry(&self) -> Option<Registry> {
