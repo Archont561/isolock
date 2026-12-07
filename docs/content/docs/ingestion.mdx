@@ -261,7 +261,10 @@ so the live-tree total counts each blob once rather than once per name it has. W
 epoch policy, that total is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
 additionally budgets reachable blob history per active epoch, not total archived storage.
 `ingest`'s own acquisition path still refuses an original above 95 MiB, because acquiring a
-large original is a separate decision from publishing one.
+large original is a separate decision from publishing one. A reviewed policy may budget the
+whole 1,500 MiB ceiling for live bytes; that does not make a rollover cheaper or a successor
+smaller, and [budgeting against the ceiling](./storage-epochs.mdx#budgeting-against-the-ceiling)
+says what it does buy.
 
 Those budgets are reported rather than only enforced. Every publication states the live
 tree it produced against the 1,500 MiB ceiling, with the headroom that remains; a

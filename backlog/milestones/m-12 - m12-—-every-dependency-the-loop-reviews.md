@@ -37,6 +37,7 @@ own output.
 - **ISO-52**: Publish an artifact above one Git blob as parts - Done.
 - **ISO-53**: Count a payload once and keep the path it was published at - Done.
 - **ISO-54**: Report publication budgets as measured numbers - Done.
+- **ISO-55**: Budget a generation against the ceiling and refuse an impossible rollover - Done.
 
 ## Status
 
@@ -55,8 +56,11 @@ it to the reviewed digest. Acquisition still refuses a large original, which is 
 decision about streaming a download, not about publishing what was ingested.
 
 The third gap is budget. A published generation is 958.2 MiB across 16,182 files against a
-`MAX_TREE_BYTES` of 1,500 MiB, so about one more generation fits before an epoch rollover
-is mandatory rather than optional. ISO-53 makes that arithmetic honest before it is acted on:
+`MAX_TREE_BYTES` of 1,500 MiB. An earlier note here said that meant "about one more generation
+fits before an epoch rollover is mandatory", which is wrong in a way worth recording: a
+rollover does not make room. The successor is an orphan, so it holds about what its source
+held and must still fit the ceiling. What a rollover bounds is *history*, which restarts at
+zero, so history — not live — is the limit a busy generation reaches first. ISO-53 makes that arithmetic honest before it is acted on:
 one payload used to have two published paths and the live-tree budget charged both, so a
 generation's measured size depended on how many names a layout gave one blob.
 
@@ -64,6 +68,14 @@ ISO-54 makes those numbers visible, which is the precondition for the decision r
 decision itself. A publication now reports the live tree against its ceiling and the headroom it
 leaves, and `push --dry-run` reports the same measurement without writing, so a batch's cost can
 be read before a policy is reviewed for it. A refusal names the budget, the size, and the
-shortfall instead of only the fact of an overflow. What remains open is the policy itself (how
-much history a generation keeps, when an epoch turns over, whether a successor is built
-incrementally), which is now the only part of it that is still a judgement call.
+shortfall instead of only the fact of an overflow.
+
+ISO-55 answers what can be said about the policy without guessing at a real generation's
+growth rate. A policy may budget the whole ceiling, so "never refuse on live" is already
+expressible and needed no new surface; `storage-epochs.mdx` now says what that setting means,
+why a rollover bounds history rather than live, and how many publications fit before one is
+unavoidable (`(ceiling − live) / history-per-publication`). A policy that can never roll over —
+live budget below history budget — is refused before the closure is built, instead of after a
+tree was staged that could never fit. What is still open is a number this repository cannot
+measure: how fast a real generation's history grows. `push --dry-run` is what produces it, and
+the guide says so rather than implying the 958.2 MiB figure settles it.

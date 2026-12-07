@@ -329,3 +329,109 @@ fn human(count: u64) -> String {
         format!("{count} B")
     }
 }
+
+/// The absolute ceiling, as a policy budget.
+///
+/// A policy may name exactly `MAX_TREE_BYTES`, because `validate` rejects only budgets
+/// *greater* than it. That makes "never refuse on live" expressible today, and this test is
+/// the evidence for the guide's claim that it needs no new policy surface.
+const CEILING: u64 = 1500 * 1024 * 1024;
+
+#[test]
+fn a_reviewed_policy_may_budget_the_whole_ceiling() {
+    let fixture = Fixture::new();
+    prepare(&fixture);
+    fixture.success(&["push", "--profile", PROFILE, "--platform", PLATFORM]);
+    // Larger than any fixture, so the publication appends and proves the budget accepted.
+    write_policy(&fixture, CEILING);
+    review_later(&fixture);
+
+    let published = fixture.success_text(&[
+        "push",
+        "--manifest",
+        "later.json",
+        "--epoch-policy",
+        "epoch.json",
+    ]);
+    // The numbers come from ISO-54, so this also shows what a ceiling budget looks like in
+    // an operator's output: measured against the ceiling it chose, not against a mystery.
+    assert!(
+        published.contains("reviewed live budget: "),
+        "a policied publication reports its reviewed budget: {published}"
+    );
+    assert!(
+        published.contains(&format!("of {}", human(CEILING))),
+        "the reported budget is the ceiling the policy named: {published}"
+    );
+    assert!(
+        !reference_exists(&fixture, "isolock/v2"),
+        "budgets this large must append rather than roll over"
+    );
+}
+
+#[test]
+fn an_impossible_rollover_is_refused_before_the_closure_is_built() {
+    let fixture = Fixture::new();
+    prepare(&fixture);
+    fixture.success(&["push", "--profile", PROFILE, "--platform", PLATFORM]);
+    let tip = tip(&fixture);
+    review_later(&fixture);
+
+    // A live budget below the history budget. An orphan successor charges one set of objects
+    // against both, so this policy can never produce a successor, and learning that must not
+    // cost the closure build or the orphan index rewrite that a measurement would need.
+    fs::write(
+        fixture.root.join("epoch.json"),
+        serde_json::to_vec_pretty(&json!({
+            "schema-version":1,"source-ref":"isolock/v1","source-commit":tip,
+            "next-ref":"isolock/v2",
+            "max-live-bytes": 1024, "max-history-bytes": 8192,
+            "retain-batches":[],"retain-manifests":[]
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    let refused = fixture.run(&[
+        "push",
+        "--manifest",
+        "later.json",
+        "--epoch-policy",
+        "epoch.json",
+    ]);
+
+    let message = text(&refused);
+    assert!(
+        !refused.status.success(),
+        "an impossible rollover must be refused: {message}"
+    );
+    // The refusal explains the invariant rather than restating that a budget was exceeded,
+    // because no measurement could have made this policy work.
+    assert!(
+        message.contains("cannot roll over")
+            && message.contains(&human(1024))
+            && message.contains(&human(8192)),
+        "the refusal names both budgets and the invariant: {message}"
+    );
+    assert!(
+        !reference_exists(&fixture, "isolock/v2"),
+        "a refused rollover must not start a successor"
+    );
+    assert_eq!(
+        tip_of(&fixture, "isolock/v1"),
+        tip,
+        "a refused rollover must leave the source generation untouched"
+    );
+}
+
+/// The commit a reference names.
+fn tip_of(fixture: &Fixture, reference: &str) -> String {
+    git(
+        fixture.temp.path(),
+        &[
+            "--git-dir",
+            remote(fixture).to_str().unwrap(),
+            "rev-parse",
+            reference,
+        ],
+    )
+}
