@@ -77,6 +77,14 @@ expressible and needed no new surface; `storage-epochs.mdx` now says what that s
 why a rollover bounds history rather than live, and how many publications fit before one is
 unavoidable (`(ceiling − live) / history-per-publication`). A policy that can never roll over —
 live budget below history budget — is refused before the closure is built, instead of after a
-tree was staged that could never fit. What is still open is a number this repository cannot
-measure: how fast a real generation's history grows. `push --dry-run` is what produces it, and
+tree was staged that could never fit.
+
+ISO-56 and ISO-57 remove the two costs a rollover paid for no benefit: it decides its budget
+from a read-only preview instead of building a successor first, and it writes the orphan tree in
+one index call instead of one per retained path. Together with ISO-55's arithmetic this retires
+"whether a successor is built incrementally" as an open question — an orphan cannot point at its
+predecessor, so the only economy available was in operations, and it is taken.
+
+What is still open is a number this repository cannot measure: how fast a real generation's
+history grows. `push --dry-run` is what produces it, and
 the guide says so rather than implying the 958.2 MiB figure settles it.
