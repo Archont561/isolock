@@ -209,11 +209,19 @@ impl WorkspaceSelection {
 
     /// The reviewed platform name, or the message every profile use case reports.
     ///
+    /// Every supported host infers its own platform, so after `inferred` this only
+    /// yields `None` where the host cannot materialize anything. Windows runs the
+    /// CLI without being a target, and there the message names the actual cause
+    /// instead of asking for a flag with no explanation.
+    ///
     /// # Errors
-    /// Returns a [`crate::configuration::ConfigurationError`] when `--platform` was not supplied.
+    /// Returns a [`crate::configuration::ConfigurationError`] when `--platform` was not supplied
+    /// and this host is not a supported materialization target.
     pub fn require_platform(&self) -> UseCaseResult<&str> {
         self.platform.as_deref().ok_or_else(|| {
-            crate::configuration::ConfigurationError::new("explicit --platform is required")
+            crate::configuration::ConfigurationError::new(
+                "no --platform was given, and this host is not a supported materialization target; pass --platform NAME",
+            )
         })
     }
 
@@ -231,20 +239,21 @@ impl WorkspaceSelection {
     /// rather than at context construction. Ambiguity is never resolved by
     /// picking one.
     ///
-    /// # Errors
-    /// Returns a [`crate::configuration::ConfigurationError`] only when `--platform` was
-    /// omitted and this host is not a supported materialization target.
+    /// The platform is treated the same way: an unsupported host leaves it empty
+    /// so unrelated commands still run, and `require_platform` reports it where a
+    /// platform is actually needed.
     pub fn inferred(&self, host_platform: Option<&str>) -> UseCaseResult<(Self, Inferred)> {
         let mut resolved = self.clone();
         let mut noticed = Inferred::default();
         if resolved.platform.is_none() {
-            let host = host_platform.ok_or_else(|| {
-                crate::configuration::ConfigurationError::new(
-                    "cannot infer the platform: this host is not a supported materialization target; pass --platform",
-                )
-            })?;
-            resolved.platform = Some(host.to_owned());
-            noticed.platform = true;
+            // A host that is not a supported target leaves the platform empty
+            // rather than failing here. Windows runs the CLI without being a
+            // materialization target, and every command must still work there;
+            // the command that actually needs a platform reports it.
+            if let Some(host) = host_platform {
+                resolved.platform = Some(host.to_owned());
+                noticed.platform = true;
+            }
         }
         if resolved.profile.is_none() && resolved.declared.len() == 1 {
             resolved.profile = Some(resolved.declared[0].clone());
@@ -307,11 +316,22 @@ mod inference_tests {
     }
 
     #[test]
-    fn the_platform_is_not_guessed_on_an_unsupported_host() {
-        let error = selection(Some("only"), None, &["only"])
+    fn an_unsupported_host_leaves_the_platform_empty_without_failing() {
+        // Windows runs the CLI without being a materialization target. Failing
+        // here made every command unusable there, so the platform stays empty and
+        // only the command that needs one reports it.
+        let (resolved, noticed) = selection(Some("only"), None, &["only"])
             .inferred(None)
-            .unwrap_err();
-        assert!(error.to_string().contains("pass --platform"), "{error}");
+            .unwrap();
+        assert!(resolved.platform.is_none());
+        assert!(!noticed.platform);
+        let error = resolved.require_platform().unwrap_err().to_string();
+        assert!(error.contains("pass --platform"), "{error}");
+        // Naming the real cause matters: on Windows the flag alone explains nothing.
+        assert!(
+            error.contains("not a supported materialization target"),
+            "{error}"
+        );
     }
 
     #[test]
