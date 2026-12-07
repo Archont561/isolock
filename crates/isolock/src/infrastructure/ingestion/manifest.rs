@@ -331,10 +331,14 @@ fn validate_name(registry: &str, name: &str) -> Result<(), String> {
 }
 
 fn identifier(value: &str) -> bool {
+    // Conda names legitimately begin with an underscore: conda-forge ships
+    // `_openmp_mutex` and `_libgcc_mutex` in every Linux solve, so requiring an
+    // alphanumeric first byte rejected the metadata every real conda profile carries.
+    // The remaining rule is unchanged: only an ASCII letter, digit, or `._-`.
     value
         .bytes()
         .next()
-        .is_some_and(|byte| byte.is_ascii_alphanumeric())
+        .is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte))

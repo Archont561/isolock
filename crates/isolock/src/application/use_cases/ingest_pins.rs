@@ -120,6 +120,32 @@ pub fn derive_manifest<S: PlanStore>(
 }
 
 /// The reviewed pin for one planned artifact.
+/// The URL `ingest` downloads a planned artifact from.
+///
+/// A Cargo registry artifact's planned `source` is the registry *identity* — for crates.io
+/// literally `registry+https://github.com/rust-lang/crates.io-index`. That is the right
+/// value for the plan: transport there retrieves bytes by digest and never this URL, which
+/// is what `lockfiles.rs` says when it records it. It is the wrong value for an ingestion
+/// pin, because `ingest` downloads that pin's `source` verbatim and its own contract
+/// requires a public `https://` URL — so deriving the manifest from a Rust plan failed on
+/// the first crate, every time, for the whole profile.
+///
+/// A crates.io artifact is addressed by name and version in one canonical shape, so the
+/// download URL is a function of fields the plan already pinned; nothing is resolved and
+/// nothing is guessed. Any other registry keeps its planned source, which is already a
+/// download URL and already passes the contract.
+fn download_source(artifact: &Artifact, registry: Registry) -> String {
+    const CRATES_IO_INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
+    if registry == Registry::Cargo && artifact.source == CRATES_IO_INDEX {
+        return format!(
+            "https://static.crates.io/crates/{name}/{name}-{version}.crate",
+            name = artifact.name,
+            version = artifact.version
+        );
+    }
+    artifact.source.clone()
+}
+
 fn pin(artifact: &Artifact, registry: Registry) -> UseCaseResult<IngestPin> {
     let git = artifact
         .metadata
@@ -133,7 +159,7 @@ fn pin(artifact: &Artifact, registry: Registry) -> UseCaseResult<IngestPin> {
             version: artifact.version.clone(),
             digest: artifact.digest.clone(),
             filename: artifact.filename.clone(),
-            source: artifact.source.clone(),
+            source: download_source(artifact, registry),
             git: None,
         });
     }

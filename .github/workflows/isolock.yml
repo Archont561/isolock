@@ -34,6 +34,16 @@ on:
         required: true
         default: "isolock.ingest.json"
         type: string
+      profile:
+        description: "Profile whose locked plan is published beside the payloads"
+        required: true
+        default: "rust-pixi"
+        type: string
+      platform:
+        description: "Platform the published profile is locked for"
+        required: true
+        default: "linux-64"
+        type: string
 
 concurrency:
   group: isolock-${{ github.ref }}
@@ -98,4 +108,6 @@ jobs:
           ISOLOCK_INGEST_MANIFEST: ${{ inputs.manifest }}
           ISOLOCK_REGISTRY: ${{ inputs.registry }}
           ISOLOCK_PACKAGES: ${{ inputs.packages }}
+          ISOLOCK_PROFILE: ${{ inputs.profile }}
+          ISOLOCK_PLATFORM: ${{ inputs.platform }}
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools airlock ingest
