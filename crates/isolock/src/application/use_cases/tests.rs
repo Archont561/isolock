@@ -678,3 +678,53 @@ fn the_session_projection_carries_the_reviewed_defaults() {
     };
     assert!(!session.require_plan);
 }
+
+/// A closure no dispatch can express says so, instead of reporting nothing.
+///
+/// The formatter refuses a package name that is not safe as one argv entry. A project can
+/// still lock such a name — planning does not judge every ecosystem's naming rules — so the
+/// report has to say the remedy is unavailable rather than print 474 lines and stop, which
+/// is the behaviour ISO-58 removes.
+#[test]
+fn an_unexpressible_closure_names_itself_instead_of_reporting_nothing() {
+    let absent = [isolock_plan::PlannedArtifact {
+        name: "hello;touch marker".to_owned(),
+        version: "1.0.0".to_owned(),
+        registry: isolock_core::Registry::Cargo,
+        digest: Sha256Digest::from_bytes(b"hello"),
+    }];
+    let mut report = String::from("Profile demo: missing artifacts\n");
+    super::plan::append_dispatch_commands(&mut report, &absent);
+    assert!(
+        !report.contains("gh workflow run"),
+        "no command is emitted for a name the workflow cannot take: {report}"
+    );
+    assert!(
+        report.contains("No dispatch command can express this closure"),
+        "the report says the remedy is unavailable rather than nothing at all: {report}"
+    );
+    assert!(
+        report.contains("cannot safely pass package"),
+        "the reason names the offending package: {report}"
+    );
+}
+
+/// A dispatchable closure is reported as the commands that publish it.
+#[test]
+fn a_dispatchable_closure_is_reported_as_commands() {
+    let absent = [isolock_plan::PlannedArtifact {
+        name: "_openmp_mutex".to_owned(),
+        version: "4.5".to_owned(),
+        registry: isolock_core::Registry::Conda,
+        digest: Sha256Digest::from_bytes(b"mutex"),
+    }];
+    let mut report = String::from("Profile demo: missing artifacts\n");
+    super::plan::append_dispatch_commands(&mut report, &absent);
+    assert!(
+        report.contains(
+            "gh workflow run isolock.yml -f manifest=isolock.ingest.json -f registry=conda \
+             -f packages=\"_openmp_mutex==4.5\""
+        ),
+        "a leading underscore is expressible: {report}"
+    );
+}
