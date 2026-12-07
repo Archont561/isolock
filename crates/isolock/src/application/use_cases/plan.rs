@@ -4,7 +4,12 @@ use crate::application::ports::{
     DriftState, LegacyPlan, PlanStore, ProfileGraph, UseCaseResult, WorkspaceSelection,
 };
 use crate::configuration::{ConfigurationError, Settings};
-use isolock_plan::profile::{build_profiles, identifier, PlanRequest, ProfileManifest};
+use isolock_core::Registry;
+use isolock_plan::profile::{
+    build_profiles, identifier, Artifact as ProfileArtifact, ArtifactKind, PlanRequest,
+    ProfileManifest,
+};
+use isolock_plan::{format_dispatch_commands, PlannedArtifact};
 
 /// What a plan command decided, rendered by the CLI adapter.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -175,6 +180,26 @@ pub(crate) fn locked_graph<S: PlanStore>(
     store.graph(expected)
 }
 
+/// Whether a planned artifact is imported as a reviewed original rather than provisioned.
+fn dispatchable(artifact: &ProfileArtifact) -> Option<&ProfileArtifact> {
+    match artifact.kind {
+        ArtifactKind::Seed | ArtifactKind::Runtime => None,
+        _ => Some(artifact),
+    }
+}
+
+/// The registry whose dispatch publishes a given artifact kind.
+fn registry_of(kind: ArtifactKind) -> Registry {
+    match kind {
+        ArtifactKind::Conda => Registry::Conda,
+        ArtifactKind::Wheel => Registry::Pypi,
+        ArtifactKind::Cargo => Registry::Cargo,
+        ArtifactKind::Javascript => Registry::Npm,
+        // Unreachable: `dispatchable` excludes the kinds that have no registry.
+        ArtifactKind::Seed | ArtifactKind::Runtime => Registry::Cargo,
+    }
+}
+
 /// Fails when any reachable digest is absent, listing every missing artifact.
 pub(crate) fn require_present<S: PlanStore>(
     store: &S,
@@ -187,11 +212,15 @@ pub(crate) fn require_present<S: PlanStore>(
     }
     use std::fmt::Write as _;
     let mut report = format!("Profile {profile}: missing artifacts\n");
-    for digest in missing {
-        let labels = manifests
+    let mut absent = Vec::new();
+    for digest in &missing {
+        let matching = manifests
             .values()
             .flat_map(|manifest| manifest.artifacts.iter())
             .filter(|artifact| artifact.digest.as_str() == digest)
+            .collect::<Vec<_>>();
+        let labels = matching
+            .iter()
             .map(|artifact| {
                 format!(
                     "{}=={} ({:?})",
@@ -204,6 +233,45 @@ pub(crate) fn require_present<S: PlanStore>(
             "- {digest} {}",
             labels.into_iter().collect::<Vec<_>>().join(", ")
         );
+        // Only an importable kind has a dispatch command: a seed or runtime is provisioned
+        // from `platform-tools`, not published as a reviewed original.
+        absent.extend(
+            matching
+                .into_iter()
+                .filter_map(dispatchable)
+                .map(|artifact| PlannedArtifact {
+                    name: artifact.name.clone(),
+                    version: artifact.version.clone(),
+                    registry: registry_of(artifact.kind),
+                    digest: artifact.digest.clone(),
+                }),
+        );
+    }
+    // The operator's next step is a dispatch, and this report is where they learn the profile
+    // cannot be published. Withholding the command that publishes it left them assembling
+    // several hundred package arguments by hand, so a drift report names the remedy as well as
+    // the symptom. The formatter is the one the legacy path already uses, so an unsafe package
+    // name or a registry the workflow does not declare is still refused here rather than
+    // emitted and rejected later.
+    match format_dispatch_commands(&absent) {
+        Ok(commands) if !commands.is_empty() => {
+            report.push_str(
+                "Publish them with the dispatch workflow, after reviewing and committing \
+                 isolock.ingest.json. No registry resolution is performed.\nDispatch commands:\n",
+            );
+            for command in commands {
+                let _ = writeln!(report, "{command}");
+            }
+        }
+        Ok(_) => {}
+        Err(reason) => {
+            // A publication that cannot be dispatched is still a drift failure, and the
+            // reason is more useful than a silent omission.
+            let _ = writeln!(
+                report,
+                "No dispatch command can express this closure: {reason}"
+            );
+        }
     }
     Err(ConfigurationError::new(report.trim_end().to_owned()))
 }

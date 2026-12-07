@@ -16,6 +16,10 @@ usage() {
         '       sh .isolock/bootstrap.sh --profile NAME --platform PLATFORM [--remote | --source DIR] [--offline]' \
         '       sh .isolock/bootstrap.sh --help' \
         '' \
+        'Profile mode provisions the verified Isolock seed, then runs' \
+        '`isolock sync` for the selected profile. This script and the' \
+        '`isolock bootstrap` alias are that same command: one step, one name.' \
+        '' \
         'Restore an environment (default: active) from .isolock/blobs and' \
         '.isolock/environments/<environment>.manifest. With --remote, fetch' \
         'the configured storage generation and read its top-level blobs/ and environments/ directories.'

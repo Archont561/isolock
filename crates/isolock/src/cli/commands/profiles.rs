@@ -43,6 +43,12 @@ pub struct Fetch {
     pub(crate) manifest: Option<String>,
 }
 
+/// Materializes a locked profile into runnable tools.
+///
+/// The `bootstrap` alias is the same action, not a different one, and the generated
+/// `.isolock/bootstrap.sh` is a shell wrapper that provisions the verified Isolock seed and
+/// then runs exactly this command. Three names for one step is how a reader concludes the
+/// script is optional; the help text and the script's usage text both say they are aliases.
 #[clifacet::group]
 #[command(display_name = "isolock", visible_alias = "bootstrap")]
 pub struct Sync {

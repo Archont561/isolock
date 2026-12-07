@@ -467,3 +467,148 @@ fn a_placeholder_digest_is_rejected_by_validation_and_planning() {
         "plan wrote a lockfile for a placeholder pin"
     );
 }
+
+/// Reads the registries `isolock.yml` actually declares, rather than a copy of them.
+///
+/// A test holding its own list would keep passing after the workflow stopped offering a
+/// registry that this report emits a dispatch for.
+fn workflow_registries() -> Vec<String> {
+    let workflow = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../.github/workflows/isolock.yml"
+    ))
+    .expect("the documented workflow is in the repository");
+    let parsed: serde_yaml::Value = serde_yaml::from_str(&workflow).expect("the workflow is YAML");
+    parsed["on"]["workflow_dispatch"]["inputs"]["registry"]["options"]
+        .as_sequence()
+        .expect("registry is a choice input")
+        .iter()
+        .filter_map(serde_yaml::Value::as_str)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// AC #1 and #4: a drift report names the command that resolves it.
+///
+/// The report is where an operator learns the profile cannot be published, so withholding
+/// the dispatch left them assembling several hundred package arguments by hand. Every
+/// command it emits has to be one the workflow accepts, for a registry the workflow declares.
+#[test]
+fn a_drift_report_emits_a_dispatch_command_the_workflow_accepts() {
+    let project = Fixture::new();
+    project.plan(RUST_PROFILE);
+    // Empty the CAS so every artifact is missing, which is the state a fresh clone is in.
+    let cas = project.root.join(".isolock/cas");
+    fs::remove_dir_all(&cas).unwrap();
+    fs::create_dir_all(&cas).unwrap();
+
+    let output = project.run(&[
+        "plan",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--ci",
+    ]);
+    // AC #1: the remedy is printed, and drift is still a failure.
+    assert!(
+        !output.status.success(),
+        "drift is a failure even when the remedy is printed"
+    );
+    let printed = text(&output);
+    assert!(printed.contains("missing artifacts"), "{printed}");
+    let commands = printed
+        .lines()
+        .filter(|line| line.starts_with("gh workflow run "))
+        .collect::<Vec<_>>();
+    assert!(
+        !commands.is_empty(),
+        "a drift report must name the command that resolves it: {printed}"
+    );
+    let declared = workflow_registries();
+    for command in commands {
+        // AC #4: parse it the way the workflow will, against the workflow's own options.
+        let fields = command
+            .strip_prefix(
+                "gh workflow run isolock.yml -f manifest=isolock.ingest.json -f registry=",
+            )
+            .unwrap_or_else(|| panic!("not a dispatch for this workflow: {command}"));
+        let (registry, packages) = fields
+            .split_once(" -f packages=\"")
+            .unwrap_or_else(|| panic!("no packages field: {command}"));
+        assert!(
+            declared.contains(&registry.to_owned()),
+            "registry {registry} is not offered by the workflow: {declared:?}"
+        );
+        let packages = packages
+            .strip_suffix('"')
+            .unwrap_or_else(|| panic!("unterminated packages field: {command}"));
+        for package in packages.split_whitespace() {
+            let (name, version) = package
+                .split_once("==")
+                .unwrap_or_else(|| panic!("not a NAME==VERSION entry: {package}"));
+            assert!(!name.is_empty() && !version.is_empty(), "{package}");
+        }
+    }
+}
+
+/// AC #2: a profile whose artifacts are all present emits no dispatch and passes.
+#[test]
+fn a_materialized_profile_reports_no_dispatch_command_and_passes() {
+    let project = Fixture::new();
+    project.plan(RUST_PROFILE);
+    let output = project.run(&[
+        "plan",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--ci",
+    ]);
+    assert!(
+        output.status.success(),
+        "a satisfied profile passes: {}",
+        text(&output)
+    );
+    assert!(
+        !text(&output).contains("gh workflow run"),
+        "nothing is missing, so there is nothing to dispatch: {}",
+        text(&output)
+    );
+}
+
+/// AC #3: the alias, the subcommand, and the generated script name one action.
+///
+/// `bootstrap` was listed as an alias and `bootstrap.sh` was the documented step, so a
+/// reader following the guide ran a script and a reader following `--help` ran a
+/// subcommand, with nothing saying they are the same thing. Both texts now say so, and the
+/// alias keeps working for anyone who already scripts it.
+#[test]
+fn the_profile_step_names_itself_consistently() {
+    let help = text(&project_help());
+    assert!(
+        help.contains("[alias: bootstrap]"),
+        "the alias is stated in help, so it reads as one action: {help}"
+    );
+    let template = fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../templates/bootstrap.sh"
+    ))
+    .expect("the bootstrap template is in the repository");
+    assert!(
+        template.contains("`isolock sync` for the selected profile"),
+        "the script says which command it runs"
+    );
+    assert!(
+        template.contains("that same command: one step, one name"),
+        "the script says the three names are one step"
+    );
+}
+
+/// Runs the CLI's own `--help`, keeping the assertion close to what an operator sees.
+fn project_help() -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_isolock"))
+        .arg("--help")
+        .output()
+        .expect("the built CLI answers --help")
+}

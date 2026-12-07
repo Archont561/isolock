@@ -276,8 +276,18 @@ constituents, and storage identity. Operational CAS paths are excluded.
 
 `plan --ci`/`--locked`/`--check` never update a plan. They preflight changed configuration
 and input digests before transfer or execution, then report profile-specific missing
-artifacts. `sync` always consumes a reviewed lock, even without the documentary
-`--locked` flag. `sync --offline` forbids all transport, including with `--manifest`.
+artifacts. A drift report also prints the `gh workflow run` command that publishes each
+registry's missing artifacts, because naming the symptom without the remedy leaves an
+operator assembling several hundred package arguments by hand. Drift still fails; the remedy
+is printed, the exit code is unchanged. Seeds and runtimes are provisioned from
+`platform-tools` rather than published, so they are listed but never dispatched.
+
+`sync` always consumes a reviewed lock, even without the documentary `--locked` flag.
+`sync --offline` forbids all transport, including with `--manifest`.
+
+`sync` has a `bootstrap` alias, and `.isolock/bootstrap.sh` in profile mode provisions the
+verified Isolock seed and then runs exactly that command. The three ways to say it are one
+step, not three: use whichever fits, and expect the same materialized profile.
 It does not silently accept a system Pixi, Isolock, or runtime from PATH.
 
 The filesystem CAS stores raw originals at `CAS/sha256/aa/bb/FULL_DIGEST`, with verified,
