@@ -27,6 +27,15 @@ pub struct SeedPins {
     pub(crate) adapter: Vec<String>,
 }
 
+/// Derive the reviewed ingestion manifest from the locked plan.
+#[clifacet::group]
+#[command(display_name = "isolock")]
+pub struct IngestPins {
+    /// Restrict the manifest to one registry: cargo, conda, pypi, or npm.
+    #[clifacet(long)]
+    pub(crate) registry: Option<String>,
+}
+
 #[clifacet::group]
 #[command(display_name = "isolock")]
 pub struct Fetch {

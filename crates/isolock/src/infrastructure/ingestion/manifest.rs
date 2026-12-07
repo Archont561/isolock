@@ -55,6 +55,71 @@ pub struct GitPin {
 }
 
 impl Manifest {
+    /// The reviewed text of this manifest, checked against the same size limit `read`
+    /// enforces.
+    ///
+    /// `ingest` binds itself to the 4 MiB read limit; a generator that emitted a larger
+    /// file would produce a manifest its own consumer rejects, so the limit is applied
+    /// where the bytes are produced as well as where they are read.
+    ///
+    /// # Errors
+    /// Returns an error when the manifest cannot be encoded or exceeds 4 MiB.
+    pub(crate) fn encode(&self) -> Result<String, String> {
+        let encoded = serde_json::to_string_pretty(self)
+            .map_err(|_| "cannot encode reviewed ingestion manifest")?;
+        if encoded.len() as u64 + 1 > MAX_MANIFEST_BYTES {
+            return Err("encoded reviewed ingestion manifest exceeds 4 MiB".into());
+        }
+        Ok(encoded)
+    }
+
+    /// Build the reviewed manifest from pins derived from the locked plan.
+    ///
+    /// # Errors
+    /// Returns the validation error that [`Manifest::read`] would return for the same
+    /// content, including the 4 MiB limit on the encoded audit object.
+    pub fn derive(pins: &[crate::application::use_cases::IngestPin]) -> Result<String, String> {
+        let artifacts = pins
+            .iter()
+            .map(|pin| Artifact {
+                registry: pin.registry.as_str().to_owned(),
+                name: pin.name.clone(),
+                version: pin.version.clone(),
+                sha256: pin.digest.clone(),
+                filename: pin.filename.clone(),
+                source: pin.source.clone(),
+                // The manifest's `metadata` records registry shape, not provenance, and
+                // `validate` only compares its filename against the artifact's.
+                metadata: PlannedArtifactMetadata::default(),
+                git: pin.git.as_ref().map(|git| GitPin {
+                    repository: git.repository.clone(),
+                    revision: git.revision.clone(),
+                    commit: git.commit.clone(),
+                }),
+            })
+            .collect();
+        Self::from_artifacts(artifacts)?.encode()
+    }
+
+    /// Assemble a schema-1 manifest from already-derived records and check it.
+    ///
+    /// `ingest-pins` derives records from the locked plan instead of reading them from a
+    /// file, and the last thing it must do is pass the same validation `ingest` applies
+    /// on read. Validating here rather than in the generator means a derived manifest
+    /// cannot be more permissive than a hand-written one: duplicate identities, unsafe
+    /// names, invented filenames, and credential-bearing sources all fail the same way.
+    ///
+    /// # Errors
+    /// Returns the same messages [`Manifest::read`] would return for the same content.
+    pub(crate) fn from_artifacts(artifacts: Vec<Artifact>) -> Result<Self, String> {
+        let manifest = Self {
+            schema_version: 1,
+            artifacts,
+        };
+        manifest.validate()?;
+        Ok(manifest)
+    }
+
     pub fn read(path: &Path) -> Result<Self, String> {
         let mut bytes = Vec::new();
         File::open(path)
@@ -69,11 +134,7 @@ impl Manifest {
             .map_err(|_| "invalid reviewed ingestion manifest schema")?;
         manifest.validate()?;
         // The immutable, pretty-printed audit object must fit the same read limit.
-        let encoded = serde_json::to_vec_pretty(&manifest)
-            .map_err(|_| "cannot encode reviewed ingestion manifest")?;
-        if encoded.len() as u64 + 1 > MAX_MANIFEST_BYTES {
-            return Err("encoded reviewed ingestion manifest exceeds 4 MiB".into());
-        }
+        manifest.encode()?;
         Ok(manifest)
     }
 
@@ -274,4 +335,69 @@ fn validate_version(value: &str) -> Result<(), String> {
         return Err("invalid reviewed package version".into());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::use_cases::IngestPin;
+    use isolock_core::Registry;
+
+    fn pin(name: &str, filename: &str, source: &str) -> IngestPin {
+        IngestPin {
+            registry: Registry::Conda,
+            name: name.into(),
+            version: "1.0.0".into(),
+            // Keyed by the filename too, so two records are distinguishable by digest
+            // whenever they are distinguishable at all.
+            digest: Sha256Digest::from_bytes(format!("{name}\0{filename}").as_bytes()),
+            filename: filename.into(),
+            source: source.into(),
+            git: None,
+        }
+    }
+
+    #[test]
+    fn a_derived_manifest_is_checked_like_a_written_one() {
+        // A credential-bearing source is exactly what a reviewer must catch, and a
+        // generator must not launder it into a valid-looking file.
+        let error =
+            Manifest::derive(&[pin("demo", "demo-1.0.0.conda", "https://u:p@host/x")]).unwrap_err();
+        assert!(!error.is_empty(), "a rejected source must say why");
+        assert!(Manifest::derive(&[pin("demo", "demo-1.0.0.conda", "https://host/x")]).is_ok());
+    }
+
+    #[test]
+    fn a_duplicate_identity_fails_rather_than_being_emitted_twice() {
+        // `key` is (registry, name, version, filename), so two records are the same
+        // identity only when all four match: one package must not be reviewed twice.
+        let pins = [
+            pin("demo", "demo-1.0.0.conda", "https://host/a"),
+            pin("demo", "demo-1.0.0.conda", "https://host/b"),
+        ];
+        assert!(Manifest::derive(&pins).is_err());
+    }
+
+    #[test]
+    fn an_unsafe_filename_fails_rather_than_being_emitted() {
+        // A source the plan accepted is no excuse to write a filename `ingest` refuses.
+        let pins = [pin("demo", "../escape.conda", "https://host/a")];
+        assert!(Manifest::derive(&pins).is_err());
+    }
+
+    #[test]
+    fn an_oversized_manifest_is_refused_at_generation() {
+        // The limit binds `read`, so a generator that ignored it would emit a file its
+        // own consumer rejects. Roughly 120 bytes per record means this many exceeds it.
+        let pins = (0..40_000)
+            .map(|index| {
+                pin(
+                    &format!("package-{index}"),
+                    "artifact-1.0.0.conda",
+                    "https://host/a",
+                )
+            })
+            .collect::<Vec<_>>();
+        assert!(Manifest::derive(&pins).is_err());
+    }
 }

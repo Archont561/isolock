@@ -15,7 +15,7 @@ use crate::application::use_cases::bootstrap::Workspace;
 use crate::application::use_cases::{
     check_airlock_plan, check_locked_profile, derive_pins, exec_child, export_profile,
     fetch_profile, garbage_collect, init_project, plan_profile, seed_manifest, serve_proxy,
-    sync_profile, PlanOutcome, SeedPin, SeedPinsRequest,
+    sync_profile, IngestPinsRequest, PlanOutcome, SeedPin, SeedPinsRequest,
 };
 use crate::configuration::Settings;
 use clifacet::contract::ExitPolicy;
@@ -24,7 +24,7 @@ use clifacet::{App, Failure};
 use commands::configuration::Config;
 use commands::ingestion::{Ingest, Push};
 use commands::init::Init;
-use commands::profiles::{Export, Fetch, Gc, NoArguments, Plan, SeedPins, Sync};
+use commands::profiles::{Export, Fetch, Gc, IngestPins, NoArguments, Plan, SeedPins, Sync};
 use commands::proxy::Exec;
 use context::AppContext;
 use options::Overrides;
@@ -221,6 +221,35 @@ impl Isolock {
         )
         .map_err(error::execution)?;
         Ok(view::seed_pins(&outcome))
+    }
+
+    /// Derive the reviewed ingestion manifest from the locked plan.
+    pub fn ingest_pins(
+        &self,
+        #[clifacet(subcommand)] options: IngestPins,
+    ) -> Result<String, Failure> {
+        // Parsed before the plan is read, so a misspelt --registry is a usage mistake
+        // rather than a confusing "the plan holds no such artifact".
+        let registry = options
+            .registry
+            .as_deref()
+            .map(isolock_core::Registry::parse)
+            .transpose()
+            .map_err(crate::configuration::ConfigurationError::new)
+            .map_err(error::execution)?;
+        let outcome = crate::application::use_cases::derive_manifest(
+            &self.context.store(),
+            self.settings(),
+            self.context.selection(),
+            &IngestPinsRequest { registry },
+        )
+        .map_err(error::execution)?;
+        // The ingestion contract owns how a reviewed file is written and read back, so
+        // the manifest is assembled here, at the adapter that owns that contract.
+        let manifest = crate::infrastructure::ingestion::derive_manifest(&outcome.pins)
+            .map_err(crate::configuration::ConfigurationError::new)
+            .map_err(error::execution)?;
+        Ok(view::ingest_pins(&outcome, &manifest))
     }
 
     /// Report unreachable CAS blobs; deletion requires --apply.

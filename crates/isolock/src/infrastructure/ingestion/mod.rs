@@ -13,6 +13,16 @@ mod roots;
 pub use publish::{publish, Publication};
 pub use roots::roots;
 
+/// The reviewed manifest text for pins derived from the locked plan.
+///
+/// # Errors
+/// Returns the validation error a reader of the same content would see.
+pub fn derive_manifest(
+    pins: &[crate::application::use_cases::IngestPin],
+) -> Result<String, String> {
+    manifest::Manifest::derive(pins)
+}
+
 use crate::application::ports::ProcessRunner;
 use crate::configuration::Settings;
 use crate::infrastructure::profile_store::{self, StoreLease, Workspace};

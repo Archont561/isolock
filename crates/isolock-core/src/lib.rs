@@ -43,6 +43,22 @@ impl Registry {
             Self::Cargo => "cargo",
         }
     }
+
+    /// Recognizes one registry name, case-sensitively.
+    ///
+    /// # Errors
+    /// Returns the names a caller may use when `value` is not one of them.
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "conda" => Ok(Self::Conda),
+            "pypi" => Ok(Self::Pypi),
+            "npm" => Ok(Self::Npm),
+            "cargo" => Ok(Self::Cargo),
+            other => Err(format!(
+                "unsupported registry {other}; expected conda, pypi, npm, or cargo"
+            )),
+        }
+    }
 }
 
 /// Recognized package archive suffixes; filenames and URLs are case-sensitive.
@@ -191,6 +207,23 @@ mod tests {
         assert_eq!(version(), VERSION);
         assert!(is_valid_semver(VERSION));
         assert_eq!(Registry::Cargo.as_str(), "cargo");
+    }
+
+    #[test]
+    fn a_registry_round_trips_through_its_name_and_rejects_anything_else() {
+        for registry in [
+            Registry::Conda,
+            Registry::Pypi,
+            Registry::Npm,
+            Registry::Cargo,
+        ] {
+            assert_eq!(Registry::parse(registry.as_str()), Ok(registry));
+        }
+        // `generic` is a manifest registry that no plan artifact yields, so it is not a
+        // name `parse` accepts; a filter for it could never match.
+        for rejected in ["generic", "Cargo", "", "maven"] {
+            assert!(Registry::parse(rejected).is_err(), "{rejected}");
+        }
     }
 
     #[test]

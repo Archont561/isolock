@@ -60,6 +60,35 @@ the reviewer's digest is what vouches for them. It is refused under `--download`
 rule `isolock init` depends on: the seed it pins is this binary on local disk, so its source
 cannot be an HTTPS URL.
 
+## Derive the manifest from the locked plan
+
+A conda, PyPI, and Cargo lock together name hundreds of packages, and every one of them
+needs a digest in this file. Transcribing them by hand is a long list of chances to copy
+the wrong hash into the one document whose purpose is to catch a wrong hash. Derive them
+instead:
+
+```sh
+isolock plan --profile rust-pixi --platform linux-64
+isolock ingest-pins --profile rust-pixi --platform linux-64 > isolock.ingest.json
+```
+
+`ingest-pins` reads the plan the same `plan` command locked and prints one record per
+artifact it holds, with the digest the plan pinned. It is offline: it reads no lockfile over
+the network, downloads nothing, and trusts nothing. The output is then checked against the
+same validation `ingest` applies on read, so a derived manifest cannot be more permissive
+than a hand-written one. A plan record that cannot be imported, such as a seed or runtime,
+is named in the report rather than dropped without a word.
+
+Derivation replaces transcription, not review. Every record is still a claim someone has to
+look at, and the plan is the thing being trusted: `ingest-pins` will pin whatever `plan`
+locked, including a wrong digest that `plan` accepted from a reviewed input.
+
+Restrict the manifest to one ecosystem with `--registry cargo`, `conda`, `pypi`, or `npm`.
+An artifact is emitted only for an ecosystem the plan can produce, so `--registry` refuses a
+name that would filter out every record. Cargo git dependencies become a `git` pin: the
+filename is `<crate>-git.tar`, the source is the repository, and the commit is the one the
+plan resolved.
+
 ## Verify local originals
 
 Place each original under its reviewed basename, then run:
