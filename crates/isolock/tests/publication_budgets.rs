@@ -516,3 +516,63 @@ fn a_refused_rollover_reports_the_budget_it_was_measured_against() {
         "the refusal names the budget and the shortfall: {message}"
     );
 }
+
+/// How many of `needle` git subprocesses one publication starts.
+///
+/// git records its own child processes, which is exactly the cost a rollover pays and the
+/// one a test can pin. A `PATH` shim does not work here: the sealed runner only passes the
+/// caller's environment on, and `PATH` is not in it.
+fn subprocesses(fixture: &Fixture, needle: &str, arguments: &[&str]) -> usize {
+    let trace = fixture.root.join("trace.json");
+    let output = fixture
+        .command(arguments)
+        .env("GIT_TRACE2_EVENT", &trace)
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", text(&output));
+    fs::read_to_string(&trace)
+        .unwrap_or_default()
+        .matches(needle)
+        .count()
+}
+
+#[test]
+fn a_successor_is_staged_in_a_fixed_number_of_index_writes() {
+    // The same batch is published twice: once as an append, which stages the batch and
+    // nothing else, and once as a rollover, which additionally rebuilds the whole orphan
+    // tree. Differencing the two isolates the cost of building the successor from the cost
+    // of the publication that precedes it.
+    let appending = ready_for_rollover();
+    let deployed = live_bytes(&tree(&appending, "isolock/v1"));
+    let append_writes = subprocesses(
+        &appending,
+        "update-index",
+        &["push", "--manifest", "later.json"],
+    );
+
+    let rolling = ready_for_rollover();
+    write_policy(&rolling, deployed - 1);
+    let rollover_writes = subprocesses(
+        &rolling,
+        "update-index",
+        &[
+            "push",
+            "--manifest",
+            "later.json",
+            "--epoch-policy",
+            "epoch.json",
+        ],
+    );
+
+    let retained = tree(&rolling, "isolock/v2").len();
+    let successor_cost = rollover_writes.saturating_sub(append_writes);
+    // Writing the successor used to cost one `update-index` per retained path -- sixty-nine
+    // calls in total on this fixture, before the tree was written in one `--index-info`
+    // pass. What must not come back is a cost that tracks the number of paths.
+    assert!(
+        successor_cost < retained,
+        "rebuilding an orphan tree of {retained} paths cost {successor_cost} index writes \
+         ({rollover_writes} for the rollover against {append_writes} for the same batch \
+         appended); the tree must be written in a fixed number of calls, not one per path"
+    );
+}

@@ -476,18 +476,46 @@ impl<'a> Publisher<'a> {
             .collect()
     }
 
+    /// Rebuilds the index as the orphan tree holding exactly `paths`.
+    ///
+    /// A successor is an orphan, so this is the one place the whole tree changes shape: every
+    /// retained path has to be written into a fresh index, and nothing from the source index
+    /// survives. It used to cost one `update-index` per path, which at the sizes a rollover
+    /// exists for is thousands of subprocesses; `--index-info` takes the whole tree in one.
     pub(super) fn retain(&mut self, paths: &BTreeSet<String>) -> Result<(), String> {
-        let entries = std::mem::take(&mut self.entries);
         self.run(&["read-tree", "--empty"], "new orphan index initialization")?;
+        // The index is emptied first, so if the batched write fails the index no longer
+        // matches `entries`; the caller discards the publisher either way, but the entries
+        // are left alone until the index write has succeeded.
+        let mut input = Vec::new();
         for path in paths {
-            self.stage(
-                path,
-                entries
-                    .get(path)
-                    .ok_or("retained snapshot path is missing")?
-                    .clone(),
-            )?;
+            let blob = self
+                .entries
+                .get(path)
+                .ok_or("retained snapshot path is missing")?;
+            input.extend_from_slice(format!("100644 {} 0\t{path}\0", blob.object).as_bytes());
         }
+        let staging = self.staging.path().join("retained-tree");
+        fs::write(&staging, &input).map_err(|_| "cannot stage the retained snapshot tree")?;
+        let output = self
+            .processes
+            .run(
+                &self
+                    .command(&["update-index", "-z", "--index-info"])
+                    .reading_stdin_from(&staging),
+            )
+            .map_err(|_| "cannot start orphan index staging")?;
+        checked(output, "orphan index staging")?;
+        let retained = std::mem::take(&mut self.entries);
+        self.entries = paths
+            .iter()
+            .map(|path| {
+                let blob = retained
+                    .get(path)
+                    .ok_or("retained snapshot path is missing")?;
+                Ok((path.clone(), blob.clone()))
+            })
+            .collect::<Result<_, String>>()?;
         Ok(())
     }
 

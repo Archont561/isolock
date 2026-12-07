@@ -118,6 +118,13 @@ generation. For example, for a generation measured at 958.2 MiB live:
 Both budgets at the ceiling accepts any publication the storage can physically hold. It defers
 the rollover rather than describing one; narrow the history budget to choose when it happens.
 
+Building the successor is not incremental, and cannot be: an orphan has no parent to inherit
+from, so every retained path is written into a fresh index. What is bounded is the *number of
+operations*, not the bytes — the whole tree is staged in one `update-index --index-info` call
+rather than one call per path, so the cost of a rollover no longer tracks how many files the
+generation holds. Measured on a fixture that retains eighteen paths: sixty-nine index calls
+before, twenty-four after, of which the difference was exactly one per retained path.
+
 A refused rollover also says so without building the successor. Publication decides the
 budget from a read-only preview of the retained closure plus the two records the rollover
 stamps onto it, and only rewrites the orphan index once that measurement fits. A refusal
