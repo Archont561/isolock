@@ -39,6 +39,7 @@ own output.
 - **ISO-54**: Report publication budgets as measured numbers - Done.
 - **ISO-55**: Budget a generation against the ceiling and refuse an impossible rollover - Done.
 - **ISO-56**: Decide a rollover budget before building the successor - Done.
+- **ISO-57**: Build a successor without one index call per retained path - Done.
 
 ## Status
 
