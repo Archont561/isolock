@@ -4,8 +4,8 @@
 
 use crate::application::ports::CollectionReport;
 use crate::application::use_cases::{
-    ConfigurationOutcome, ExecOutcome, FetchOutcome, InitOutcome, PlanOutcome, SeedOutcome,
-    SeedPinsOutcome, SyncOutcome,
+    ConfigurationOutcome, ExecOutcome, FetchOutcome, IngestPinsOutcome, InitOutcome, PlanOutcome,
+    SeedOutcome, SeedPinsOutcome, SyncOutcome,
 };
 use std::fmt::Write as _;
 
@@ -105,6 +105,30 @@ pub fn init(outcome: &InitOutcome) -> String {
         );
     }
     lines.join("\n")
+}
+
+/// Renders a derived ingestion manifest, plus what it could not represent.
+#[must_use]
+pub fn ingest_pins(outcome: &IngestPinsOutcome, manifest: &str) -> String {
+    let mut text = format!(
+        "Reviewed ingestion manifest for {}/{}: {} record(s).\n\n{}\n\nWrite it to {} and review every record before ingesting.",
+        outcome.profile,
+        outcome.platform,
+        outcome.pins.len(),
+        manifest.trim_end(),
+        crate::application::use_cases::init::MANIFEST_FILE,
+    );
+    if !outcome.skipped.is_empty() {
+        // Reported, never silent: a manifest that omitted plan records without saying so
+        // would read as the whole plan.
+        let _ = write!(
+            text,
+            "\n\nNot importable and therefore not pinned: {}. A seed or runtime is provisioned from \
+             platform-tools instead.",
+            outcome.skipped.join(", ")
+        );
+    }
+    text
 }
 
 /// Renders a seed-manifest outcome.

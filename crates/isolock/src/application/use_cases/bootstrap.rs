@@ -57,6 +57,52 @@ pub struct SeedPinsRequest {
     pub adapters: Vec<String>,
 }
 
+/// Which artifacts an ingestion-pin derivation should emit.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct IngestPinsRequest {
+    /// One registry to restrict the manifest to; `None` emits every importable artifact.
+    pub registry: Option<isolock_core::Registry>,
+}
+
+/// One reviewed artifact, as the ingestion contract records it.
+///
+/// The fields are the contract's, not the plan's: a plan artifact carries a platform and
+/// a materialization kind, and neither belongs in a review of where bytes came from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IngestPin {
+    pub registry: isolock_core::Registry,
+    pub name: String,
+    pub version: String,
+    pub digest: isolock_cas::Sha256Digest,
+    pub filename: String,
+    /// Provenance for a reviewer; never the transport.
+    pub source: String,
+    /// Present only for a Cargo git dependency.
+    pub git: Option<GitPin>,
+}
+
+/// The reviewed commit pin for a Cargo git dependency.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GitPin {
+    pub repository: String,
+    pub revision: String,
+    pub commit: String,
+}
+
+/// What an ingestion-pin derivation produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IngestPinsOutcome {
+    pub profile: String,
+    pub platform: String,
+    /// Planned artifacts left out of the manifest, by name.
+    ///
+    /// Reported rather than silently dropped: a manifest that quietly omitted half the
+    /// plan would look complete.
+    pub skipped: Vec<String>,
+    /// The reviewed records, in plan order.
+    pub pins: Vec<IngestPin>,
+}
+
 /// What a seed-pin derivation produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SeedPinsOutcome {
