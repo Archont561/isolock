@@ -38,6 +38,7 @@ own output.
 - **ISO-53**: Count a payload once and keep the path it was published at - Done.
 - **ISO-54**: Report publication budgets as measured numbers - Done.
 - **ISO-55**: Budget a generation against the ceiling and refuse an impossible rollover - Done.
+- **ISO-56**: Decide a rollover budget before building the successor - Done.
 
 ## Status
 

@@ -10,7 +10,7 @@
 //! A size is counted once per distinct Git object, the same quantity the budgets themselves
 //! are checked against, so a reported size can never disagree with the check it describes.
 
-use super::git::{Publisher, MAX_TREE_BYTES};
+use super::git::{Blob, Publisher, MAX_TREE_BYTES};
 use isolock_cas::SHARD_SIZE_BYTES;
 use std::collections::BTreeMap;
 
@@ -124,6 +124,27 @@ impl Report {
         .collect()
     }
 
+    /// Measures an entry set that is not the staged tree, such as a successor's preview.
+    ///
+    /// History is reported as the measurement itself, because the caller is describing a
+    /// set of entries rather than a repository it could enumerate: an orphan's reachable
+    /// objects are exactly these objects.
+    #[must_use]
+    pub fn of_entries(entries: &BTreeMap<String, Blob>, policy: Option<(u64, u64)>) -> Self {
+        let live = unique_bytes(entries);
+        let report = Self {
+            live: Usage::new(live, MAX_TREE_BYTES),
+            policy_live: policy.map(|(limit, _)| Usage::new(live, limit)),
+            history: None,
+            reachable: Some(live),
+            sharding: None,
+        };
+        match policy {
+            Some((live_limit, history_limit)) => report.with_policy(live_limit, history_limit),
+            None => report,
+        }
+    }
+
     /// Measures one staged generation against the absolute ceiling and, when present, a
     /// reviewed policy.
     ///
@@ -155,6 +176,16 @@ impl Report {
         self.history = Some(Usage::new(self.reachable.unwrap_or_default(), history));
         self
     }
+}
+
+/// The bytes of an entry set, charging each distinct object once.
+fn unique_bytes(entries: &BTreeMap<String, Blob>) -> u64 {
+    entries
+        .values()
+        .map(|blob| (blob.object.as_str(), blob.size))
+        .collect::<BTreeMap<_, _>>()
+        .values()
+        .sum()
 }
 
 /// The largest staged payload, when it exceeded the blob ceiling and was split.

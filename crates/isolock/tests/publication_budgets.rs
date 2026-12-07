@@ -435,3 +435,84 @@ fn tip_of(fixture: &Fixture, reference: &str) -> String {
         ],
     )
 }
+
+/// A fixture rolled forward to the point where a policy is reviewed for a successor.
+fn ready_for_rollover() -> Fixture {
+    let fixture = Fixture::new();
+    prepare(&fixture);
+    fixture.success(&["push", "--profile", PROFILE, "--platform", PLATFORM]);
+    fixture.success(&["push", "--manifest", "reviewed.json"]);
+    review_later(&fixture);
+    fixture
+}
+
+/// Whether a rollover under `budget` succeeds.
+fn rollover_with(fixture: &Fixture, budget: u64) -> bool {
+    write_policy(fixture, budget);
+    fixture
+        .run(&[
+            "push",
+            "--manifest",
+            "later.json",
+            "--epoch-policy",
+            "epoch.json",
+        ])
+        .status
+        .success()
+}
+
+#[test]
+fn the_budget_is_decided_against_distinct_objects_not_paths() {
+    // Everything here is measured on one fixture. Two fixtures never produce byte-identical
+    // successors -- the fixture's temp path reaches a plan artifact, so sizes shift by a few
+    // bytes -- and comparing across them made an earlier version of this test flaky.
+    let fixture = ready_for_rollover();
+    let deployed = live_bytes(&tree(&fixture, "isolock/v1"));
+    let budget = deployed - 1;
+
+    // The deployed tree cannot append under this budget, so the publication rolls over.
+    assert!(
+        rollover_with(&fixture, budget),
+        "a budget one byte below the deployed tree must roll over"
+    );
+
+    // The successor published under that budget is now the measurement. If a budget counted
+    // *paths*, this successor would have been refused: it names more bytes than the budget
+    // allows. It was published, so paths are not what the budget bounded.
+    let successor = tree(&fixture, "isolock/v2");
+    let distinct = live_bytes(&successor);
+    let per_path: u64 = successor.iter().map(|(_, _, size)| size).sum();
+    assert!(
+        per_path > budget,
+        "the fixture must name more bytes than its budget ({}) for this to prove anything: \
+         per-path {}. A shared object -- the profile alias and its plan -- is what makes the \
+         two counts differ.",
+        human(budget),
+        human(per_path)
+    );
+    assert!(
+        distinct <= budget,
+        "the successor holds {} distinct bytes, which must fit the {} it was admitted under",
+        human(distinct),
+        human(budget)
+    );
+}
+
+#[test]
+fn a_refused_rollover_reports_the_budget_it_was_measured_against() {
+    let fixture = ready_for_rollover();
+    write_policy(&fixture, 8 * 1024);
+    let message = text(&fixture.run(&[
+        "push",
+        "--manifest",
+        "later.json",
+        "--epoch-policy",
+        "epoch.json",
+    ]));
+    assert!(
+        message.contains("retained closure exceeds reviewed epoch budgets")
+            && message.contains(&format!(" of {}", human(8 * 1024)))
+            && message.contains("over by "),
+        "the refusal names the budget and the shortfall: {message}"
+    );
+}

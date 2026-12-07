@@ -8,6 +8,7 @@ use super::manifest::{Manifest, MAX_MANIFEST_BYTES};
 use super::publish::json;
 use isolock_cas::Sha256Digest;
 use isolock_plan::profile::canonical_digest;
+use isolock_plan::AirlockPlan;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -403,6 +404,50 @@ fn append_reported(
     Ok(format!("{published}\n{}", report.lines().join("\n")))
 }
 
+/// The entry set a rollover would produce, built without writing to the index.
+///
+/// It is the retained closure plus the two records the rollover stamps onto it. Both are
+/// hashed exactly as `put_bytes` would hash them, so this measures the successor the
+/// publication is about to build rather than an approximation of it.
+fn successor_preview(
+    publisher: &Publisher<'_>,
+    retained: &BTreeSet<String>,
+    policy: &Policy,
+    plan: &AirlockPlan,
+    batch: &Sha256Digest,
+) -> Result<BTreeMap<String, Blob>, String> {
+    let mut successor = publisher.retained_preview(retained)?;
+    successor.insert("plan.json".into(), publisher.preview_bytes(&json(plan)?)?);
+    let record = Record {
+        schema_version: 1,
+        policy: policy.clone(),
+        incoming_batch: batch.clone(),
+    };
+    successor.insert(
+        "epoch.json".into(),
+        publisher.preview_bytes(&json(&record)?)?,
+    );
+    Ok(successor)
+}
+
+/// The refusal for a successor over its reviewed budgets.
+///
+/// The budgets are reviewed numbers an operator supplied, so "increase them" is only
+/// actionable if the refusal says which one, how far past the closure went, and what it
+/// would need. An orphan charges both budgets for the same objects, because its live tree
+/// and its reachable history are the same set.
+fn exceeded(policy: &Policy, successor: &BTreeMap<String, Blob>) -> String {
+    let exceeded = Report::of_entries(
+        successor,
+        Some((policy.max_live_bytes, policy.max_history_bytes)),
+    )
+    .exceeded()
+    .join("; ");
+    format!(
+        "retained closure exceeds reviewed epoch budgets: {exceeded}; increase the reviewed budgets or reduce explicit roots (published profiles are mandatory)"
+    )
+}
+
 pub(super) fn finish(
     mut publisher: Publisher,
     policy: Policy,
@@ -420,14 +465,22 @@ pub(super) fn finish(
     {
         return Err("reviewed successor already exists; inspect it and review a new policy, never overwrite a generation".into());
     }
-    // Refuse an impossible rollover before building anything. The measured path below would
-    // reach the same conclusion, but only after `retention::closure` had staged the tree and
-    // `retain` had rewritten the orphan index, all of which is discarded on the way out.
+    // Refuse an impossible rollover before building anything. It can be decided from the two
+    // budgets alone, so it costs no closure build and no index rewrite; the measured check
+    // further down remains the one that judges a successor against its budgets.
     if let Some(unsatisfiable) = policy.unsatisfiable() {
         return Err(unsatisfiable);
     }
     let batch = incoming.digest()?;
     let (retained, plan) = super::retention::closure(&publisher, &policy, incoming)?;
+    // Decide the budget from a read-only preview of the successor before building it. The
+    // same decision can be made after `retain`, but only by rewriting the index from the
+    // source tree and staging every retained path on the way to refusing — at the sizes this
+    // budget exists for, that is thousands of `update-index` calls thrown away.
+    let reviewable = successor_preview(&publisher, &retained, &policy, &plan, &batch)?;
+    if !policy.fits_orphan(&reviewable) {
+        return Err(exceeded(&policy, &reviewable));
+    }
     publisher.retain(&retained)?;
     publisher.put_bytes("plan.json", &json(&plan)?, true)?;
     publisher.put_bytes(
@@ -439,19 +492,14 @@ pub(super) fn finish(
         })?,
         false,
     )?;
+    // The budget is a promise about what was published, so it is re-decided against the tree
+    // that is about to be committed. Between the preview and here the only mutations are
+    // `retain`, which selects a subset of exactly the previewed paths, and the two
+    // `put_bytes` above, which write the same paths and the same bytes the preview hashed.
+    // The two measurements are therefore equal by construction, and this check exists to
+    // catch the day they stop being equal rather than to decide the common case.
     if !policy.fits_orphan(&publisher.entries) {
-        // Name the budget that was exceeded and by how much. The budgets are reviewed
-        // numbers an operator supplied, so "increase them" is only actionable if the
-        // refusal says which one, how far past it the closure went, and what it needs.
-        let exceeded = Report::measure(
-            &publisher,
-            Some((policy.max_live_bytes, policy.max_history_bytes)),
-        )?
-        .exceeded()
-        .join("; ");
-        return Err(format!(
-            "retained closure exceeds reviewed epoch budgets: {exceeded}; increase the reviewed budgets or reduce explicit roots (published profiles are mandatory)"
-        ));
+        return Err(exceeded(&policy, &publisher.entries));
     }
     let tree = publisher.tree()?;
     let target = publisher.commit(
