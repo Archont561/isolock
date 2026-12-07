@@ -9,7 +9,7 @@ pub use store::{digest_file, FileStore};
 
 pub use error::CasError;
 pub use sharding::{
-    read_shard_manifest, shard_file, verify_shards, ShardManifest, ShardPart,
+    read_shard_manifest, reassemble, shard_file, verify_shards, ShardManifest, ShardPart,
     SHARD_MANIFEST_SCHEMA_VERSION, SHARD_SIZE_BYTES,
 };
 

@@ -34,23 +34,25 @@ own output.
 ## Tasks
 
 - **ISO-51**: Derive the reviewed ingestion manifest from the locked plan - Done.
+- **ISO-52**: Publish an artifact above one Git blob as parts - Done.
 
 ## Status
 
 **Open.** Registered 2026-12-07, after the publishing investigation showed three gaps between
 the loop working on a declared profile and the loop publishing everything a profile needs.
 
-ISO-51 closes the first gap: the derivation step. The remaining two are publication concerns
-and are the reason this milestone stays open rather than closing with its first task.
+ISO-51 closes the first gap: the derivation step. The other two are publication concerns, and
+they are why the milestone stays open rather than closing with its first task.
 
-The second gap is sharding. `isolock-cas` implements `shard_file`, `verify_shards`, and
-`read_shard_manifest`, and exports them, and no publish caller uses them. The storage branch
-already reflects the consequence: `rust-1.100.0` sits in the channel as `.part000` and
-`.part001` at 95 MiB each, and `acquire.rs` returns
-`95 MiB / sharded publication is not implemented` for a larger single artifact. A task here
-wires the existing primitives into the publish path rather than inventing a format.
+ISO-52 closes the second gap: publication. `isolock-cas` implemented `shard_file`,
+`verify_shards`, and `read_shard_manifest`, and exported them, and no publish caller used them,
+while the storage branch already held a `rust-1.100.0` prefix split into `.part000` and `.part001`
+at 95 MiB each. `put_sharded_file` and `copy_sharded_blob` now wire those primitives into
+publication and restore, and a cold consumer rebuilds a 96 MiB artifact from the parts and hashes
+it to the reviewed digest. Acquisition still refuses a large original, which is a separate
+decision about streaming a download, not about publishing what was ingested.
 
 The third gap is budget. A published generation is 958.2 MiB across 16,182 files against a
 `MAX_TREE_BYTES` of 1,500 MiB, so about one more generation fits before an epoch rollover
 is mandatory rather than optional. That is a policy question (how much history a generation
-keeps, when an epoch turns over) and it is not settled inside ISO-51.
+keeps, when an epoch turns over) and neither ISO-51 nor ISO-52 settles it.

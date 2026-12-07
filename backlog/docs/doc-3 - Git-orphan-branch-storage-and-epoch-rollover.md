@@ -22,6 +22,8 @@ CAS sharding library. See the [ingestion guide](../../docs/content/docs/ingestio
    object hashing bypasses producer clean/text filters.
 3. **Reviewed raw snapshot:** the exact format marker, regular `cas/sha256` originals,
    immutable ingestion records/batches, and metadata-preserving `plan.json` are published.
+   An original above 95 MiB is published as `.partNNN` parts plus a `.shards.json` manifest,
+   verified against that manifest before the commit that carries it.
    Profile publication separately adds verified immutable manifests and aliases. Existing
    unmarked, code-tree, unsafe-mode, or legacy-sharded trees are not automatically adopted.
 4. **Linear non-force audit:** subjects use `chore(deps): add REGISTRY/NAME==VERSION` or
@@ -37,9 +39,10 @@ broader-snapshot transfer; profile selection is local, not blob-selective networ
 
 ## Budget definitions
 
-Individual originals must be regular files no larger than 95 MiB. Encoded storage metadata
-has a 4 MiB limit. Without an epoch policy, publication enforces the absolute 1,500 MiB
-live-tree ceiling but does not claim a cumulative-history limit.
+Individual originals must be regular files. One above 95 MiB is split into parts rather than
+refused, and a Git blob therefore stays at or below 95 MiB. Encoded storage metadata has a
+4 MiB limit. Without an epoch policy, publication enforces the absolute 1,500 MiB live-tree
+ceiling but does not claim a cumulative-history limit.
 
 `push --epoch-policy FILE` accepts a strict schema-1 reviewed policy containing exact
 `source-ref`/`source-commit`, immediate `next-ref`, positive `max-live-bytes` and
@@ -99,7 +102,9 @@ Legacy/unmarked/sharded or unsafe snapshots receive actionable verified-raw conv
 instructions. Independently review/re-ingest raw originals, then explicitly publish into
 an empty reviewed `isolock/vN`; keep the old ref. This is not automatic interpretation or
 sealing of an unsupported format. Directory transport and FileStore APIs remain available
-where the Git original-size limit is unsuitable. CAS sharding is not sharded Git publication.
+where a Git remote is unsuitable. Acquisition is the remaining size boundary: `ingest`
+still refuses an original above 95 MiB, so a large original reaches a generation through a
+caller that has already put it in CAS.
 
 Direct registry solving, selective transfer, connected proxy misses, automatic format
 conversion, profile-alias retirement, and archived/shared-CAS root retirement remain

@@ -159,14 +159,6 @@ impl FakeProcesses {
             .collect()
     }
 
-    /// The single recorded invocation, panicking when the count differs.
-    #[must_use]
-    pub fn single(&self) -> Invocation {
-        let invocations = self.invocations.lock().expect("fake script lock");
-        assert_eq!(invocations.len(), 1, "expected exactly one invocation");
-        invocations[0].clone()
-    }
-
     fn next(&self) -> Step {
         self.script
             .lock()

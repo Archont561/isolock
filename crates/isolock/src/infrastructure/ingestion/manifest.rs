@@ -12,6 +12,12 @@ use std::path::Path;
 
 pub(super) const MAX_MANIFEST_BYTES: u64 = 4 * 1024 * 1024;
 
+/// The suffix a published shard manifest carries after the artifact's path.
+///
+/// A payload above one Git blob is published as `<path>.partNNN` plus this manifest, so
+/// the producer, the verifier, and the restoring transport all append the same suffix.
+pub(crate) const SHARD_MANIFEST_SUFFIX: &str = ".shards.json";
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Manifest {

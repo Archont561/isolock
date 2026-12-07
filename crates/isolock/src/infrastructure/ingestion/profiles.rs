@@ -57,21 +57,49 @@ pub fn publish_profile(
         // owning tree, then the pre-split one, and verify whichever is used against
         // the pinned commit, so the older layout still resolves and a missing byte
         // still fails.
-        if relative.starts_with("cas/tools/")
-            && publisher
-                .verify_pinned_blob(commit, &legacy_path(relative), path)
-                .is_ok()
-        {
-            continue;
+        let digest = isolock_cas::digest_file(path).map_err(|error| error.to_string())?;
+        // Each payload is looked up at its owning path and then at the pre-split one, and
+        // in each place either as one blob or as the shard set that replaces a blob too
+        // large to publish. The attempts fail closed: the last one reports the missing
+        // payload, naming the path it looked for.
+        let candidates = if relative.starts_with("cas/tools/") {
+            vec![relative.clone(), legacy_path(relative.as_str())]
+        } else {
+            vec![relative.clone()]
+        };
+        let verified = candidates.iter().any(|candidate| {
+            match publisher.verify_pinned_blob(commit, candidate, path) {
+                Ok(()) => true,
+                // A blob that is absent or different may still be present as a shard
+                // set, which is how a payload too large for one blob is published.
+                Err(_) => publisher
+                    .verify_pinned_shard_set(commit, candidate, &digest)
+                    .unwrap_or(false),
+            }
+        });
+        // Report the whole-blob check, which names the path it looked for: that is the
+        // error an operator sees when a payload was never published at all.
+        if !verified {
+            publisher.verify_pinned_blob(commit, relative.as_str(), path)?;
         }
-        publisher.verify_pinned_blob(commit, relative, path)?;
     }
+    let sharded = tempfile::tempdir().map_err(|_| "cannot stage sharded profile publication")?;
     for (relative, path) in files {
         let alias = relative.starts_with("plans/")
             && Path::new(&relative)
                 .extension()
                 .is_some_and(|extension| extension == "lock");
-        publisher.put_file(&relative, &path, alias)?;
+        // A payload above one Git blob was verified above as a shard set, so it is
+        // republished the same way; writing it as one blob would fail the ceiling that
+        // made it a shard set in the first place.
+        let size = fs::metadata(&path)
+            .map_err(|_| "cannot inspect an exported profile payload")?
+            .len();
+        if relative.starts_with("cas/") && size > isolock_cas::SHARD_SIZE_BYTES {
+            publisher.put_sharded_file(&relative, &path, sharded.path())?;
+        } else {
+            publisher.put_file(&relative, &path, alias)?;
+        }
     }
     publisher.finish(&format!("chore(deps): add profile/{profile}-{platform}"))
 }

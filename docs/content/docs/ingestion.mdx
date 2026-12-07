@@ -50,8 +50,8 @@ supports one archive per registry/name/version, not multiple wheel or Conda buil
 The schema rejects unknown fields, duplicate identities/filenames, unsafe basenames, and
 credential-bearing sources. Sources must be HTTPS or `file://` URLs without userinfo, query
 parameters, or fragments. Do not put tokens or signed URLs in manifests. Both the input and
-its encoded audit object must fit 4 MiB; an original must be a regular, non-symlink file no
-larger than 95 MiB.
+its encoded audit object must fit 4 MiB; an original must be a regular, non-symlink file, and
+acquisition refuses one larger than 95 MiB.
 
 `source` records provenance; it is not the transport. A `file://` source is admissible
 because the bytes are supplied from `--artifacts` and digested like any other original, so
@@ -173,8 +173,7 @@ reloads and parents the new tip. Publication never force-pushes or rewrites hist
 Existing destinations must have the reviewed-artifact marker and recognized regular-file
 snapshot paths. Unmarked exports, legacy sharded trees, arbitrary code trees, executable
 files, and symlinks are not adopted. Re-ingest independently reviewed raw originals into
-an empty generation for a manual format conversion; use directory transport for originals
-that exceed Git publication limits.
+an empty generation for a manual format conversion.
 
 ### Reviewed automatic rollover
 
@@ -254,13 +253,14 @@ Ingestion objects are conservative GC roots, even before publication and even wh
 profile-specific `gc --root` is supplied. Their blobs join the durable shared-CAS workspace
 registration. A damaged, misnamed, or unsafe ingestion object stops GC. Automatic retirement of reviews or stale workspace registrations is not implemented.
 
-Git publication rejects originals over 95 MiB and live snapshot trees over 1,500 MiB.
-Without an epoch policy, the latter is a **live-tree** limit, not a bound on historical
-Git objects. Reviewed rollover additionally budgets reachable blob history per active
-epoch, not total archived storage. The CAS sharding library does not imply sharded Git
-publication is available. Automatic conversion of legacy/sharded formats, direct registry
-resolution, selective Git/HTTP transport, and connected proxy-miss fetching remain follow-up
-work.
+Git publication splits an original over 95 MiB into `.partNNN` files plus a `.shards.json`
+manifest, and rejects live snapshot trees over 1,500 MiB. Without an epoch policy, the latter
+is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
+additionally budgets reachable blob history per active epoch, not total archived storage.
+`ingest`'s own acquisition path still refuses an original above 95 MiB, because acquiring a
+large original is a separate decision from publishing one. Automatic conversion of
+legacy/sharded formats, direct registry resolution, selective Git/HTTP transport, and
+connected proxy-miss fetching remain follow-up work.
 
 The executable contracts use the real CLI, disposable Git remotes, and empty consumer
 CAS directories. Profile publication tests use fixture runtimes/archives; separate opt-in
