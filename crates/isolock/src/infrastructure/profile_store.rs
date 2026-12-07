@@ -3,7 +3,7 @@
 use crate::configuration::Settings;
 use crate::infrastructure::config;
 use isolock_cas::{FileStore, Sha256Digest};
-use isolock_plan::profile::{identifier, ProfileManifest};
+use isolock_plan::profile::{identifier, Channel, ProfileManifest};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -146,6 +146,28 @@ pub fn reachable(manifests: &BTreeMap<String, ProfileManifest>) -> BTreeSet<Stri
         .values()
         .flat_map(ProfileManifest::reachable_blobs)
         .collect()
+}
+
+/// Every reachable blob in the graph with the channel that owns it.
+///
+/// A digest appears under one channel or the other; if two manifests ever disagreed
+/// the executable channel wins, because publishing an executable as a reviewed
+/// artifact is the mistake that loses the distinction this namespace exists for.
+pub fn reachable_channels(
+    manifests: &BTreeMap<String, ProfileManifest>,
+) -> BTreeMap<String, Channel> {
+    let mut channels: BTreeMap<String, Channel> = BTreeMap::new();
+    for manifest in manifests.values() {
+        for (digest, channel) in manifest.reachable_channels() {
+            match channels.get(&digest) {
+                Some(Channel::Tools) => {}
+                _ => {
+                    channels.insert(digest, channel);
+                }
+            }
+        }
+    }
+    channels
 }
 
 pub fn write_json(path: &Path, value: &impl Serialize, immutable: bool) -> Result<(), String> {

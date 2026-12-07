@@ -550,10 +550,11 @@ fn composed_plans_are_deterministic_and_byte_deduplicated() {
         "--output",
         source.to_str().unwrap(),
     ]);
-    assert_eq!(
-        FileStore::new(source.join("cas")).digests().unwrap(),
-        first.reachable_blobs()
-    );
+    // Reviewed artifacts and executables are separate channels, so the export puts
+    // them in two trees and the closure is the union of both.
+    let mut exported = FileStore::new(source.join("cas")).digests().unwrap();
+    exported.extend(FileStore::new(source.join("cas/tools")).digests().unwrap());
+    assert_eq!(exported, first.reachable_blobs());
     project.sync("all");
     assert!(project.bin("all", "cargo").is_file());
     assert!(project.bin("all", "python").is_file());

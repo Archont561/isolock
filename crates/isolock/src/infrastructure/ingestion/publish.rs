@@ -46,7 +46,10 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
     // A profile publication names its target first, so the recovery message is publication-specific.
     // An inferred selector is not a request: publishing artifacts must not become
     // profile publication merely because the host platform was filled in.
-    let asked = workspace.profile.is_some()
+    // `asked` means the operator named the target. A filled-in profile is not a
+    // request either: otherwise `push --manifest` on a single-profile project would
+    // look like profile publication purely because inference supplied the name.
+    let asked = (workspace.profile.is_some() && !workspace.inferred.profile)
         || (workspace.platform.is_some() && !workspace.inferred.platform);
     if asked {
         // Publication writes to a shared branch, so its target is named rather
