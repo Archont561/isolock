@@ -1,7 +1,7 @@
 ---
 id: m-12
 title: "M12 - Every dependency the loop reviews"
-status: To Do
+status: Done
 ---
 
 ## Purpose
@@ -89,3 +89,46 @@ predecessor, so the only economy available was in operations, and it is taken.
 What is still open is a number this repository cannot measure: how fast a real generation's
 history grows. `push --dry-run` is what produces it, and
 the guide says so rather than implying the 958.2 MiB figure settles it.
+
+## Closing
+
+Closed 2026-12-07 with all six tasks Done and the three exit criteria checked against the code
+rather than against the task titles.
+
+**Derivation.** `ingest-pins` derives the reviewed manifest from the locked plan with no hand edit
+and no network access, which is ISO-51 and landed before this milestone was filed. A plan too large
+to ingest fails in `Manifest::encode` with `encoded reviewed ingestion manifest exceeds 4 MiB`,
+naming the limit. Those two criteria were met on registration; the milestone stayed open for the
+third.
+
+**Publication.** `put_sharded_file` carries an artifact above one Git blob as parts plus a
+manifest, and `publish` routes to it above `SHARD_SIZE_BYTES`, so a toolchain-sized package no
+longer stops the publish path. That is ISO-52, and a cold consumer rebuilds a 96 MiB artifact from
+its parts and hashes it to the reviewed digest.
+
+What the milestone actually spent its time on was the budget, and the arithmetic changed three
+times as it was examined. A payload had two published names and the live-tree budget charged both
+(ISO-53). The budgets were enforced as booleans that printed nothing, so no decision could be made
+against them (ISO-54). "958.2 MiB against 1,500 MiB means one more generation fits" was simply
+wrong, because a successor is an orphan and costs about what its source cost; what a rollover
+bounds is history (ISO-55). And a rollover paid for two things it then discarded: it built the
+successor before deciding its budget (ISO-56) and wrote the orphan tree one index call per path
+(ISO-57).
+
+Two of those tasks found the same class of mistake, which is worth recording because it recurred.
+The obvious place to put the "this policy can never roll over" check was `validate`; there it
+breaks a scenario that appends successfully, because an append charges live and history
+separately. And the obvious bound for a successor's budget was the per-path byte sum; it is the
+distinct-object sum, because a payload has one name. In both cases the passing suite and a
+deliberately failing run were what settled it, not reasoning about the design.
+
+**What this milestone did not do, and why.** The remaining open question is not a defect: it is how
+fast a real generation's history grows, which depends on release cadence and cannot be measured in
+this repository. `push --dry-run` reports live tree, reachable history and remaining headroom
+against a real remote, and the storage guide says so rather than implying any figure here settles
+it. The 958.2 MiB and 16,182-file numbers are from the rollover investigation, not from storage.
+
+Three things were considered and deliberately left as operator policy rather than implemented:
+dropping seeds or runtimes from epoch retention, a configurable history depth, and a successor that
+drops payloads at the boundary. The last is the only way to make a successor genuinely smaller, and
+the arithmetic above is what a review of that trade-off now has to reason against.
