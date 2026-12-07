@@ -531,3 +531,231 @@ fn a_project_with_no_locked_plan_is_told_to_plan() {
         "{text}"
     );
 }
+
+/// The two records a real Rust project could not derive before these fixes existed.
+const CRATE_BYTES: &[u8] = b"crate bytes for the ingestion pin fixture\n";
+
+/// A standalone Rust profile with one crates.io registry dependency, no git pins.
+///
+/// `source` in a planned registry artifact is the registry *identity*
+/// (`registry+https://github.com/rust-lang/crates.io-index`), which is correct for the
+/// plan and useless as a download URL. Deriving the manifest from it failed the `ingest`
+/// contract on the first crate — so no Rust project could publish at all.
+fn registry_configuration(root: &Path, digest: &Sha256Digest) -> String {
+    [
+        "schema-version = 1".to_owned(),
+        "[storage]".to_owned(),
+        "cas-dir = \".isolock/cas\"".to_owned(),
+        "[profiles.rust]".to_owned(),
+        "provider = \"standalone\"".to_owned(),
+        "platforms = [\"linux-64\"]".to_owned(),
+        "cargo-lock = \"Cargo.lock\"".to_owned(),
+        "[profiles.rust.cargo]".to_owned(),
+        "cargo-version = \"1.88.0\"".to_owned(),
+        "target = \"x86_64-unknown-linux-gnu\"".to_owned(),
+        "all-features = true".to_owned(),
+        "[profiles.rust.platform-tools.linux-64.seeds.isolock]".to_owned(),
+        "version = \"0.1.0\"".to_owned(),
+        "platform = \"linux-64\"".to_owned(),
+        format!("digest = \"{}\"", digest.as_str()),
+        "filename = \"seed.tar\"".to_owned(),
+        format!("source = \"file://{}/seed.tar\"", root.display()),
+        "format = \"raw\"".to_owned(),
+        String::new(),
+    ]
+    .join("\n")
+}
+
+struct RegistryProject {
+    temp: TempDir,
+}
+
+impl RegistryProject {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        let checksum = Sha256Digest::from_bytes(CRATE_BYTES);
+        fs::write(
+            root.join("Cargo.lock"),
+            format!(
+                "version = 4\n\n[[package]]\nname = \"demo\"\nversion = \"1.0.0\"\n\
+                 source = \"registry+https://github.com/rust-lang/crates.io-index\"\n\
+                 checksum = \"{}\"\n",
+                checksum.as_str()
+            ),
+        )
+        .unwrap();
+        fs::create_dir_all(root.join(".isolock")).unwrap();
+        fs::write(
+            root.join("isolock.toml"),
+            registry_configuration(root, &Sha256Digest::from_bytes(SEED)),
+        )
+        .unwrap();
+        Self { temp }
+    }
+
+    fn root(&self) -> &Path {
+        self.temp.path()
+    }
+
+    fn run(&self, arguments: &[&str]) -> Output {
+        Command::new(env!("CARGO_BIN_EXE_isolock"))
+            .args(arguments)
+            .current_dir(self.root())
+            .output()
+            .unwrap()
+    }
+
+    fn manifest(&self) -> serde_json::Value {
+        let output = self.run(&["ingest-pins"]);
+        assert!(output.status.success(), "{}", text(&output));
+        let printed = text(&output);
+        let start = printed.find('{').expect("the report contains a manifest");
+        let end = printed.rfind('}').expect("the manifest is closed");
+        serde_json::from_str(&printed[start..=end]).expect("the manifest is valid JSON")
+    }
+}
+
+#[test]
+fn a_registry_cargo_pin_names_a_download_url_not_the_registry_index() {
+    let project = RegistryProject::new();
+    let output = project.run(&["plan"]);
+    assert!(output.status.success(), "{}", text(&output));
+    let manifest = project.manifest();
+    let record = &manifest["artifacts"][0];
+    assert_eq!(record["registry"], "cargo");
+    assert_eq!(record["filename"], "demo-1.0.0.crate");
+    let source = record["source"].as_str().unwrap();
+    // The registry index is not a download URL; emitting it made every Rust profile
+    // fail derivation, because `ingest` requires a public https URL here.
+    assert!(
+        !source.contains("crates.io-index"),
+        "the registry index is not a download URL: {source}"
+    );
+    assert_eq!(
+        "https://static.crates.io/crates/demo/demo-1.0.0.crate",
+        source
+    );
+    // The digest still comes from the lockfile, unchanged by the URL rewrite.
+    assert_eq!(
+        record["sha256"],
+        Sha256Digest::from_bytes(CRATE_BYTES).as_str()
+    );
+}
+
+#[test]
+fn a_derived_registry_pin_is_accepted_by_ingest() {
+    let project = RegistryProject::new();
+    assert!(project.run(&["plan"]).status.success());
+    let manifest = project.manifest();
+    fs::write(
+        project.root().join("isolock.ingest.json"),
+        format!("{manifest:#}\n"),
+    )
+    .unwrap();
+    let originals = project.root().join("originals");
+    fs::create_dir_all(&originals).unwrap();
+    fs::write(originals.join("demo-1.0.0.crate"), CRATE_BYTES).unwrap();
+    let output = project.run(&["ingest", "--artifacts", "originals"]);
+    assert!(
+        output.status.success(),
+        "ingest must accept the derived registry pin: {}",
+        text(&output)
+    );
+}
+
+/// The two seeds a Pixi profile needs: the CLI itself and Pixi, which runs Conda.
+fn pixi_seeds(digest: &str) -> String {
+    format!(
+        "[profiles.default.platform-tools.linux-64.seeds.isolock]\n\
+         version = \"0.1.0\"\n\
+         platform = \"linux-64\"\n\
+         digest = \"{digest}\"\n\
+         filename = \"seed.tar\"\n\
+         source = \"https://example.invalid/seed.tar\"\n\
+         format = \"raw\"\n\
+         [profiles.default.platform-tools.linux-64.seeds.pixi]\n\
+         version = \"0.84.2\"\n\
+         platform = \"linux-64\"\n\
+         digest = \"{digest}\"\n\
+         filename = \"pixi.tar.gz\"\n\
+         source = \"https://example.invalid/pixi.tar.gz\"\n\
+         format = \"tar-gz\"\n\
+         entry = \"pixi\"\n"
+    )
+}
+
+/// Conda-forge names that begin with an underscore must survive review.
+///
+/// Every Linux solve pulls `_openmp_mutex` and `_libgcc_mutex`. The package-name rule
+/// required an alphanumeric first byte, so `--registry conda` on a real conda-forge
+/// environment failed on the first package, and with it the whole profile.
+#[test]
+fn a_conda_package_whose_name_begins_with_an_underscore_is_pinned() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let bytes = b"underscore conda package bytes\n";
+    let digest = Sha256Digest::from_bytes(bytes);
+    let seed_digest = Sha256Digest::from_bytes(SEED).as_str().to_owned();
+    let seed_digest = seed_digest.as_str();
+    let url = "https://conda.anaconda.org/conda-forge/linux-64/_openmp_mutex-4.5-20_gnu.conda";
+    let lock = [
+        "version: 7".to_owned(),
+        "platforms:".to_owned(),
+        "- name: linux-64".to_owned(),
+        "environments:".to_owned(),
+        "  default:".to_owned(),
+        "    channels:".to_owned(),
+        "    - url: https://conda.anaconda.org/conda-forge/".to_owned(),
+        "    packages:".to_owned(),
+        "      linux-64:".to_owned(),
+        format!("      - conda: {url}"),
+        "packages:".to_owned(),
+        format!("- conda: {url}"),
+        "  build_number: 20".to_owned(),
+        format!("  sha256: {}", digest.as_str()),
+        "  depends: []".to_owned(),
+        "  license: BSD-3-Clause".to_owned(),
+        String::new(),
+    ]
+    .join("\n");
+    fs::write(root.join("pixi.lock"), lock).unwrap();
+    fs::create_dir_all(root.join(".isolock")).unwrap();
+    fs::write(
+        root.join("isolock.toml"),
+        [
+            "schema-version = 1".to_owned(),
+            "[storage]".to_owned(),
+            "cas-dir = \".isolock/cas\"".to_owned(),
+            "[profiles.default]".to_owned(),
+            "provider = \"pixi\"".to_owned(),
+            "platforms = [\"linux-64\"]".to_owned(),
+            "environment = \"default\"".to_owned(),
+            "pixi-lock = \"pixi.lock\"".to_owned(),
+            "pixi-manifest = \"pixi.toml\"".to_owned(),
+            // A Pixi profile runs from Conda, so it needs both seeds: the CLI and Pixi.
+            pixi_seeds(seed_digest),
+        ]
+        .join("\n"),
+    )
+    .unwrap();
+    fs::write(root.join("pixi.toml"), "[workspace]\nname = \"demo\"\n").unwrap();
+
+    let plan = Command::new(env!("CARGO_BIN_EXE_isolock"))
+        .arg("plan")
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(plan.status.success(), "{}", text(&plan));
+    let output = Command::new(env!("CARGO_BIN_EXE_isolock"))
+        .args(["ingest-pins", "--registry", "conda"])
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "a leading underscore is a legitimate conda name: {}",
+        text(&output)
+    );
+    assert!(text(&output).contains("_openmp_mutex"), "{}", text(&output));
+}

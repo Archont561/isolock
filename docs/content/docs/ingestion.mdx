@@ -83,6 +83,14 @@ Derivation replaces transcription, not review. Every record is still a claim som
 look at, and the plan is the thing being trusted: `ingest-pins` will pin whatever `plan`
 locked, including a wrong digest that `plan` accepted from a reviewed input.
 
+A crates.io record is addressed by name and version, so its download URL is derived from
+fields the plan already pinned. The planned `source` for a registry crate is the registry
+*identity* (`registry+https://github.com/rust-lang/crates.io-index`), which is what the plan
+records and what transport there never uses; it is not a URL anything can download, so it is
+not what the manifest carries. A conda-forge name may begin with an underscore —
+`_openmp_mutex` and `_libgcc_mutex` are in every Linux solve — and the package-name rule
+accepts that, because rejecting it refused the whole conda closure.
+
 Restrict the manifest to one ecosystem with `--registry cargo`, `conda`, `pypi`, or `npm`.
 An artifact is emitted only for an ecosystem the plan can produce, so `--registry` refuses a
 name that would filter out every record. Cargo git dependencies become a `git` pin: the

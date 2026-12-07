@@ -13,6 +13,9 @@ from pathlib import Path
 from _shared import fail, log, run
 
 STORAGE_REF = "isolock/v1"
+# Publication target named explicitly: `push` defaults to "origin", and a run that meant a
+# local rehearsal must never discover its destination by inference.
+REMOTE = "origin"
 
 
 def _output(entries: dict[str, str]) -> None:
@@ -101,8 +104,12 @@ def ingest(_: argparse.Namespace) -> None:
     manifest = os.environ.get("ISOLOCK_INGEST_MANIFEST")
     registry = os.environ.get("ISOLOCK_REGISTRY")
     packages = os.environ.get("ISOLOCK_PACKAGES", "").split()
+    profile = os.environ.get("ISOLOCK_PROFILE", "")
+    platform = os.environ.get("ISOLOCK_PLATFORM", "")
     if not binary or not manifest or not registry:
         fail("ISOLOCK_BIN, ISOLOCK_INGEST_MANIFEST, and ISOLOCK_REGISTRY are required")
+    if bool(profile) != bool(platform):
+        fail("ISOLOCK_PROFILE and ISOLOCK_PLATFORM are set together or not at all")
     if not packages:
         fail("an explicit reviewed package selection is required")
     subprocess.run(
@@ -111,8 +118,37 @@ def ingest(_: argparse.Namespace) -> None:
         stdout=subprocess.DEVNULL,
     )
     selection = ["--manifest", manifest, "--registry", registry]
+    # Acquisition first: `--download` verifies every pinned HTTPS source into the CAS and
+    # publishes nothing, so a digest mismatch leaves the storage branch untouched.
     run([binary, "ingest", *selection, "--download", "--", *packages])
-    run([binary, "push", *selection, "--", *packages])
+    run([binary, "push", *selection, "--remote", REMOTE, "--", *packages])
+    # Payloads alone are not a published profile: the plan guard extracts the storage snapshot
+    # and plans against it, so a generation with no `plans/` in it cannot be audited. The
+    # profile is published only when asked for, because it is only sound when the reviewed
+    # selection is the complete closure the plan locks — a subset would publish a profile
+    # naming bytes this generation does not carry.
+    if profile and platform:
+        # A profile publication names the plan to publish, and publication must not replan:
+        # the reviewed selection just published is this generation's closure only when the
+        # plan was already locked against it. Replanning here would solve against whatever
+        # commit the push created, which is a decision review never saw.
+        run(
+            [
+                binary,
+                "push",
+                "--profile",
+                profile,
+                "--platform",
+                platform,
+                "--remote",
+                REMOTE,
+            ]
+        )
+    else:
+        _notice(
+            "Published payloads only. Set the profile and platform inputs to publish the "
+            "already-locked profile with them."
+        )
 
 
 def git_author(_: argparse.Namespace) -> None:

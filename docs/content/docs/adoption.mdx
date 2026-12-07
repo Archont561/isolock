@@ -146,12 +146,36 @@ exists. A renderer would emit a near-identical file for every repository, and th
 varying values are already `workflow_dispatch` inputs.
 
 Copy [`isolock.yml`](https://github.com/Archont561/isolock/blob/main/.github/workflows/isolock.yml)
-and review it. Two properties are worth keeping when you adapt it:
+and review it. One run publishes one registry's reviewed selection, so a profile that spans
+several ecosystems takes one run per registry, then one run that publishes the plan:
+
+```text
+# 1. payloads, once per registry; each run merges at the current storage tip
+registry = cargo     packages = <the cargo NAME==VERSION list>     profile =    platform =
+registry = conda     packages = <the conda NAME==VERSION list>     profile =    platform =
+
+# 2. the profile, after every payload it selects is in the generation
+registry = cargo     packages = <any reviewed selection>            profile = rust-pixi
+                                                                    platform = linux-64
+```
+
+Payloads alone are not a published profile. The plan guard extracts the storage snapshot and
+plans against it, so a run that published only objects would leave the guard auditing a
+generation with no `plans/` in it. `push --profile` writes the locked plan and its alias.
+
+Set the profile and platform inputs only on that last run. Publication does not replan: it
+publishes the plan the project already locked, so that plan has to be locked against a
+generation that genuinely carries its closure.
+
+Three properties are worth keeping when you adapt it:
 
 - Publication is `workflow_dispatch` only, never a pull-request trigger. A pull request may
   verify a published snapshot; it may never publish.
 - Package selections arrive as literal argument entries with an option separator, never
   interpolated into a shell string.
+- A run without the profile and platform inputs publishes payloads only and says so. A
+  profile naming bytes the generation does not carry could not materialize, so publishing one
+  is an explicit act, taken after its payloads are published.
 
 If per-repo variance grows, a generator becomes worthwhile. It does not yet.
 

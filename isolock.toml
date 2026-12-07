@@ -1,0 +1,38 @@
+schema-version = 1
+
+[storage]
+cas-dir = ".isolock/cas"
+reference = "isolock/v1"
+source = "https://github.com/Archont561/isolock.git"
+transport = "git"
+
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "ci"
+pixi-lock = "pixi.lock"
+pixi-manifest = "pixi.toml"
+cargo-lock = "Cargo.lock"
+
+[profiles.rust-pixi.cargo]
+cargo-version = "1.100.0"
+target = "x86_64-unknown-linux-gnu"
+features = []
+all-features = false
+
+[profiles.rust-pixi.seeds.isolock]
+version = "0.1.0"
+platform = "linux-64"
+digest = "bee21cfe53ece027a9f4896a23c08cbfad28166b1bbb2c5ff2d543e4ee0efa92"
+filename = "isolock-linux-x86_64"
+source = "https://github.com/Archont561/isolock/releases/download/v0.1.0/isolock-linux-x86_64"
+format = "raw"
+
+[profiles.rust-pixi.seeds.pixi]
+version = "0.86.0"
+platform = "linux-64"
+digest = "2cc953162d7e5d2023d2063743c7c7a1a1f3230d603e25203943246309803479"
+filename = "pixi-x86_64-unknown-linux-musl.tar.gz"
+source = "https://github.com/prefix-dev/pixi/releases/download/v0.86.0/pixi-x86_64-unknown-linux-musl.tar.gz"
+format = "tar-gz"
+entry = "pixi"
