@@ -147,7 +147,11 @@ fn a_git_blob_streams_into_the_store_without_buffering() {
     let directory = temporary();
     let store = isolock_cas::FileStore::new(directory.path().join("cas"));
     let mut blob_store = StreamSink::new();
-    let processes = FakeProcesses::new().streaming(b"streamed artifact bytes", true);
+    // The snapshot first asks whether a shard manifest is published; an unsharded
+    // generation answers no, and costs exactly that one probe.
+    let processes = FakeProcesses::new()
+        .failing_with(1, "")
+        .streaming(b"streamed artifact bytes", true);
     let snapshot = crate::infrastructure::transport::Snapshot::Git {
         repository: directory.path().into(),
         commit: "0".repeat(40),
@@ -164,7 +168,11 @@ fn a_git_blob_streams_into_the_store_without_buffering() {
         .expect("blob streamed");
     assert!(copied);
     assert_eq!(blob_store.bytes, b"streamed artifact bytes");
-    let invocation = processes.single();
+    let invocations = processes.invocations();
+    assert_eq!(invocations.len(), 2, "a shard probe then the blob itself");
+    assert_eq!(invocations[0].program(), "git");
+    assert!(invocations[0].arguments().contains("cat-file -e"));
+    let invocation = &invocations[1];
     assert_eq!(invocation.program(), "git");
     assert!(invocation.arguments().contains("show"));
     assert!(invocation.arguments().contains("0".repeat(40).as_str()));
@@ -176,7 +184,9 @@ fn a_missing_git_blob_is_reported_after_the_stream_closes() {
     let directory = temporary();
     let mut blob_store = StreamSink::new();
     // Git exits non-zero: the artifact is absent from the pinned commit.
-    let processes = FakeProcesses::new().streaming("", false);
+    let processes = FakeProcesses::new()
+        .failing_with(1, "")
+        .streaming("", false);
     let snapshot = crate::infrastructure::transport::Snapshot::Git {
         repository: directory.path().into(),
         commit: "0".repeat(40),

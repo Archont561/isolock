@@ -146,13 +146,14 @@ consumers can remain pinned to the retained old generation.
 
 Unmarked exports, arbitrary code trees, executable/symlink entries, and legacy shard layouts
 are rejected with conversion guidance, even with a reviewed epoch policy. This publisher
-supports verified **raw originals no larger than 95 MiB each**, not sharded Git publication.
+supports verified raw originals of any size: an original above 95 MiB is published as
+`.partNNN` files plus a `.shards.json` manifest, and a consumer rebuilds it from that set.
 
 For an unsupported source, independently review the original bytes and provenance, ingest
 those originals, and explicitly publish into an **empty**, reviewed `isolock/vN` destination.
 Keep the old ref for its consumers. This is a manual verified-raw conversion boundary, not
 an automatic import, seal, or reinterpretation of the old layout. Use directory transport
-and the existing FileStore APIs where the Git original-size limit is unsuitable.
+and the existing FileStore APIs where a Git remote is unsuitable.
 
 The executable contracts use the real CLI and disposable local Git remotes, including
 concurrent writers, receiver failure after acceptance, successive epochs, cold consumers,

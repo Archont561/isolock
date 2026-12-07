@@ -352,3 +352,74 @@ fn artifact_at_shard_limit_remains_unsharded() {
 fn oversized_artifacts_are_split_verified_and_reassembled(world: ShardingWorld) {
     let _ = world;
 }
+
+#[test]
+fn the_library_reassembly_matches_the_posix_join() {
+    // The format promises a consumer can rebuild an artifact with `cat` over the part
+    // names. `reassemble` is that same join in-process, so the two must agree byte for
+    // byte, and a part that changed after verification must not be accepted.
+    let workspace = TestDirectory::new();
+    let source_path = workspace.path().join("oversized.bin");
+    let shard_directory = workspace.path().join("shards");
+    let joined = workspace.path().join("joined.bin");
+    let rebuilt = workspace.path().join("rebuilt.bin");
+
+    let mut source = File::create(&source_path).expect("create source");
+    let block = vec![0x5A_u8; 1024 * 1024];
+    let blocks = usize::try_from(SHARD_SIZE_BYTES / (1024 * 1024)).expect("fits usize") + 3;
+    for _ in 0..blocks {
+        source.write_all(&block).expect("write source block");
+    }
+    source.sync_all().expect("sync source");
+    drop(source);
+
+    let manifest = shard_file(&source_path, &shard_directory)
+        .expect("shard the oversized source")
+        .expect("source exceeds the shard ceiling");
+
+    // The POSIX join the format documents.
+    let parts = manifest
+        .chunks
+        .iter()
+        .map(|part| {
+            format!(
+                "\"{}\"",
+                shard_directory.join(&part.part_filename).display()
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    let destination = format!("\"{}\"", joined.display());
+    let mut join = Command::new("sh");
+    join.arg("-c").arg(format!("cat {parts} > {destination}"));
+    let status = join.status().expect("run the POSIX join");
+    assert!(status.success(), "cat over the parts must succeed");
+
+    isolock_cas::reassemble(&shard_directory, &manifest, &rebuilt)
+        .expect("reassemble from the manifest");
+    assert!(
+        files_equal(&joined, &rebuilt).expect("compare joins"),
+        "the library join and the POSIX join must produce identical bytes"
+    );
+    assert!(
+        files_equal(&source_path, &rebuilt).expect("compare with source"),
+        "reassembly must reproduce the original"
+    );
+
+    // A part that no longer matches its recorded digest is refused, and no partial
+    // artifact is left behind for a caller to mistake for the real one.
+    let victim = shard_directory.join(&manifest.chunks[0].part_filename);
+    let mut bytes = fs::read(&victim).expect("read part");
+    bytes[0] ^= 0xFF;
+    fs::write(&victim, &bytes).expect("tamper with part");
+    let error = isolock_cas::reassemble(&shard_directory, &manifest, &rebuilt)
+        .expect_err("a tampered part must be refused");
+    assert!(
+        matches!(error, isolock_cas::CasError::DigestMismatch { .. }),
+        "expected a digest mismatch, got {error:?}"
+    );
+    assert!(
+        !rebuilt.exists(),
+        "a failed reassembly must remove its partial output"
+    );
+}

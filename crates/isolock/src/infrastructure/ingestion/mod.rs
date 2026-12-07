@@ -13,6 +13,9 @@ mod roots;
 pub use publish::{publish, Publication};
 pub use roots::roots;
 
+/// The suffix a published shard manifest carries after the artifact's path.
+pub(crate) use manifest::SHARD_MANIFEST_SUFFIX as manifest_suffix;
+
 /// The reviewed manifest text for pins derived from the locked plan.
 ///
 /// # Errors

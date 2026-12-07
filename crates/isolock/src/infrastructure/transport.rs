@@ -216,6 +216,22 @@ impl Snapshot {
                 } else {
                     channel.path(digest)
                 };
+                // An artifact larger than one Git blob was published as parts plus a
+                // manifest, so the single-blob path is absent and the shard set is the
+                // real source. Trying the plain path first costs one `git show` on a
+                // missing object and keeps every unsharded generation on its original
+                // path.
+                if git_object(
+                    processes,
+                    repository,
+                    commit,
+                    &format!(
+                        "{path}{}",
+                        crate::infrastructure::ingestion::manifest_suffix
+                    ),
+                ) {
+                    return copy_sharded_blob(processes, store, digest, self, &path);
+                }
                 let output = processes
                     .run_streaming(
                         &ProcessRequest::new("git")
@@ -372,6 +388,103 @@ fn directory_blob(root: &Path, digest: &Sha256Digest, channel: Channel) -> Optio
     ]
     .into_iter()
     .find(|path| path.is_file())
+}
+
+/// Copies a published shard set into CAS as the artifact it describes.
+///
+/// The manifest comes from the generation being restored, so the parts are checked
+/// against the same digests the publisher recorded; a generation cannot describe its
+/// own artifact differently from how it was published.
+fn copy_sharded_blob(
+    processes: &dyn ProcessRunner,
+    store: &mut dyn BlobStore,
+    digest: &Sha256Digest,
+    source: &Snapshot,
+    path: &str,
+) -> Result<bool, String> {
+    // The shard set is only ever read out of a Git generation: a directory source
+    // hands its bytes over whole, so it has no parts to join.
+    let Snapshot::Git { repository, commit } = source else {
+        return Err("a shard set must come from a Git generation".into());
+    };
+    let staging = tempfile::tempdir().map_err(|_| "cannot stage sharded retrieval")?;
+    let manifest_bytes = git_blob(
+        processes,
+        repository,
+        commit,
+        &format!(
+            "{path}{}",
+            crate::infrastructure::ingestion::manifest_suffix
+        ),
+    )?;
+    fs::write(staging.path().join("shards.json"), &manifest_bytes)
+        .map_err(|_| "cannot stage the published shard manifest")?;
+    let manifest = isolock_cas::read_shard_manifest(staging.path().join("shards.json"))
+        .map_err(|error| format!("published shard manifest is invalid: {error}"))?;
+    // A manifest naming a different artifact than the digest being restored is a
+    // generation describing two things at once.
+    if manifest.original_sha256 != *digest {
+        return Err(format!(
+            "published shard manifest describes {} rather than the requested artifact",
+            manifest.original_sha256.as_str()
+        ));
+    }
+    let parts = staging.path().join("parts");
+    fs::create_dir(&parts).map_err(|_| "cannot stage sharded retrieval")?;
+    for part in &manifest.chunks {
+        let suffix = manifest
+            .part_suffix(part)
+            .map_err(|error| format!("published shard part is named unexpectedly: {error}"))?;
+        // Each part streams straight to disk: a 95 MiB part is not small enough to buffer
+        // just because it is smaller than the artifact it belongs to.
+        let destination = parts.join(&part.part_filename);
+        let output = processes
+            .run(
+                &ProcessRequest::new("git")
+                    .argument("-C")
+                    .argument(repository.to_string_lossy())
+                    .arguments(["show".to_owned(), format!("{commit}:{path}{}", suffix)])
+                    .writing_stdout_to(destination),
+            )
+            .map_err(|_| "cannot start Git shard part retrieval")?;
+        if !output.success {
+            return Err(format!(
+                "Git source is missing {path}.{}",
+                part.part_filename
+            ));
+        }
+    }
+    let assembled = staging.path().join("assembled");
+    isolock_cas::reassemble(&parts, &manifest, &assembled)
+        .map_err(|error| format!("published shard set does not reassemble: {error}"))?;
+    store
+        .put_file(digest, &assembled)
+        .map(|()| true)
+        .map_err(String::from)
+}
+
+/// Reads one blob out of a pinned commit.
+///
+/// # Errors
+/// Returns a message naming the path when Git cannot produce the blob.
+fn git_blob(
+    processes: &dyn ProcessRunner,
+    repository: &Path,
+    commit: &str,
+    path: &str,
+) -> Result<Vec<u8>, String> {
+    let output = processes
+        .run(
+            &ProcessRequest::new("git")
+                .argument("-C")
+                .argument(repository.to_string_lossy())
+                .arguments(["show".to_owned(), format!("{commit}:{path}")]),
+        )
+        .map_err(|_| "cannot start Git blob retrieval")?;
+    if !output.success {
+        return Err(format!("Git source is missing {path}"));
+    }
+    Ok(output.stdout)
 }
 
 /// Whether a path exists in a pinned commit.

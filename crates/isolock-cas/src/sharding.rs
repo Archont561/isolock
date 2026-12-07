@@ -40,6 +40,34 @@ impl ShardManifest {
         format!("{}.shards.json", self.original_filename)
     }
 
+    /// The suffix one part contributes to the artifact's path.
+    ///
+    /// `part_filename` is the artifact basename followed by `.partNNN`. A transport that
+    /// already names the artifact by an address needs only the suffix, so the basename is
+    /// stripped here rather than re-derived by each caller.
+    ///
+    /// # Errors
+    /// Returns an invalid-manifest error when the part name does not carry the basename.
+    pub fn part_suffix<'a>(&self, part: &'a ShardPart) -> Result<&'a str, CasError> {
+        part.part_filename
+            .strip_prefix(&self.original_filename)
+            .ok_or_else(|| {
+                CasError::InvalidManifest(format!(
+                    "part {} is not named after {}",
+                    part.index, self.original_filename
+                ))
+            })
+    }
+
+    /// The suffix a transport appends to the artifact's path for this manifest.
+    ///
+    /// The manifest keeps its own filename for the directory form; a transport that
+    /// splits a path into object names only needs the suffix.
+    #[must_use]
+    pub const fn manifest_suffix(&self) -> &'static str {
+        ".shards.json"
+    }
+
     /// Checks that the manifest describes a canonical, complete shard sequence.
     ///
     /// # Errors
@@ -310,6 +338,96 @@ fn write_manifest(
     serde_json::to_writer_pretty(&mut file, manifest)?;
     file.write_all(b"\n")?;
     file.sync_all()?;
+    Ok(())
+}
+
+/// Reassembles a published artifact from its parts into `destination`.
+///
+/// `shard_file` splits, `verify_shards` checks, and this joins: the consumer's half of
+/// the format. Every part is verified against the manifest while it is copied, and the
+/// finished file is hashed again, so a part that changed after verification cannot
+/// produce a plausible-looking artifact.
+///
+/// The bytes are streamed, so reassembling an artifact larger than the shard ceiling does
+/// not buffer it in memory.
+///
+/// # Errors
+/// Returns I/O, invalid-manifest, size/digest mismatch, or checked-count errors. A failure
+/// removes `destination`, so a partial artifact is never left where a caller might use it.
+pub fn reassemble(
+    shards_directory: impl AsRef<Path>,
+    manifest: &ShardManifest,
+    destination: impl AsRef<Path>,
+) -> Result<(), CasError> {
+    manifest.validate()?;
+    let shards_directory = shards_directory.as_ref();
+    let destination = destination.as_ref();
+    let mut output = File::create(destination)?;
+    let mut original_hasher = Sha256::new();
+    let mut total_size = 0_u64;
+
+    for part in &manifest.chunks {
+        let path = shards_directory.join(&part.part_filename);
+        let mut file = File::open(&path)?;
+        let mut part_hasher = Sha256::new();
+        let mut read_total = 0_u64;
+        let read_limit = part.size_bytes.saturating_add(1);
+        let mut buffer = vec![0_u8; IO_BUFFER_SIZE].into_boxed_slice();
+        while read_total < read_limit {
+            let length = bounded_read_length(read_limit - read_total, buffer.len())?;
+            let read = file.read(&mut buffer[..length])?;
+            if read == 0 {
+                break;
+            }
+            part_hasher.update(&buffer[..read]);
+            original_hasher.update(&buffer[..read]);
+            output.write_all(&buffer[..read])?;
+            read_total = add_read_count(read_total, read)?;
+        }
+        if read_total != part.size_bytes {
+            drop(output);
+            let _ = fs::remove_file(destination);
+            return Err(CasError::SizeMismatch {
+                artifact: part.part_filename.clone(),
+                expected: part.size_bytes,
+                actual: read_total,
+            });
+        }
+        let actual_part_digest = Sha256Digest::from_hash_output(part_hasher.finalize());
+        if actual_part_digest != part.sha256 {
+            drop(output);
+            let _ = fs::remove_file(destination);
+            return Err(CasError::DigestMismatch {
+                artifact: part.part_filename.clone(),
+                expected: part.sha256.clone(),
+                actual: actual_part_digest,
+            });
+        }
+        total_size = total_size.checked_add(read_total).ok_or_else(|| {
+            CasError::InvalidManifest("sum of reassembled part sizes overflows u64".into())
+        })?;
+    }
+    output.flush()?;
+    output.sync_all()?;
+    drop(output);
+
+    if total_size != manifest.original_size_bytes {
+        let _ = fs::remove_file(destination);
+        return Err(CasError::SizeMismatch {
+            artifact: manifest.original_filename.clone(),
+            expected: manifest.original_size_bytes,
+            actual: total_size,
+        });
+    }
+    let actual_original_digest = Sha256Digest::from_hash_output(original_hasher.finalize());
+    if actual_original_digest != manifest.original_sha256 {
+        let _ = fs::remove_file(destination);
+        return Err(CasError::DigestMismatch {
+            artifact: manifest.original_filename.clone(),
+            expected: manifest.original_sha256.clone(),
+            actual: actual_original_digest,
+        });
+    }
     Ok(())
 }
 

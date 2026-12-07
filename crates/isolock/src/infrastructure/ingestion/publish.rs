@@ -6,7 +6,9 @@ use super::manifest::{Artifact, Manifest};
 use crate::application::ports::{ProcessRunner, ProfileSnapshot, WorkspaceSelection};
 use crate::configuration::Settings;
 use crate::infrastructure::profile_store::{StoreLease, Workspace};
+use isolock_cas::SHARD_SIZE_BYTES;
 use isolock_plan::{AirlockPlan, PlannedArtifact};
+use std::fs;
 use std::path::Path;
 
 /// One reviewed publication request.
@@ -84,7 +86,8 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
     }
     let workspace = Workspace::new(root, settings);
     let _lease = StoreLease::acquire(&workspace)?;
-    stage_manifest(&mut publisher, &workspace, &manifest)?;
+    let staging = tempfile::tempdir().map_err(|_| "cannot stage sharded publication")?;
+    stage_manifest(&mut publisher, &workspace, &manifest, staging.path())?;
     let identities = manifest
         .artifacts
         .iter()
@@ -107,6 +110,7 @@ fn stage_manifest(
     publisher: &mut Publisher<'_>,
     workspace: &Workspace,
     manifest: &Manifest,
+    staging: &Path,
 ) -> Result<(), String> {
     for artifact in &manifest.artifacts {
         if !workspace
@@ -125,11 +129,19 @@ fn stage_manifest(
         .transpose()?
         .unwrap_or_default();
     for artifact in &manifest.artifacts {
-        publisher.put_file(
-            &format!("cas/{}", artifact.sha256.sharded_path()),
-            &workspace.cas.path(&artifact.sha256),
-            false,
-        )?;
+        // A Git blob has a size ceiling, so an artifact above it is published as parts
+        // and a manifest rather than refused. Everything below the ceiling keeps the
+        // single-blob path, so no published generation changes shape here.
+        let source = workspace.cas.path(&artifact.sha256);
+        let path = format!("cas/{}", artifact.sha256.sharded_path());
+        let size = fs::metadata(&source)
+            .map_err(|_| "cannot inspect a verified CAS artifact for publication")?
+            .len();
+        if size > SHARD_SIZE_BYTES {
+            publisher.put_sharded_file(&path, &source, staging)?;
+        } else {
+            publisher.put_file(&path, &source, false)?;
+        }
         publisher.put_bytes(
             &format!("ingestion/records/{}.json", artifact.key()?.as_str()),
             &json(artifact)?,

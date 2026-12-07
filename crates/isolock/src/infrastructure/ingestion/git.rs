@@ -310,7 +310,7 @@ impl<'a> Publisher<'a> {
         let metadata =
             fs::symlink_metadata(source).map_err(|_| "cannot inspect publication input")?;
         if !metadata.file_type().is_file() || metadata.len() > SHARD_SIZE_BYTES {
-            return Err("Git publication requires regular originals no larger than 95 MiB; sharded publication is not implemented".into());
+            return Err("Git publication requires regular originals no larger than 95 MiB; put a larger artifact with put_sharded_file".into());
         }
         let source = source
             .to_str()
@@ -335,6 +335,68 @@ impl<'a> Publisher<'a> {
                 object,
                 size: metadata.len(),
             },
+        )
+    }
+
+    /// Stages an artifact larger than one shard as parts plus a manifest.
+    ///
+    /// A single Git blob cannot carry an artifact above the shard ceiling, so the bytes
+    /// travel as `<path>.partNNN` with a `<path>.shards.json` beside them. The parts are
+    /// split and recorded by `isolock_cas::shard_file`, and the manifest the consumer
+    /// verifies against is therefore the same one the producer wrote rather than a
+    /// second description of the same bytes.
+    ///
+    /// Each part is staged as its own immutable blob, so a part cannot be rewritten
+    /// without publishing a different generation.
+    ///
+    /// # Errors
+    /// Returns an error when the source is not a regular file, the split or verification
+    /// fails, or a part conflicts with an immutable published part.
+    pub(super) fn put_sharded_file(
+        &mut self,
+        path: &str,
+        source: &Path,
+        staging: &Path,
+    ) -> Result<(), String> {
+        if !allowed_path(path) {
+            return Err("invalid storage snapshot path".into());
+        }
+        let metadata =
+            fs::symlink_metadata(source).map_err(|_| "cannot inspect publication input")?;
+        if !metadata.file_type().is_file() {
+            return Err("Git publication requires a regular file, not a symlink".into());
+        }
+        if metadata.len() <= SHARD_SIZE_BYTES {
+            return Err("put_sharded_file is only for artifacts above the shard ceiling".into());
+        }
+        let directory = staging.join("sharded");
+        fs::create_dir_all(&directory).map_err(|_| "cannot stage sharded publication")?;
+        let manifest = isolock_cas::shard_file(source, &directory)
+            .map_err(|error| format!("cannot split a large artifact for publication: {error}"))?
+            .ok_or("artifact larger than the shard ceiling did not split")?;
+        // Verification before publication, so a part that changed while it was being read
+        // fails here rather than after the generation is published.
+        isolock_cas::verify_shards(&directory, &manifest)
+            .map_err(|error| format!("cannot verify sharded artifact parts: {error}"))?;
+        for part in &manifest.chunks {
+            // The part filename is the artifact basename plus its suffix, and `path`
+            // already is that basename, so only the suffix is appended.
+            let suffix = manifest
+                .part_suffix(part)
+                .map_err(|error| format!("cannot name a published shard part: {error}"))?;
+            self.put_file(
+                &format!("{path}{suffix}"),
+                &directory.join(&part.part_filename),
+                false,
+            )?;
+        }
+        let manifest_path = directory.join(manifest.manifest_filename());
+        let bytes =
+            fs::read(&manifest_path).map_err(|_| "cannot read the staged shard manifest")?;
+        self.put_bytes(
+            &format!("{path}{}", manifest.manifest_suffix()),
+            &bytes,
+            false,
         )
     }
 
@@ -413,6 +475,75 @@ impl<'a> Publisher<'a> {
             );
         }
         Ok(())
+    }
+
+    /// Whether a path exists in a pinned commit.
+    fn pinned_path_exists(&self, commit: &str, path: &str) -> bool {
+        self.run(
+            &["cat-file", "-e", &format!("{commit}:{path}")],
+            "locked payload lookup",
+        )
+        .is_ok()
+    }
+
+    /// Verifies that a payload above one blob is published as a complete shard set.
+    ///
+    /// The whole-artifact path is absent by design for such a payload, so the evidence
+    /// that it was published is the manifest plus every part it names. The manifest must
+    /// describe the artifact being verified, every part must be present at its recorded
+    /// size, and the manifest itself must be canonical. Byte-level integrity is not
+    /// re-established here: it is checked when the parts are reassembled on restore, by
+    /// the same digest this loop is verifying.
+    ///
+    /// # Errors
+    /// Returns a message when the manifest is missing, invalid, describes another
+    /// artifact, a part is missing, or a part's size disagrees with the manifest.
+    pub(super) fn verify_pinned_shard_set(
+        &self,
+        commit: &str,
+        path: &str,
+        expected: &Sha256Digest,
+    ) -> Result<bool, String> {
+        let manifest_path = format!("{path}{}", super::manifest_suffix);
+        if !self.pinned_path_exists(commit, &manifest_path) {
+            return Ok(false);
+        }
+        let bytes = self.run(
+            &["show", &format!("{commit}:{manifest_path}")],
+            "locked payload shard manifest lookup (publish reviewed originals before locking a profile)",
+        )?;
+        let manifest: isolock_cas::ShardManifest = serde_json::from_slice(&bytes)
+            .map_err(|_| "published shard manifest is not valid JSON".to_owned())?;
+        manifest
+            .validate()
+            .map_err(|error| format!("published shard manifest is invalid: {error}"))?;
+        if manifest.original_sha256 != *expected {
+            return Err(
+                "published shard manifest describes a different artifact than the locked digest"
+                    .into(),
+            );
+        }
+        for part in &manifest.chunks {
+            let suffix = manifest
+                .part_suffix(part)
+                .map_err(|error| format!("published shard part is named unexpectedly: {error}"))?;
+            let size = self.run(
+                &["cat-file", "-s", &format!("{commit}:{path}{suffix}")],
+                "locked payload shard part lookup",
+            )?;
+            let size = std::str::from_utf8(&size)
+                .map_err(|_| "published shard part size is not UTF-8")?
+                .trim()
+                .parse::<u64>()
+                .map_err(|_| "published shard part size is not a number")?;
+            if size != part.size_bytes {
+                return Err(format!(
+                    "published shard part {} has {size} bytes, not {}",
+                    part.index, part.size_bytes
+                ));
+            }
+        }
+        Ok(true)
     }
 
     pub(super) fn tree(&self) -> Result<String, String> {
@@ -607,6 +738,36 @@ fn parse_tree(bytes: &[u8]) -> Result<BTreeMap<String, Blob>, String> {
     Ok(entries)
 }
 
+/// Whether a `cas/`-relative path is exactly a digest's sharded path.
+fn cas_path_names_digest(relative: &str) -> bool {
+    relative
+        .rsplit('/')
+        .next()
+        .and_then(|name| Sha256Digest::parse(name).ok())
+        .is_some_and(|digest| digest.sharded_path() == relative)
+}
+
+/// Whether a `cas/`-relative path is one part, or the manifest, of a digest's shard set.
+///
+/// A large artifact is published as `<digest path>.partNNN` beside
+/// `<digest path>.shards.json`, so the suffix is allowed only when the prefix is a path
+/// this publisher would accept on its own. Nothing else becomes addressable.
+fn names_shard_set_of_digest(relative: &str) -> bool {
+    // The manifest suffix has its own dot, so it is stripped first; a part suffix never
+    // contains one, and a digest never contains a dot at all.
+    let base = if let Some(base) = relative.strip_suffix(".shards.json") {
+        base
+    } else if let Some((base, part)) = relative.rsplit_once(".part") {
+        if part.is_empty() || !part.bytes().all(|byte| byte.is_ascii_digit()) {
+            return false;
+        }
+        base
+    } else {
+        return false;
+    };
+    cas_path_names_digest(base)
+}
+
 fn allowed_path(path: &str) -> bool {
     if matches!(path, MARKER_PATH | "plan.json" | "epoch.json") {
         return true;
@@ -615,11 +776,7 @@ fn allowed_path(path: &str) -> bool {
         // Executables live one level down, under cas/tools/, so either prefix is a
         // valid sharded path and anything deeper is not.
         let relative = relative.strip_prefix("tools/").unwrap_or(relative);
-        return relative
-            .rsplit('/')
-            .next()
-            .and_then(|name| Sha256Digest::parse(name).ok())
-            .is_some_and(|digest| digest.sharded_path() == relative);
+        return cas_path_names_digest(relative) || names_shard_set_of_digest(relative);
     }
     for prefix in ["ingestion/objects/", "ingestion/records/", "plans/objects/"] {
         if let Some(name) = path
@@ -632,4 +789,41 @@ fn allowed_path(path: &str) -> bool {
     path.strip_prefix("plans/")
         .and_then(|name| name.strip_suffix(".lock"))
         .is_some_and(|name| identifier(name).is_ok())
+}
+
+#[cfg(test)]
+mod path_tests {
+    use super::{allowed_path, names_shard_set_of_digest};
+
+    fn digest_path() -> String {
+        let digest = "a".repeat(64);
+        format!("sha256/{}/{}/{}", &digest[0..2], &digest[2..4], digest)
+    }
+
+    #[test]
+    fn a_shard_set_is_addressable_only_beneath_a_digest_path() {
+        let base = digest_path();
+        // The three shapes a published shard set produces.
+        assert!(allowed_path(&format!("cas/{base}.part000")));
+        assert!(allowed_path(&format!("cas/{base}.part010")));
+        assert!(allowed_path(&format!("cas/{base}.shards.json")));
+        // An executable's shard set keeps the tools prefix.
+        assert!(allowed_path(&format!("cas/tools/{base}.part000")));
+        // The whole artifact stays addressable for every unsharded generation.
+        assert!(allowed_path(&format!("cas/{base}")));
+    }
+
+    #[test]
+    fn nothing_else_becomes_addressable() {
+        let base = digest_path();
+        // A part of something that is not a digest path is not addressable, so the
+        // suffix cannot be used to reach an arbitrary name.
+        assert!(!allowed_path("cas/notes/important.txt.part000"));
+        assert!(!allowed_path("cas/plans/foo.lock.part000"));
+        assert!(!allowed_path(&format!("cas/{base}.part")));
+        assert!(!allowed_path(&format!("cas/{base}.partxyz")));
+        assert!(!allowed_path(&format!("cas/{base}.shards")));
+        assert!(!allowed_path(&format!("cas/{base}.part000/extra")));
+        assert!(!names_shard_set_of_digest(&format!("{base}.part000/extra")));
+    }
 }
