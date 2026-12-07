@@ -6,36 +6,60 @@ status: In Progress
 
 ## Purpose
 
-M12 closed derivation: every artifact a locked plan holds can now be turned into the reviewed
-manifest `ingest` reads, and publication carries artifacts larger than one shard. What it did
-not touch is whether an operator, holding a real project and reading the guide, can get from a
-failing `plan --ci` to a published profile.
+M12 closed derivation: every artifact a locked plan holds can be turned into the reviewed
+manifest `ingest` reads, and publication carries artifacts larger than one shard. M12's exit
+criteria did not ask whether the whole loop completes on a real project, and this milestone's
+own attempt to do it produced four defects in one afternoon.
 
-Publishing this repository's own toolchain answered that, and the answer was no. The drift
-report named 474 missing artifacts and withheld the command that would fix them, and the step
-the guide calls `bootstrap` was three names for one action. The loop works; walking it does not.
+The purpose is therefore narrow and non-negotiable: **this milestone is the gate on 0.2.** It
+closes when the published loop has been run against this repository's own `isolock.toml` and
+the evidence is committed. Not when each mechanism has a passing fixture — that has been true
+for several releases while the product could not publish its own toolchain.
 
 ## Exit criteria
 
-- A failing drift check names the command that resolves it, for the registries it names.
-- One action has one name across the guide, the CLI, and the generated script, or the places
-  they differ say why.
-- Every step of the documented publish loop is exercised by a test that fails when the step
-  is removed, not only one that passes when it is present.
+- [ ] The full loop runs against this repository: `plan --ci` clean, generation published,
+  profile restored on a cold consumer with no registry access, toolchain usable offline.
+- [ ] The evidence is committed and reproducible: commands, output, digests, and the measured
+  generation size against its ceiling.
+- [ ] Every step names the next one. A failing check states the command that resolves it; one
+  action has one name across the guide, the CLI, and the generated script.
+- [ ] Any remaining gap is recorded as a task with its blocker named, and 0.2 either waits for
+  it or states the exclusion in the release notes.
+- **0.2 does not ship while this milestone is open.**
 
 ## Scope boundaries
 
-Not new capability. Everything here exists and is reachable from some path; the work is
-pointing the documented path at it. A task that needs a new mechanism belongs in another
-milestone.
+Not new capability beyond what the loop needs. ISO-59 is a real change but a small one: the
+acquisition cap and the publication threshold currently share one constant, which is what let
+them drift. Anything larger belongs in its own milestone.
 
 Not a workflow generator. ISO-9 decided the workflow is documented rather than generated, and
 this milestone does not revisit that.
 
+Not a promise that every registry works. The claim this milestone earns is that the loop
+completes for this repository's real closure, which is 53 conda packages, 417 crates, and 2
+wheels — the mixture that found the defects fixtures did not.
+
 ## Tasks
 
-- **ISO-58**: Name the profile bootstrap and point drift at the command that fixes it - To Do.
+- **ISO-58**: Name the profile bootstrap and point drift at the command that fixes it - Done.
+- **ISO-59**: Acquire an original larger than one shard - To Do.
+- **ISO-60**: Prove the full loop against this repository before 0.2 - To Do.
 
 ## Status
 
-**Open.** Registered 2026-12-07, from the publish run this repository attempted against itself.
+**Open, and gating 0.2.** Registered 2026-12-07 from the publish run this repository attempted
+against itself.
+
+That attempt is the reason the milestone is a gate rather than a tidy-up. Four defects surfaced
+in sequence — a derivation that could not express a crates.io download URL, a name rule that
+rejected `_openmp_mutex` in three unrelated predicates, a dispatch that published payloads and
+never a profile, and an acquisition cap that refuses the single largest package in the closure.
+Each was invisible to fixtures because a fixture names the artifact it wants, and every one of
+them was found by a real lockfile naming 472 artifacts nobody had chosen.
+
+Two are fixed (ISO-58 for the naming and the missing dispatch, and the underscore rule with
+ISO-51's fixes). ISO-59 is the remaining blocker: `rust-1.100.0` is 194.8 MiB against a 95 MiB
+acquisition cap, so the conda half of the closure cannot be acquired, and a profile selecting it
+cannot be published. ISO-60 is the gate that would have caught all four.
