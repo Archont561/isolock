@@ -49,7 +49,10 @@ publication operation: combining `--epoch-policy` with profile publication is re
 
 ## Two different budgets
 
-Both budgets are positive byte counts no greater than **1,500 MiB (1,572,864,000 bytes)**:
+Both budgets are positive byte counts no greater than the **1,500 MiB (1,572,864,000 byte)**
+live-tree ceiling. A budget *equal* to that ceiling is accepted, and it is the expressive one:
+it says "never refuse this publication on live bytes", leaving history as the only bound a
+generation can actually reach. See [budgeting against the ceiling](#budgeting-against-the-ceiling).
 
 - **Live bytes:** sum each distinct Git **blob object** in the candidate snapshot, once. Two
   paths naming identical bytes are one payload published under two names, so they are charged
@@ -69,11 +72,60 @@ When both budgets fit, publication appends normally to the source, or is a no-op
 identical tree. Either way the publication reports what it measured: the live tree against
 the 1,500 MiB ceiling with its remaining headroom, and under a policy the reviewed live and
 history budgets as well. `push --dry-run` reports the same measurement without writing, so a
-policy can be reviewed against real numbers instead of a guess. Retention lists apply only on rollover. After an append, inspect the new tip
+policy can be reviewed against real numbers instead of a guess.
+
+Retention lists apply only on rollover. After an append, inspect the new tip
 and review a new source-pinned policy for the next publication. Without `--epoch-policy`,
 ordinary publication retains its absolute 1,500 MiB live-tree limit and does not impose a
 cumulative-history policy. A record in `epoch.json` is audit evidence, not permission for
 future unattended publication under a stale review.
+
+## Budgeting against the ceiling
+
+A live budget equal to the 1,500 MiB ceiling is valid and useful, because live bytes and
+history bytes reach their limits at different times and mean different things.
+
+A rollover does **not** halve the generation. The successor is an orphan, so every byte it
+retains is live in its own tree as well as reachable in its own history: one set of objects,
+charged against both budgets. A successor therefore costs about what its source cost, and its
+live tree must still fit the ceiling. What a rollover buys is not room but **a bounded
+history**: before it, a publication must fit live *and* every reachable object; after it, the
+history starts again from zero, so only live can refuse the next one.
+
+That makes history the bound a busy generation reaches first. If a generation is `L` live and
+each publication adds `H` bytes of history, then roughly `(ceiling - L) / H` more publications
+fit before a rollover is unavoidable. Live gating is a separate, later question: it arrives
+when `L` itself approaches the ceiling, and only a rollover that *drops* payloads would help
+there.
+
+Set the live budget to the ceiling when you do not want live bytes to be the thing that
+stops you, and set the history budget to the largest history you are willing to carry in one
+generation. For example, for a generation measured at 958.2 MiB live:
+
+```json
+{
+  "schema-version": 1,
+  "source-ref": "isolock/vN",
+  "source-commit": "<the reviewed tip>",
+  "next-ref": "isolock/vN+1",
+  "max-live-bytes": 1572864000,
+  "max-history-bytes": 1572864000,
+  "retain-batches": [],
+  "retain-manifests": []
+}
+```
+
+Both budgets at the ceiling accepts any publication the storage can physically hold. It defers
+the rollover rather than describing one; narrow the history budget to choose when it happens.
+
+Two limits on that advice are worth stating plainly. The 958.2 MiB figure is the published
+generation measured during the rollover investigation, not a measurement of your storage
+remote, and the rate at which history grows depends on how often releases are published.
+Run `isolock push --manifest … --dry-run` against a real remote before relying on either
+number: it reports the live tree, the reachable history and the headroom they leave, which is
+what this decision needs. A policy whose budgets cannot do what it asks is also refused rather
+than measured: one whose live budget is below its history budget can never produce an orphan
+successor, and saying so costs no staged tree.
 
 ## What survives rollover
 

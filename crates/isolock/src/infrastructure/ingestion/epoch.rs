@@ -87,6 +87,31 @@ impl Policy {
     fn fits(&self, live: u64, history: u64) -> bool {
         live <= self.max_live_bytes && history <= self.max_history_bytes
     }
+    /// Whether a rollover under this policy could ever succeed, judged from its budgets.
+    ///
+    /// A successor is an orphan, so everything it retains is its live tree *and* its
+    /// reachable history: one set of objects, charged against both budgets. A policy whose
+    /// live budget is below its history budget therefore asks a rollover for something it
+    /// cannot produce, because the successor would exceed the smaller budget by the very
+    /// bytes it holds.
+    ///
+    /// This is deliberately not checked when the policy is read. A live budget below the
+    /// history budget is perfectly workable while publications keep fitting: the append path
+    /// charges live and history separately, and an append can be inside both. The invariant
+    /// bites only where an orphan is built, so it is checked there, before anything is staged.
+    ///
+    /// It is a bound, not a prediction: it says a rollover cannot succeed, never that it will.
+    fn unsatisfiable(&self) -> Option<String> {
+        if self.max_live_bytes < self.max_history_bytes {
+            return Some(format!(
+                "reviewed epoch policy cannot roll over: its live budget ({}) is smaller than its history budget ({}), and an orphan successor charges one set of objects against both; use a live budget no smaller than the history budget it must hold",
+                super::budget::bytes(self.max_live_bytes),
+                super::budget::bytes(self.max_history_bytes),
+            ));
+        }
+        None
+    }
+
     /// Whether a proposed orphan successor fits both budgets.
     ///
     /// Live and history agree exactly here: an orphan has no parents, so the objects its
@@ -356,6 +381,28 @@ fn verify_accepted_target(
     Ok(())
 }
 
+/// Appends to the current generation and reports what the append measured.
+///
+/// The sizes and the remaining headroom are what an operator needs to plan the next
+/// publication, and they are already known here, so the append states them rather than
+/// leaving the next decision to be made against numbers nobody printed.
+fn append_reported(
+    publisher: Publisher,
+    policy: &Policy,
+    message: &str,
+    (live, history): (u64, u64),
+) -> Result<String, String> {
+    let report = Report {
+        live: Usage::new(live, MAX_TREE_BYTES),
+        policy_live: Some(Usage::new(live, policy.max_live_bytes)),
+        history: Some(Usage::new(history, policy.max_history_bytes)),
+        reachable: Some(history),
+        sharding: None,
+    };
+    let published = publisher.finish(message)?;
+    Ok(format!("{published}\n{}", report.lines().join("\n")))
+}
+
 pub(super) fn finish(
     mut publisher: Publisher,
     policy: Policy,
@@ -365,23 +412,19 @@ pub(super) fn finish(
     let live = publisher.live_bytes();
     let history = publisher.history_bytes()?;
     if policy.fits(live, history) {
-        // The measured sizes and the remaining headroom are what the operator needs to plan
-        // the next publication, and they are known here at no additional cost.
-        let report = Report {
-            live: Usage::new(live, MAX_TREE_BYTES),
-            policy_live: Some(Usage::new(live, policy.max_live_bytes)),
-            history: Some(Usage::new(history, policy.max_history_bytes)),
-            reachable: Some(history),
-            sharding: None,
-        };
-        let published = publisher.finish(message)?;
-        return Ok(format!("{published}\n{}", report.lines().join("\n")));
+        return append_reported(publisher, &policy, message, (live, history));
     }
     if publisher
         .fetch_ref(&format!("refs/heads/{}", policy.next_ref))?
         .is_some()
     {
         return Err("reviewed successor already exists; inspect it and review a new policy, never overwrite a generation".into());
+    }
+    // Refuse an impossible rollover before building anything. The measured path below would
+    // reach the same conclusion, but only after `retention::closure` had staged the tree and
+    // `retain` had rewritten the orphan index, all of which is discarded on the way out.
+    if let Some(unsatisfiable) = policy.unsatisfiable() {
+        return Err(unsatisfiable);
     }
     let batch = incoming.digest()?;
     let (retained, plan) = super::retention::closure(&publisher, &policy, incoming)?;
