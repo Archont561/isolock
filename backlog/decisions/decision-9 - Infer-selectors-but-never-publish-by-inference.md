@@ -35,7 +35,7 @@ carry one answer.
   describe the running process, not the intended target.
 - An explicit flag always wins, including one naming a different platform than the host.
 
-Two consequences follow, and both were found by tests rather than anticipated.
+Three consequences follow, and all were found by tests rather than anticipated.
 
 **A notice must not pollute stdout.** The inference is announced on stderr, because
 `serve` announces its listener URL on stdout and the legacy plan report is parsed from
@@ -47,6 +47,15 @@ fails with `requires --profile` or `requires --platform`. Inference stays on rea
 materialization, where a wrong guess is discarded rather than published. A branch
 decision also consults `Inferred` rather than the value itself: an artifact push was
 taking the profile-publication path merely because the host platform had been filled in.
+
+**An unsupported host must not be fatal.** The first form of this change failed at
+context construction when `host_platform()` returned `None`. Linux and macOS always
+answer, so the local suite was green while Windows — which runs the CLI without being a
+materialization target — failed on *every* command, `config check` included. That is the
+same mistake as the profile case one step earlier: refusal belongs to the command that
+needs the value, not to the shared context. The platform now stays empty on such a host,
+and `require_platform` names the real cause instead of asking for a flag with no
+explanation.
 
 ## Consequences
 
