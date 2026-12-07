@@ -114,7 +114,7 @@ impl Isolock {
         .map_err(|message| {
             error::execution(crate::configuration::ConfigurationError::new(message))
         })?;
-        Ok(view::init(&outcome))
+        Ok(view::init(&outcome, &seed))
     }
 
     /// Validate or explain configuration without fetching artifacts.
