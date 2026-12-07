@@ -3,7 +3,7 @@
 use super::manifest::MAX_MANIFEST_BYTES;
 use crate::application::ports::{ProcessOutput, ProcessRequest, ProcessRunner};
 use isolock_cas::{Sha256Digest, SHARD_SIZE_BYTES};
-use isolock_plan::profile::{identifier, public_source};
+use isolock_plan::profile::{identifier, public_source, Channel};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -264,9 +264,24 @@ impl<'a> Publisher<'a> {
         .map(Some)
     }
 
+    /// The published path this snapshot holds a payload at, in either channel.
+    ///
+    /// A payload is published once, into the tree that owns it, so a caller that holds a
+    /// digest and nothing else has to ask both trees rather than assume one. The reviewed
+    /// tree is tried first because that is where every lock input and registry artifact is.
+    pub(super) fn payload_path(&self, digest: &Sha256Digest) -> Option<String> {
+        [Channel::Artifacts, Channel::Tools]
+            .into_iter()
+            .map(|channel| channel.path(digest))
+            .find(|path| self.entries.contains_key(path))
+    }
+
     pub(super) fn verify_cas(&self, digest: &Sha256Digest) -> Result<(), String> {
-        let path = format!("cas/{}", digest.sharded_path());
-        let blob = self.entries.get(&path).ok_or("retained closure is missing an original/input CAS blob; re-ingest the reviewed original before migration")?;
+        let path = self.payload_path(digest).ok_or("retained closure is missing an original/input CAS blob; re-ingest the reviewed original before migration")?;
+        let blob = self
+            .entries
+            .get(&path)
+            .ok_or("retained closure is missing an original/input CAS blob; re-ingest the reviewed original before migration")?;
         let temporary = self.staging.path().join("retained-original");
         let output = self
             .processes
@@ -554,8 +569,18 @@ impl<'a> Publisher<'a> {
         parse_tree(&self.run(&["ls-tree", "-rlz", tree], "storage tree inspection")?)
     }
 
+    /// The bytes a snapshot occupies, counted once per distinct Git object.
+    ///
+    /// A path is a name, not a copy: a manifest and its alias are two paths to one blob,
+    /// so summing per path charges the same bytes twice and would make the budget depend on
+    /// how many names a layout happens to give one payload. What the budget bounds is the
+    /// storage the tree occupies, which is what Git stores.
     pub(super) fn live_bytes(&self) -> u64 {
-        self.entries.values().map(|blob| blob.size).sum()
+        let mut sizes: BTreeMap<&str, u64> = BTreeMap::new();
+        for blob in self.entries.values() {
+            sizes.entry(blob.object.as_str()).or_insert(blob.size);
+        }
+        sizes.values().sum()
     }
 
     pub(super) fn history_bytes(&self) -> Result<u64, String> {

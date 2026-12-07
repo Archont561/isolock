@@ -133,7 +133,11 @@ fn stage_manifest(
         // and a manifest rather than refused. Everything below the ceiling keeps the
         // single-blob path, so no published generation changes shape here.
         let source = workspace.cas.path(&artifact.sha256);
-        let path = format!("cas/{}", artifact.sha256.sharded_path());
+        // A payload is published once, into the channel that owns it. Writing every
+        // reviewed artifact under `cas/` would give an executable two names for one blob
+        // as soon as the profile export republished it, and the live-tree budget counts
+        // paths, so the duplicate would be charged as bytes.
+        let path = artifact.channel_path();
         let size = fs::metadata(&source)
             .map_err(|_| "cannot inspect a verified CAS artifact for publication")?
             .len();

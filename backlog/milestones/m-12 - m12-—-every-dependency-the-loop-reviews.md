@@ -35,6 +35,7 @@ own output.
 
 - **ISO-51**: Derive the reviewed ingestion manifest from the locked plan - Done.
 - **ISO-52**: Publish an artifact above one Git blob as parts - Done.
+- **ISO-53**: Count a payload once and keep the path it was published at - Done.
 
 ## Status
 
@@ -54,5 +55,9 @@ decision about streaming a download, not about publishing what was ingested.
 
 The third gap is budget. A published generation is 958.2 MiB across 16,182 files against a
 `MAX_TREE_BYTES` of 1,500 MiB, so about one more generation fits before an epoch rollover
-is mandatory rather than optional. That is a policy question (how much history a generation
-keeps, when an epoch turns over) and neither ISO-51 nor ISO-52 settles it.
+is mandatory rather than optional. ISO-53 makes that arithmetic honest before it is acted on:
+one payload used to have two published paths and the live-tree budget charged both, so a
+generation's measured size depended on how many names a layout gave one blob. What remains
+open is the policy itself (how much history a generation keeps, when an epoch turns over,
+whether a successor is built incrementally), which is a decision to make against measured
+numbers rather than inside a task that fixes the counting.

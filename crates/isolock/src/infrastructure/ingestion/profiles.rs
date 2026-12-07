@@ -3,7 +3,8 @@
 use super::git::Publisher;
 use crate::application::ports::{ProcessRunner, ProfileSnapshot};
 use crate::infrastructure::profile_store;
-use std::collections::BTreeMap;
+use isolock_plan::profile::Channel;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -46,49 +47,20 @@ pub fn publish_profile(
     super::epoch::review(&mut publisher, None, None)?;
     publisher.pinned_source(source, commit)?;
     let files = files(&directory, &directory)?;
-    // Every original, including reviewed profile input files, must already exist
-    // in the pinned commit. Publishing a manifest cannot repair its locked history.
-    for (relative, path) in &files {
-        if !relative.starts_with("cas/") {
-            continue;
-        }
-        // An executable is published into cas/tools/, but a generation published
-        // before that split keeps every blob under cas/ and is immutable. Try the
-        // owning tree, then the pre-split one, and verify whichever is used against
-        // the pinned commit, so the older layout still resolves and a missing byte
-        // still fails.
-        let digest = isolock_cas::digest_file(path).map_err(|error| error.to_string())?;
-        // Each payload is looked up at its owning path and then at the pre-split one, and
-        // in each place either as one blob or as the shard set that replaces a blob too
-        // large to publish. The attempts fail closed: the last one reports the missing
-        // payload, naming the path it looked for.
-        let candidates = if relative.starts_with("cas/tools/") {
-            vec![relative.clone(), legacy_path(relative.as_str())]
-        } else {
-            vec![relative.clone()]
-        };
-        let verified = candidates.iter().any(|candidate| {
-            match publisher.verify_pinned_blob(commit, candidate, path) {
-                Ok(()) => true,
-                // A blob that is absent or different may still be present as a shard
-                // set, which is how a payload too large for one blob is published.
-                Err(_) => publisher
-                    .verify_pinned_shard_set(commit, candidate, &digest)
-                    .unwrap_or(false),
-            }
-        });
-        // Report the whole-blob check, which names the path it looked for: that is the
-        // error an operator sees when a payload was never published at all.
-        if !verified {
-            publisher.verify_pinned_blob(commit, relative.as_str(), path)?;
-        }
-    }
+    let published = verify_pinned_payloads(&publisher, commit, &files)?;
     let sharded = tempfile::tempdir().map_err(|_| "cannot stage sharded profile publication")?;
     for (relative, path) in files {
+        // An alias is republished even when it already exists: it is the mutable pointer
+        // this publication advances. A payload is not, because one payload has one
+        // published name and republishing it under a second or an older one is how a
+        // generation ends up charging the same bytes twice.
         let alias = relative.starts_with("plans/")
             && Path::new(&relative)
                 .extension()
                 .is_some_and(|extension| extension == "lock");
+        if !alias && published.contains(relative.as_str()) {
+            continue;
+        }
         // A payload above one Git blob was verified above as a shard set, so it is
         // republished the same way; writing it as one blob would fail the ceiling that
         // made it a shard set in the first place.
@@ -127,6 +99,85 @@ fn files(root: &Path, directory: &Path) -> Result<BTreeMap<String, PathBuf>, Str
         }
     }
     Ok(result)
+}
+
+/// Verifies every exported payload against the pinned commit, and returns the ones the
+/// pinned commit already carries.
+///
+/// A manifest cannot repair its own locked history, so every original behind it must
+/// already be in the pinned commit. The pinned commit is also the authority on where: a
+/// generation is copied as it was locked, not as this build would lay it out today, which
+/// is why the answer is a set of paths rather than a yes.
+///
+/// # Errors
+/// Returns a message naming the path it looked for when a payload is in none of them.
+fn verify_pinned_payloads(
+    publisher: &Publisher<'_>,
+    commit: &str,
+    files: &BTreeMap<String, PathBuf>,
+) -> Result<BTreeSet<String>, String> {
+    let mut published = BTreeSet::new();
+    let mut missing: Vec<(&String, &PathBuf)> = Vec::new();
+    for (relative, path) in files {
+        if !relative.starts_with("cas/") {
+            continue;
+        }
+        let digest = isolock_cas::digest_file(path).map_err(|error| error.to_string())?;
+        // The pinned commit decides where these bytes live, so every tree that could hold
+        // them is tried: the one the export chose, both channel trees, and the pre-split
+        // path an older generation used for an executable. The export and the generation
+        // can disagree legitimately — a digest is reviewed as an artifact and also locked
+        // as a seed, and the review is what published it — so finding it anywhere is what
+        // matters. Each candidate is tried as one blob or as the shard set that replaces a
+        // blob too large to publish, in one expression so no candidate is probed twice.
+        let mut candidates = [
+            relative.clone(),
+            Channel::Artifacts.path(&digest),
+            Channel::Tools.path(&digest),
+        ]
+        .into_iter()
+        .chain(
+            relative
+                .starts_with("cas/tools/")
+                .then(|| legacy_path(relative.as_str())),
+        )
+        .collect::<Vec<_>>();
+        candidates.dedup();
+        match candidates
+            .into_iter()
+            .any(|candidate| verify_pinned(publisher, commit, &candidate, path, &digest))
+        {
+            true => {
+                published.insert(relative.clone());
+            }
+            false => missing.push((relative, path)),
+        }
+    }
+    // Report the whole-blob check for the first payload that is nowhere: it names the
+    // path it looked for, which is the error an operator sees when nothing was published.
+    if let Some((relative, path)) = missing.first() {
+        publisher.verify_pinned_blob(commit, relative.as_str(), path)?;
+    }
+    Ok(published)
+}
+
+/// Whether a pinned payload is present at `candidate`, as one blob or as a shard set.
+///
+/// A blob that is absent or different may still be present as a shard set, which is how a
+/// payload too large for one blob is published.
+fn verify_pinned(
+    publisher: &Publisher<'_>,
+    commit: &str,
+    candidate: &str,
+    path: &Path,
+    digest: &isolock_cas::Sha256Digest,
+) -> bool {
+    match publisher.verify_pinned_blob(commit, candidate, path) {
+        Ok(()) => true,
+        Err(_) => publisher
+            .verify_pinned_shard_set(commit, candidate, digest)
+            .unwrap_or(false),
+    }
 }
 
 /// The pre-split path for an executable: the same sharded path without `tools/`.

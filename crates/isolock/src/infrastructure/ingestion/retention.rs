@@ -38,7 +38,12 @@ pub(super) fn closure(
     for digest in required {
         let digest = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
         publisher.verify_cas(&digest)?;
-        paths.insert(format!("cas/{}", digest.sharded_path()));
+        // Retention keeps the path the payload was published at, so a retained closure is
+        // the source tree minus what the reviewed policy drops, not a re-layout of it.
+        let published = publisher
+            .payload_path(&digest)
+            .ok_or("retained closure is missing an original/input CAS blob; re-ingest the reviewed original before migration")?;
+        paths.insert(published);
         let mut found = false;
         for (path, artifact) in records
             .iter()
@@ -200,7 +205,9 @@ fn verify_storage(
     }
     for digest in manifest.reachable_blobs() {
         let digest = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
-        let path = format!("cas/{}", digest.sharded_path());
+        let path = publisher
+            .payload_path(&digest)
+            .ok_or("retained profile is missing original/input bytes in the source snapshot")?;
         let blob = publisher
             .entries
             .get(&path)

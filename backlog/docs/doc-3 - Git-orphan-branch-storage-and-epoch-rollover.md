@@ -23,7 +23,9 @@ CAS sharding library. See the [ingestion guide](../../docs/content/docs/ingestio
 3. **Reviewed raw snapshot:** the exact format marker, regular `cas/sha256` originals,
    immutable ingestion records/batches, and metadata-preserving `plan.json` are published.
    An original above 95 MiB is published as `.partNNN` parts plus a `.shards.json` manifest,
-   verified against that manifest before the commit that carries it.
+   verified against that manifest before the commit that carries it. A payload has exactly
+   one published path: a reviewed artifact is published where its review record says, and a
+   profile publication adds a payload only when the generation does not already carry it.
    Profile publication separately adds verified immutable manifests and aliases. Existing
    unmarked, code-tree, unsafe-mode, or legacy-sharded trees are not automatically adopted.
 4. **Linear non-force audit:** subjects use `chore(deps): add REGISTRY/NAME==VERSION` or
@@ -49,7 +51,10 @@ ceiling but does not claim a cumulative-history limit.
 `max-history-bytes` (each at most 1,500 MiB), and explicit `retain-batches` and
 `retain-manifests` digest lists. The CLI never invents these values or updates a stale pin.
 
-- **Live tree:** sum sizes per snapshot path, including duplicate alias/object bytes.
+- **Live tree:** sum of blob sizes, once per distinct Git object. A path is a name for a
+  blob, not another copy of it: a manifest and its alias, or a payload with a second name,
+  are one object and are counted once. The same rule applies to an orphan successor, whose
+  live and history sets are identical because it has no parents.
 - **Cumulative history:** sum distinct reachable Git blob objects across the complete
   source epoch history plus the proposed tree. Superseded/deleted blob versions still count.
 

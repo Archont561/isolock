@@ -254,8 +254,9 @@ profile-specific `gc --root` is supplied. Their blobs join the durable shared-CA
 registration. A damaged, misnamed, or unsafe ingestion object stops GC. Automatic retirement of reviews or stale workspace registrations is not implemented.
 
 Git publication splits an original over 95 MiB into `.partNNN` files plus a `.shards.json`
-manifest, and rejects live snapshot trees over 1,500 MiB. Without an epoch policy, the latter
-is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
+manifest, and rejects live snapshot trees over 1,500 MiB. A payload has one published path,
+so the live-tree total counts each blob once rather than once per name it has. Without an
+epoch policy, that total is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
 additionally budgets reachable blob history per active epoch, not total archived storage.
 `ingest`'s own acquisition path still refuses an original above 95 MiB, because acquiring a
 large original is a separate decision from publishing one. Automatic conversion of

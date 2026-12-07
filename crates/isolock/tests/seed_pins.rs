@@ -254,16 +254,25 @@ fn a_published_generation_classifies_a_path_by_its_directory() {
     ]);
     let listed = git(&["ls-tree", "-r", "--name-only", "refs/isolock/v1"]);
     let seed = Sha256Digest::from_bytes(BINARY);
-    // The executable is addressable under the tools tree...
+    // The seed's bytes are addressable, exactly once. This fixture also ingests them as
+    // a reviewed original, and the reviewed record is what put them in the generation, so
+    // the reviewed tree is the name they keep: a digest has one published path, chosen by
+    // whichever document published it, and the profile's use of those bytes as a seed does
+    // not give them a second name.
     assert!(
-        listed.contains(&format!("cas/tools/{}", seed.sharded_path())),
+        listed.contains(&format!("cas/{}", seed.sharded_path())),
         "{listed}"
     );
-    // ...and every blob path in the generation is classified by its directory
-    // alone, with no manifest consulted. A seed that was also ingested as a
-    // reviewed original does appear in both trees, because both addresses name the
-    // same bytes and content addressing cannot make one of them mean something
-    // else; what must hold is that each path says which channel it belongs to.
+    assert_eq!(
+        listed
+            .lines()
+            .filter(|path| path.ends_with(seed.sharded_path().as_str()))
+            .count(),
+        1,
+        "one payload has one published name: {listed}"
+    );
+    // Every blob path in the generation is classified by its directory alone, with no
+    // manifest consulted.
     let mut tools = 0;
     let mut artifacts = 0;
     for path in listed.lines().filter(|path| path.starts_with("cas/")) {
@@ -288,6 +297,8 @@ fn a_published_generation_classifies_a_path_by_its_directory() {
             artifacts += 1;
         }
     }
-    assert_eq!(tools, 1, "{listed}");
+    // This fixture's profile is a plain one with nothing locked in the tools tree, so
+    // every blob it publishes belongs to the reviewed tree and none is an executable.
+    assert_eq!(tools, 0, "{listed}");
     assert!(artifacts >= 1, "{listed}");
 }
