@@ -180,6 +180,39 @@ pub(crate) fn locked_graph<S: PlanStore>(
     store.graph(expected)
 }
 
+/// Appends the dispatch commands that would publish `absent`, or why none can.
+///
+/// The operator's next step is a dispatch, and the drift report is where they learn the
+/// profile cannot be published. Withholding the command that publishes it left them
+/// assembling several hundred package arguments by hand, so the report names the remedy as
+/// well as the symptom. The formatter is the one the legacy path already uses, so an unsafe
+/// package name or a registry the workflow does not declare is still refused here rather
+/// than emitted and rejected later.
+///
+/// A closure no command can express is still a drift failure, and saying so is more useful
+/// than a silent omission: the operator needs to know the remedy is unavailable, not absent.
+pub(crate) fn append_dispatch_commands(report: &mut String, absent: &[PlannedArtifact]) {
+    use std::fmt::Write as _;
+    match format_dispatch_commands(absent) {
+        Ok(commands) if !commands.is_empty() => {
+            report.push_str(
+                "Publish them with the dispatch workflow, after reviewing and committing \
+                 isolock.ingest.json. No registry resolution is performed.\nDispatch commands:\n",
+            );
+            for command in commands {
+                let _ = writeln!(report, "{command}");
+            }
+        }
+        Ok(_) => {}
+        Err(reason) => {
+            let _ = writeln!(
+                report,
+                "No dispatch command can express this closure: {reason}"
+            );
+        }
+    }
+}
+
 /// Whether a planned artifact is imported as a reviewed original rather than provisioned.
 fn dispatchable(artifact: &ProfileArtifact) -> Option<&ProfileArtifact> {
     match artifact.kind {
@@ -253,26 +286,7 @@ pub(crate) fn require_present<S: PlanStore>(
     // the symptom. The formatter is the one the legacy path already uses, so an unsafe package
     // name or a registry the workflow does not declare is still refused here rather than
     // emitted and rejected later.
-    match format_dispatch_commands(&absent) {
-        Ok(commands) if !commands.is_empty() => {
-            report.push_str(
-                "Publish them with the dispatch workflow, after reviewing and committing \
-                 isolock.ingest.json. No registry resolution is performed.\nDispatch commands:\n",
-            );
-            for command in commands {
-                let _ = writeln!(report, "{command}");
-            }
-        }
-        Ok(_) => {}
-        Err(reason) => {
-            // A publication that cannot be dispatched is still a drift failure, and the
-            // reason is more useful than a silent omission.
-            let _ = writeln!(
-                report,
-                "No dispatch command can express this closure: {reason}"
-            );
-        }
-    }
+    append_dispatch_commands(&mut report, &absent);
     Err(ConfigurationError::new(report.trim_end().to_owned()))
 }
 
