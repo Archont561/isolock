@@ -49,9 +49,22 @@ pub fn publish_profile(
     // Every original, including reviewed profile input files, must already exist
     // in the pinned commit. Publishing a manifest cannot repair its locked history.
     for (relative, path) in &files {
-        if relative.starts_with("cas/") {
-            publisher.verify_pinned_blob(commit, relative, path)?;
+        if !relative.starts_with("cas/") {
+            continue;
         }
+        // An executable is published into cas/tools/, but a generation published
+        // before that split keeps every blob under cas/ and is immutable. Try the
+        // owning tree, then the pre-split one, and verify whichever is used against
+        // the pinned commit, so the older layout still resolves and a missing byte
+        // still fails.
+        if relative.starts_with("cas/tools/")
+            && publisher
+                .verify_pinned_blob(commit, &legacy_path(relative), path)
+                .is_ok()
+        {
+            continue;
+        }
+        publisher.verify_pinned_blob(commit, relative, path)?;
     }
     for (relative, path) in files {
         let alias = relative.starts_with("plans/")
@@ -86,4 +99,12 @@ fn files(root: &Path, directory: &Path) -> Result<BTreeMap<String, PathBuf>, Str
         }
     }
     Ok(result)
+}
+
+/// The pre-split path for an executable: the same sharded path without `tools/`.
+fn legacy_path(relative: &str) -> String {
+    match relative.strip_prefix("cas/tools/") {
+        Some(rest) => format!("cas/{rest}"),
+        None => relative.to_owned(),
+    }
 }

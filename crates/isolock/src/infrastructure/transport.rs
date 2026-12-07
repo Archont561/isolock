@@ -4,7 +4,7 @@ use crate::application::ports::{BlobStore, ProcessRequest, ProcessRunner, UseCas
 use crate::configuration::{ConfigurationError, Storage, Transport};
 use crate::infrastructure::profile_store;
 use isolock_cas::{FileStore, Sha256Digest};
-use isolock_plan::profile::{canonical_digest, ProfileManifest, StorageIdentity};
+use isolock_plan::profile::{canonical_digest, Channel, ProfileManifest, StorageIdentity};
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -179,34 +179,49 @@ impl Snapshot {
         processes: &dyn ProcessRunner,
         store: &mut dyn BlobStore,
         digest: &Sha256Digest,
+        channel: Channel,
     ) -> Result<bool, String> {
         if store.holds(digest).map_err(String::from)? {
             return Ok(false);
         }
         match self {
             Self::Directory(root) => {
-                let source = FileStore::new(root.join("cas"));
-                if !source.verified(digest).map_err(|error| error.to_string())? {
-                    return Err(format!("source is missing artifact {}", digest.as_str()));
-                }
+                // A digest is stored in exactly one channel, so a miss in the owning
+                // tree is a miss everywhere rather than a reason to search the other.
+                // The bytes are re-hashed before they are trusted: a path name is not
+                // evidence that the file there is the artifact.
+                let source = directory_blob(root, digest, channel)
+                    .filter(|path| {
+                        isolock_cas::digest_file(path).is_ok_and(|found| found == *digest)
+                    })
+                    .ok_or_else(|| format!("source is missing artifact {}", digest.as_str()))?;
                 store
-                    .put_file(digest, &source.path(digest))
+                    .put_file(digest, &source)
                     .map(|()| true)
                     .map_err(String::from)
             }
             Self::Git { repository, commit } => {
                 // The blob streams straight from Git into CAS, so a large artifact is
                 // never buffered whole.
+                //
+                // An executable is read from its own channel, falling back to the
+                // pre-split tree: generations published before the split keep every
+                // blob under cas/ and are immutable. A reviewed artifact never falls
+                // back, because nothing was ever stored anywhere else for it.
                 let mut result = Ok(());
+                let path = if channel == Channel::Tools
+                    && !git_object(processes, repository, commit, &channel.path(digest))
+                {
+                    format!("cas/{}", digest.sharded_path())
+                } else {
+                    channel.path(digest)
+                };
                 let output = processes
                     .run_streaming(
                         &ProcessRequest::new("git")
                             .argument("-C")
                             .argument(repository.to_string_lossy())
-                            .arguments([
-                                "show".to_owned(),
-                                format!("{commit}:cas/{}", digest.sharded_path()),
-                            ]),
+                            .arguments(["show".to_owned(), format!("{commit}:{path}")]),
                         &mut |stream| {
                             let stream = stream.ok_or("Git blob stream is unavailable")?;
                             result = store.put_reader(digest, stream).map_err(String::from);
@@ -279,9 +294,9 @@ pub fn fetch_blobs(
     manifests: &BTreeMap<String, ProfileManifest>,
 ) -> Result<usize, String> {
     let mut count = 0;
-    for digest in profile_store::reachable(manifests) {
+    for (digest, channel) in profile_store::reachable_channels(manifests) {
         let digest = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
-        if source.copy_blob(processes, workspace, &digest)? {
+        if source.copy_blob(processes, workspace, &digest, channel)? {
             count += 1;
         }
     }
@@ -297,12 +312,15 @@ pub fn export(
     manifests: &BTreeMap<String, ProfileManifest>,
     output: &Path,
 ) -> Result<(), String> {
-    let store = FileStore::new(output.join("cas"));
-    for digest in profile_store::reachable(manifests) {
+    // Each digest is written into the channel that owns it, so the exported tree
+    // already has the layout a published generation has: reviewed artifacts under
+    // cas/ and executables under cas/tools/.
+    for (digest, channel) in profile_store::reachable_channels(manifests) {
         let digest = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
         if !workspace.holds(&digest).map_err(String::from)? {
             return Err("cannot export a profile with missing artifacts".into());
         }
+        let store = FileStore::new(output.join("cas").join(channel.directory()));
         store
             .put_file(&digest, &workspace.path_of(&digest).map_err(String::from)?)
             .map_err(|error| error.to_string())?;
@@ -339,4 +357,35 @@ pub fn graph_for(
     digest: &Sha256Digest,
 ) -> UseCaseResult<BTreeMap<String, ProfileManifest>> {
     fetch_graph(processes, workspace, source, digest).map_err(ConfigurationError::new)
+}
+
+/// The path of a digest inside a directory source, whichever layout it uses.
+///
+/// A published generation keeps reviewed artifacts under `cas/` and executables
+/// under `cas/tools/`. A bare CAS directory — what `profile export` writes and what
+/// a local restore reads — has no naming layer at all and stores every digest under
+/// `sha256/`, so both layouts are accepted and neither is guessed.
+fn directory_blob(root: &Path, digest: &Sha256Digest, channel: Channel) -> Option<PathBuf> {
+    [
+        root.join(channel.path(digest)),
+        root.join(digest.sharded_path()),
+    ]
+    .into_iter()
+    .find(|path| path.is_file())
+}
+
+/// Whether a path exists in a pinned commit.
+///
+/// Used only to choose between the owning tree and the pre-split one; the bytes are
+/// streamed afterwards either way, so a wrong answer costs a retry and never a
+/// silently different object.
+fn git_object(processes: &dyn ProcessRunner, repository: &Path, commit: &str, path: &str) -> bool {
+    processes
+        .run(
+            &ProcessRequest::new("git")
+                .argument("-C")
+                .argument(repository.to_string_lossy())
+                .arguments(["cat-file", "-e", &format!("{commit}:{path}")]),
+        )
+        .is_ok_and(|output| output.code == Some(0))
 }

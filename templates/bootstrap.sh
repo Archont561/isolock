@@ -105,8 +105,23 @@ profile_bootstrap() {
         seen="$seen$name "
         case "$filename" in ''|.|..|*[!A-Za-z0-9._+-]*) fail 'invalid seed filename';; esac
         first=$(printf '%.2s' "$digest"); rest=${digest#??}; second=$(printf '%.2s' "$rest")
-        blob=cas/sha256/$first/$second/$digest
-        read_source "$blob" "$work/archive"
+        # An executable lives in its own channel. A generation published before the
+        # split keeps every blob under cas/, so the pre-split path is the fallback;
+        # the bytes are verified either way and the layout never decides trust.
+        blob=cas/tools/sha256/$first/$second/$digest
+        if [ "$remote" -eq 1 ]; then
+            # A missing object is detected by asking the commit, not by reading and
+            # discarding a diagnostic: a real failure must still be reported.
+            if git -C "$project_root" cat-file -e "$storage_commit:$blob" 2>/dev/null; then
+                :
+            else
+                blob=cas/sha256/$first/$second/$digest
+            fi
+            read_source "$blob" "$work/archive"
+        else
+            blob=cas/sha256/$first/$second/$digest
+            read_source "$blob" "$work/archive"
+        fi
         verify "$digest" "$work/archive"
         case "$format" in
             raw) [ "$entry" = - ] || fail 'raw seed entry must be a dash'; executable=$work/archive;;

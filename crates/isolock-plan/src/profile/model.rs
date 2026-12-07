@@ -139,6 +139,70 @@ pub enum ArtifactKind {
     Javascript,
 }
 
+/// Which of the two storage channels holds a manifest blob.
+///
+/// Reviewed artifacts are files a reviewer pinned in `isolock.toml`: registry
+/// packages, vendored trees, wheelhouses, and the lock inputs' originals. Seeds
+/// and runtimes are executables obtained from somewhere other than a registry
+/// and executed to produce a plan.
+///
+/// They have different provenance, different consumers, and different review
+/// obligations, so they live under different top-level directories. The split is
+/// a namespace inside one generation, not a second reference: one
+/// non-force `git push --atomic` still publishes both, so there is no window in
+/// which a generation names bytes the other channel has not received.
+///
+/// The directory is the discriminator, so a reviewer reading a storage tree can
+/// classify a path without decoding a manifest: everything under `cas/tools/` is
+/// executable, everything under `cas/` is a reviewed artifact.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    /// Reviewed artifacts and lock inputs: the `cas/` tree.
+    Artifacts,
+    /// Seeds and runtimes: the `cas/tools/` tree.
+    Tools,
+}
+
+impl Channel {
+    /// The relative directory this channel stores blobs under, for the digest's sharded path.
+    ///
+    /// Returns the directory only, so callers own the join and a path can never be
+    /// assembled here from an unvalidated string.
+    #[must_use]
+    pub fn directory(self) -> &'static str {
+        match self {
+            Self::Artifacts => "",
+            Self::Tools => "tools/",
+        }
+    }
+
+    /// The storage-relative path for one digest in this channel.
+    ///
+    /// # Errors
+    /// Returns an error when the sharded path is not under this channel, which can
+    /// only happen if a caller hand-built one.
+    pub fn path(self, digest: &Sha256Digest) -> String {
+        format!("cas/{}{}", self.directory(), digest.sharded_path())
+    }
+}
+
+/// The channel that owns an artifact.
+///
+/// Only seeds and runtimes are executed rather than linked, and only they are
+/// obtained outside a registry, which is why they are the two kinds here.
+impl Artifact {
+    #[must_use]
+    pub fn channel(&self) -> Channel {
+        match self.kind {
+            ArtifactKind::Seed | ArtifactKind::Runtime => Channel::Tools,
+            ArtifactKind::Conda
+            | ArtifactKind::Cargo
+            | ArtifactKind::Wheel
+            | ArtifactKind::Javascript => Channel::Artifacts,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
 pub struct Artifact {
@@ -213,6 +277,23 @@ impl ProfileManifest {
             .chain(self.artifacts.iter().map(|artifact| &artifact.digest))
             .map(|digest| digest.as_str().to_owned())
             .collect()
+    }
+
+    /// Every reachable blob with the channel that owns it.
+    ///
+    /// Transport, publication, and retention all need the digest *and* the tree it
+    /// lives in, and deriving the channel independently in each of them is how the
+    /// two would drift apart. Lock inputs are always reviewed artifacts.
+    #[must_use]
+    pub fn reachable_channels(&self) -> std::collections::BTreeMap<String, Channel> {
+        let mut channels = std::collections::BTreeMap::new();
+        for digest in self.inputs.values() {
+            channels.insert(digest.as_str().to_owned(), Channel::Artifacts);
+        }
+        for artifact in &self.artifacts {
+            channels.insert(artifact.digest.as_str().to_owned(), artifact.channel());
+        }
+        channels
     }
 
     /// Validate schema, specification, immutable storage, paths, and recorded digests.

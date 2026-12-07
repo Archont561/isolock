@@ -384,3 +384,109 @@ fn bootstrap_remote_mode_fetches_the_generation_the_script_names() {
         .join(COMMAND_NAME)
         .is_file());
 }
+
+#[test]
+#[allow(clippy::too_many_lines)] // One fixture, one claim: the script must find the channel.
+fn a_seed_that_exists_only_in_the_tools_channel_is_bootstrapped() {
+    // Executables now live under cas/tools/. A generation may hold a seed there and
+    // nowhere else — that is the point of a separate channel — so the generated
+    // script must find it without a prior `sync` populating anything locally.
+    let fixture = Fixture::new();
+    let storage = fixture.temp_root.join("storage");
+    let remote = fixture.temp_root.join("remote.git");
+    fs::create_dir_all(&storage).expect("creates storage worktree");
+    let seed = b"#!/bin/sh\nprintf 'tools-only seed ran\\n'\n";
+    let digest = Sha256Digest::from_bytes(seed);
+    let sharded = format!("cas/tools/{}", digest.sharded_path());
+    let blob = storage.join(&sharded);
+    fs::create_dir_all(blob.parent().expect("blob has a parent")).expect("creates blob directory");
+    fs::write(&blob, seed).expect("writes the seed into its channel");
+    // The reviewed manifest and the seed manifest the generator writes, in the exact
+    // format the script parses.
+    let manifest = serde_json::to_vec(&serde_json::json!({"schema-version": 1})).expect("builds");
+    let manifest_digest = Sha256Digest::from_bytes(&manifest);
+    let object = storage.join(format!("plans/objects/{}.json", manifest_digest.as_str()));
+    fs::create_dir_all(object.parent().expect("object has a parent")).expect("creates plans");
+    fs::write(&object, &manifest).expect("writes the manifest object");
+    fs::create_dir_all(storage.join("plans")).expect("creates plans directory");
+    fs::write(storage.join("plans/default-linux-64.lock"), &manifest)
+        .expect("writes the manifest alias");
+    git(
+        &storage,
+        &["init", "--quiet", "--initial-branch=isolock/v1"],
+    );
+    git(&storage, &["config", "user.name", "channel"]);
+    git(
+        &storage,
+        &["config", "user.email", "channel@example.invalid"],
+    );
+    git(&storage, &["add", "--all"]);
+    git(&storage, &["commit", "--quiet", "-m", "generation"]);
+    let output = Command::new("git")
+        .args([
+            "init",
+            "--quiet",
+            "--bare",
+            remote.to_str().expect("remote path is UTF-8"),
+        ])
+        .output()
+        .expect("creates the bare remote");
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    git(
+        &storage,
+        &[
+            "remote",
+            "add",
+            "origin",
+            remote.to_str().expect("remote path is UTF-8"),
+        ],
+    );
+    git(
+        &storage,
+        &["push", "--quiet", "origin", "HEAD:refs/heads/isolock/v1"],
+    );
+
+    fs::create_dir_all(fixture.root.join(".isolock/seeds")).expect("creates the seed directory");
+    fs::write(
+        fixture.root.join(".isolock/seeds/default-linux-64.manifest"),
+        format!(
+            "manifest default {} linux-64 {} -\nseed isolock {} isolock - raw\nreference isolock/v1 -\n",
+            manifest_digest.as_str(),
+            Sha256Digest::from_bytes(&manifest).as_str(),
+            digest.as_str()
+        ),
+    )
+    .expect("writes the seed manifest");
+    git(&fixture.root, &["init", "--quiet"]);
+    git(
+        &fixture.root,
+        &[
+            "remote",
+            "add",
+            "origin",
+            remote.to_str().expect("remote path is UTF-8"),
+        ],
+    );
+
+    let output = fixture.run(&["--profile", "default", "--platform", "linux-64", "--remote"]);
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // The seed executes and then the real sync is attempted; that second step fails
+    // because this fixture publishes no plan for it to sync, and reaching it proves
+    // the seed was fetched and verified first.
+    assert!(
+        text.contains("tools-only seed ran"),
+        "the seed in cas/tools was not fetched: {text}"
+    );
+    assert!(
+        !text.contains("selected source object is missing"),
+        "the script must not look for an executable in the reviewed tree only: {text}"
+    );
+}

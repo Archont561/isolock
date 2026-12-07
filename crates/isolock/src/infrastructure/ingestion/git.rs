@@ -612,6 +612,9 @@ fn allowed_path(path: &str) -> bool {
         return true;
     }
     if let Some(relative) = path.strip_prefix("cas/") {
+        // Executables live one level down, under cas/tools/, so either prefix is a
+        // valid sharded path and anything deeper is not.
+        let relative = relative.strip_prefix("tools/").unwrap_or(relative);
         return relative
             .rsplit('/')
             .next()

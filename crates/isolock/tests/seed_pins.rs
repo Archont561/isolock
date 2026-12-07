@@ -192,3 +192,102 @@ fn the_derived_block_validates_as_written() {
         text(&check)
     );
 }
+
+#[test]
+#[allow(clippy::too_many_lines)] // One publication, one claim: the tree classifies itself.
+fn a_published_generation_classifies_a_path_by_its_directory() {
+    // The point of the split is that a reviewer can look at a storage tree and say
+    // what a blob is without decoding a manifest, so the assertion is made against
+    // a generation that was actually published rather than against the model.
+    let project = Project::new();
+    project.ok(&["ingest", "--artifacts", "originals"]);
+
+    let remote = project.root().join("remote.git");
+    let git = |arguments: &[&str]| {
+        let output = Command::new("git")
+            .args(arguments)
+            .current_dir(project.root())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    git(&["init", "--quiet", "--bare", remote.to_str().unwrap()]);
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    git(&["config", "user.name", "channel test"]);
+    git(&["config", "user.email", "channel@example.invalid"]);
+    git(&["remote", "add", "origin", remote.to_str().unwrap()]);
+    let config = project.root().join("isolock.toml");
+    fs::write(
+        &config,
+        format!(
+            "[storage]\nsource = \"{}\"\ntransport = \"git\"\n\n{}",
+            remote.display(),
+            fs::read_to_string(&config)
+                .unwrap()
+                .split_once("\n\n")
+                .map(|(_, rest)| rest)
+                .unwrap_or_default()
+        ),
+    )
+    .unwrap();
+
+    // Reviewed originals are published first, because a plan locks the payload
+    // generation it observed; the profile publication then adds the export tree on
+    // top of that same commit.
+    project.ok(&["push", "--manifest", "isolock.ingest.json"]);
+    project.ok(&["plan", "--profile", "default", "--platform", "linux-64"]);
+    project.ok(&["push", "--profile", "default", "--platform", "linux-64"]);
+    // Read the published generation from the remote, not from anything the
+    // publisher left behind locally.
+    git(&[
+        "fetch",
+        "--quiet",
+        "--depth=1",
+        "origin",
+        "refs/heads/isolock/v1:refs/isolock/v1",
+    ]);
+    let listed = git(&["ls-tree", "-r", "--name-only", "refs/isolock/v1"]);
+    let seed = Sha256Digest::from_bytes(BINARY);
+    // The executable is addressable under the tools tree...
+    assert!(
+        listed.contains(&format!("cas/tools/{}", seed.sharded_path())),
+        "{listed}"
+    );
+    // ...and every blob path in the generation is classified by its directory
+    // alone, with no manifest consulted. A seed that was also ingested as a
+    // reviewed original does appear in both trees, because both addresses name the
+    // same bytes and content addressing cannot make one of them mean something
+    // else; what must hold is that each path says which channel it belongs to.
+    let mut tools = 0;
+    let mut artifacts = 0;
+    for path in listed.lines().filter(|path| path.starts_with("cas/")) {
+        let rest = path.strip_prefix("cas/").expect("checked above");
+        let (channel, sharded) = match rest.strip_prefix("tools/") {
+            Some(sharded) => ("tools", sharded),
+            None => ("artifact", rest),
+        };
+        // A path is one of the two only if the remainder is exactly a sharded
+        // digest, so no third kind can hide in the tree.
+        let parts: Vec<_> = sharded.split('/').collect();
+        assert_eq!(parts.len(), 4, "unclassifiable path: {path}");
+        assert_eq!(parts[0], "sha256", "{path}");
+        assert_eq!(parts[3].len(), 64, "{path}");
+        assert!(
+            parts[3].starts_with(&format!("{}{}", parts[1], parts[2])),
+            "{path}"
+        );
+        if channel == "tools" {
+            tools += 1;
+        } else {
+            artifacts += 1;
+        }
+    }
+    assert_eq!(tools, 1, "{listed}");
+    assert!(artifacts >= 1, "{listed}");
+}

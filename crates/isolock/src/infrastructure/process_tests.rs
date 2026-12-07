@@ -155,7 +155,12 @@ fn a_git_blob_streams_into_the_store_without_buffering() {
     let digest = Sha256Digest::from_bytes(b"expected");
 
     let copied = snapshot
-        .copy_blob(&processes, &mut blob_store, &digest)
+        .copy_blob(
+            &processes,
+            &mut blob_store,
+            &digest,
+            isolock_plan::profile::Channel::Artifacts,
+        )
         .expect("blob streamed");
     assert!(copied);
     assert_eq!(blob_store.bytes, b"streamed artifact bytes");
@@ -178,7 +183,12 @@ fn a_missing_git_blob_is_reported_after_the_stream_closes() {
     };
 
     let error = snapshot
-        .copy_blob(&processes, &mut blob_store, &Sha256Digest::from_bytes(b"x"))
+        .copy_blob(
+            &processes,
+            &mut blob_store,
+            &Sha256Digest::from_bytes(b"x"),
+            isolock_plan::profile::Channel::Artifacts,
+        )
         .expect_err("missing blob");
     assert!(error.starts_with("Git source is missing or cannot read artifact"));
 }
