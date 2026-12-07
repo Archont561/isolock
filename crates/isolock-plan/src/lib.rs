@@ -229,10 +229,14 @@ fn is_safe_package_name(registry: Registry, value: &str) -> bool {
 }
 
 fn is_safe_identifier(value: &str) -> bool {
+    // A leading underscore is a legitimate package name, not a shell hazard: conda-forge
+    // ships `_openmp_mutex` and `_libgcc_mutex` in every Linux solve, and this predicate
+    // is about what can be passed as one argv entry, not about style. Refusing it made a
+    // real conda closure unexpressible as a dispatch command.
     value
         .bytes()
         .next()
-        .is_some_and(|byte| byte.is_ascii_alphanumeric())
+        .is_some_and(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
         && value
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
