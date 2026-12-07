@@ -83,3 +83,23 @@ assertion, so that is how they were met.
 One limit found and not papered over: `ingest` accepts originals up to 95 MiB, so the 221 MB
 debug binary cannot be the seed. That is a pre-existing bound with its own message and is
 unrelated to this task; the loop was proven with the 17 MB release binary.
+
+### Correction at M-11 close
+
+One step of that loop still needed a hand edit, and the milestone's exit criterion forbids it.
+`init` pinned the running executable in `isolock.toml` but wrote `"artifacts": []` to
+`isolock.ingest.json`, so `ingest` rejected the manifest it had just been given
+(`reviewed ingestion manifest contains no artifacts`) and the project could not move from `init` to
+`plan` without a reviewer typing the digest `init` had already computed.
+
+The empty template was defensible when the seed pin was the only generated value, because a template
+that invents an artifact is worse than an empty one. It stopped being defensible once `init` computed
+the seed's digest, filename, and source: writing that record into the manifest restates a fact the
+command already holds rather than guessing one, and it is the same bytes the configuration seeds
+from. `init` now writes the seed record to both files, `init_then_ingest_needs_no_hand_edited_manifest`
+holds it, and restoring the empty template fails exactly that test.
+
+Verified on a release build in an empty directory: `init`, `ingest --artifacts originals` with no
+edit to any generated file, `plan`, `seed-manifest`, `bootstrap.sh`, and `exec` each succeeded with no
+selectors given. The 95 MiB ingest bound is unrelated and still applies; the 17 MB release binary is
+the seed, and the 221 MB debug binary is not.

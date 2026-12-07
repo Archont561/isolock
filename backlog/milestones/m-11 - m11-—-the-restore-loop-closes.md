@@ -70,9 +70,22 @@ bytes; the repair is to make vouching possible for local files, not to stop aski
 - **ISO-47**: Derive seed pins for a platform - Done.
 - **ISO-48**: Infer the profile and platform a command targets - Done.
 - **ISO-49**: Generate bootstrap that fetches the configured generation - Done.
-- **ISO-50**: Separate the executable channel inside the generation.
+- **ISO-50**: Separate the executable channel inside the generation - Done.
 
 ## Status
+
+**Closed 2026-12-07.** Every task is Done. The loop runs end to end on a release build in an
+empty directory, with no selectors and no hand-edited generated file: `init`, `ingest`,
+`plan`, `seed-manifest`, `bootstrap.sh`, `exec`.
+
+Each exit criterion was checked against a build rather than by inspection. A single-profile
+project runs without `--profile`; a multi-profile one fails naming its candidates; a seed pin
+is derived by `seed-pins` from verified bytes; a generated `bootstrap.sh` fetches the
+generation its project locks, including a seed that exists only in the executable channel.
+
+One criterion failed on the first honest attempt and is fixed rather than recorded. `init`
+wrote an empty reviewed manifest, so `ingest` rejected the file `init` had just written and a
+reviewer had to type a digest the command already knew. ISO-46 carries the correction.
 
 Registered 2026-12-06 from tracing the loop in an empty repository against a fresh build.
 

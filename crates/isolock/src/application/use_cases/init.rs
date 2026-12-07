@@ -1,9 +1,15 @@
-//! Scaffold a minimal, valid starting point: typed configuration and a pinned template.
+//! Scaffold a minimal, valid starting point: typed configuration and a reviewed manifest.
 //!
 //! Nothing here invents a pin. A digest identifies bytes a reviewer holds, so a generated
 //! digest would be a placeholder, and ISO-32 exists precisely so that placeholders cannot
-//! pass the gates. The template therefore carries only those fields whose *shape* is known
-//! before review, and names the rest as instructions.
+//! pass the gates. The one artifact `init` can name truthfully is the running executable,
+//! because its digest is computed over bytes that are on disk right now.
+//!
+//! That seed record appears in both reviewed files, and it must, because each states a
+//! different fact about the same bytes: the configuration says what the profile is seeded
+//! with, and the manifest says which originals `ingest` may import. Writing only the first
+//! left a project that could not complete `init` -> `ingest` without hand-editing a
+//! generated file, which is the step M-11 exists to remove.
 
 use isolock_cas::Sha256Digest;
 use std::fmt::Write as _;
@@ -64,7 +70,7 @@ impl SeedPin {
     }
 }
 
-/// Writes the starting configuration and a manifest template.
+/// Writes the starting configuration and the reviewed manifest for the running executable.
 ///
 /// # Errors
 /// Returns a message when the project directory is unusable, a target exists and `force`
@@ -78,7 +84,7 @@ pub fn init_project(
 ) -> Result<InitOutcome, String> {
     let targets = [
         (CONFIG_FILE, configuration(profile, platform, seed)),
-        (MANIFEST_FILE, manifest()),
+        (MANIFEST_FILE, manifest(seed)),
     ];
     let mut outcome = InitOutcome {
         written: Vec::new(),
@@ -141,14 +147,22 @@ fn configuration(profile: &str, platform: &str, seed: &SeedPin) -> String {
     text
 }
 
-/// The manifest template: shape, never values.
-fn manifest() -> String {
-    r#"{
-  "schema-version": 1,
-  "artifacts": []
-}
-"#
-    .to_owned()
+/// The reviewed manifest: the running executable, which is the one pin backed by bytes
+/// the project already has. It is stated rather than guessed, and it is the same record
+/// the configuration seeds from, so `ingest` can import the bytes `init` pinned.
+fn manifest(seed: &SeedPin) -> String {
+    // Rendered by hand for the same reason the configuration is: the output must be
+    // stable and reviewable, and a pretty-printer that changed its mind between serde
+    // versions would silently rewrite a reviewed file. Every interpolated value is a
+    // digest, a version, or a path `init` computed itself; the filename is the only one
+    // that could carry a quote, so it is escaped as JSON requires.
+    format!(
+        "{{\n  \"schema-version\": 1,\n  \"artifacts\": [\n    {{\n      \"registry\": \"generic\",\n      \"name\": \"isolock\",\n      \"version\": \"{version}\",\n      \"sha256\": \"{digest}\",\n      \"filename\": \"{filename}\",\n      \"source\": \"{source}\"\n    }}\n  ]\n}}\n",
+        version = env!("CARGO_PKG_VERSION"),
+        digest = seed.digest.as_str(),
+        filename = seed.filename.replace('"', "\\\""),
+        source = seed.source.replace('"', "\\\""),
+    )
 }
 
 #[cfg(test)]

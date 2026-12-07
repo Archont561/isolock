@@ -156,15 +156,29 @@ fn init_generates_no_placeholder_pins() {
         "the generated digest must describe real bytes"
     );
 
-    // The manifest template states shape and invents no artifact.
+    // The manifest names exactly one artifact: the running executable, whose digest is
+    // the same value the configuration seeds from. Anything else would be invented.
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(project.root.join("isolock.ingest.json")).unwrap())
             .unwrap();
     assert_eq!(manifest["schema-version"], 1);
+    let artifacts = manifest["artifacts"].as_array().unwrap();
     assert_eq!(
-        manifest["artifacts"].as_array().map(Vec::len),
-        Some(0),
-        "the template must not contain an invented artifact"
+        artifacts.len(),
+        1,
+        "exactly the one artifact init can state"
+    );
+    let seed_record = &artifacts[0];
+    assert_eq!(seed_record["name"], "isolock");
+    assert_eq!(seed_record["sha256"].as_str(), Some(seed));
+    assert_eq!(
+        seed_record["sha256"].as_str(),
+        Some(expected.as_str()),
+        "the manifest digest must describe the same real bytes as the configuration"
+    );
+    assert_eq!(
+        seed_record["filename"].as_str(),
+        project.executable.file_name().and_then(|n| n.to_str())
     );
 }
 
@@ -214,5 +228,32 @@ fn an_unpopulated_project_plans_and_reports_only_the_missing_artifact() {
     assert!(
         !report.contains("invalid") && !report.contains("requires"),
         "plan hit a structural error instead: {report}"
+    );
+}
+
+/// M-11's exit criterion: the loop runs without hand-editing a generated file.
+///
+/// `init` writes both reviewed files, and `ingest` reads the manifest it wrote. The only
+/// manual step left is supplying the bytes, which is what `--artifacts` names.
+#[test]
+fn init_then_ingest_needs_no_hand_edited_manifest() {
+    let project = Project::new();
+    init(&project);
+    let originals = project.root.join("originals");
+    fs::create_dir_all(&originals).unwrap();
+    // The bytes `init` pinned are this executable's; the artifact directory holds them
+    // under the filename the generated manifest names.
+    fs::copy(&project.executable, originals.join("isolock")).unwrap();
+
+    let output = project.run(&["ingest", "--artifacts", "originals"]);
+    assert!(
+        output.status.success(),
+        "ingest must accept the manifest init wrote: {}",
+        text(&output)
+    );
+    assert!(
+        text(&output).contains("Verified 1 reviewed artifact(s)"),
+        "{}",
+        text(&output)
     );
 }

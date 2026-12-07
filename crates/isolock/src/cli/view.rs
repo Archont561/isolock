@@ -95,11 +95,12 @@ pub fn init(outcome: &InitOutcome) -> String {
         .iter()
         .any(|name| name == crate::application::use_cases::init::MANIFEST_FILE)
     {
-        // The template is deliberately empty. Say so, because an empty manifest looks
-        // like an oversight until the reason is stated.
+        // The one pin in the manifest is the running executable, because it is the only
+        // artifact whose bytes the project already holds. Say that, so a reviewer knows
+        // the record is derived rather than invented, and knows to add their own.
         lines.push(
-            "The reviewed manifest is empty on purpose: a digest identifies bytes you \
-             hold, so no pin is invented."
+            "The manifest pins the running isolock executable, the one artifact whose \n\
+             bytes are already on disk; add every other original before ingesting."
                 .into(),
         );
     }
