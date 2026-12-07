@@ -118,6 +118,11 @@ generation. For example, for a generation measured at 958.2 MiB live:
 Both budgets at the ceiling accepts any publication the storage can physically hold. It defers
 the rollover rather than describing one; narrow the history budget to choose when it happens.
 
+A refused rollover also says so without building the successor. Publication decides the
+budget from a read-only preview of the retained closure plus the two records the rollover
+stamps onto it, and only rewrites the orphan index once that measurement fits. A refusal
+therefore costs a hash of the metadata and none of the index staging a full build would do.
+
 Two limits on that advice are worth stating plainly. The 958.2 MiB figure is the published
 generation measured during the rollover investigation, not a measurement of your storage
 remote, and the rate at which history grows depends on how often releases are published.

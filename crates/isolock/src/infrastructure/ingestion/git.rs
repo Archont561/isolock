@@ -431,6 +431,51 @@ impl<'a> Publisher<'a> {
         Ok(())
     }
 
+    /// The object a would-be metadata file would become, without writing anything.
+    ///
+    /// `put_bytes` writes, stages, and records; a publication that only wants to know what
+    /// its tree would cost must not do any of those. This hashes the same bytes the same way
+    /// `put_file` does, so a preview and the write it previews agree on the object.
+    pub(super) fn preview_bytes(&self, bytes: &[u8]) -> Result<Blob, String> {
+        if bytes.len() as u64 > MAX_MANIFEST_BYTES {
+            return Err("storage metadata exceeds 4 MiB".into());
+        }
+        let temporary = self.staging.path().join("preview-metadata");
+        fs::write(&temporary, bytes).map_err(|_| "cannot stage storage metadata")?;
+        let source = temporary
+            .to_str()
+            .ok_or("publication input path is not UTF-8")?;
+        Ok(Blob {
+            object: object_id(&self.run(
+                &["hash-object", "-w", "--no-filters", "--", source],
+                "metadata preview",
+            )?)?,
+            size: bytes.len() as u64,
+        })
+    }
+
+    /// The entry set a retain of `paths` would produce, without rewriting the index.
+    ///
+    /// `retain` rebuilds the index from the source tree and re-stages every retained path,
+    /// which is the expensive part of a rollover. Whether the result fits is decided from
+    /// this view first, so a budget refusal costs a read-only preview instead of a rewritten
+    /// index that is thrown away.
+    pub(super) fn retained_preview(
+        &self,
+        paths: &BTreeSet<String>,
+    ) -> Result<BTreeMap<String, Blob>, String> {
+        paths
+            .iter()
+            .map(|path| {
+                let blob = self
+                    .entries
+                    .get(path)
+                    .ok_or("retained snapshot path is missing")?;
+                Ok((path.clone(), blob.clone()))
+            })
+            .collect()
+    }
+
     pub(super) fn retain(&mut self, paths: &BTreeSet<String>) -> Result<(), String> {
         let entries = std::mem::take(&mut self.entries);
         self.run(&["read-tree", "--empty"], "new orphan index initialization")?;
