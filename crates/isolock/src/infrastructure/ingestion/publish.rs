@@ -1,5 +1,6 @@
 //! A reviewed publication merges at the current storage tip and never forces a ref.
 
+use super::budget;
 use super::epoch::{self, Policy};
 use super::git::Publisher;
 use super::manifest::{Artifact, Manifest};
@@ -31,6 +32,8 @@ pub struct Publication<'a> {
     pub epoch_policy: Option<&'a Path>,
     /// The reviewed ecosystem/package selection.
     pub selection: super::Selection<'a>,
+    /// Measure and report the budgets without writing to the reference.
+    pub dry_run: bool,
 }
 
 pub fn publish(request: Publication<'_>) -> Result<String, String> {
@@ -44,6 +47,7 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
         remote,
         epoch_policy,
         selection,
+        dry_run,
     } = request;
     // A profile publication names its target first, so the recovery message is publication-specific.
     // An inferred selector is not a request: publishing artifacts must not become
@@ -81,13 +85,18 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
         .map(|path| Policy::read(&root.join(path)))
         .transpose()?;
     let mut publisher = Publisher::open(processes, root, remote, &settings.storage.reference)?;
-    if let Some(status) = epoch::review(&mut publisher, policy.as_ref(), Some(&manifest))? {
-        return Ok(status);
+    // A dry run reviews the same tip and stages the same tree, but it stops before the one
+    // command that writes: `finish` pushes the generation. Opening the real reference is
+    // therefore already the read-only rehearsal, and the reviewed reference itself is a
+    // valid name for it, which a private placeholder would not be.
+    if !dry_run {
+        if let Some(status) = epoch::review(&mut publisher, policy.as_ref(), Some(&manifest))? {
+            return Ok(status);
+        }
     }
     let workspace = Workspace::new(root, settings);
     let _lease = StoreLease::acquire(&workspace)?;
     let staging = tempfile::tempdir().map_err(|_| "cannot stage sharded publication")?;
-    stage_manifest(&mut publisher, &workspace, &manifest, staging.path())?;
     let identities = manifest
         .artifacts
         .iter()
@@ -100,10 +109,51 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
         .collect::<Vec<_>>()
         .join(" ");
     let message = format!("chore(deps): add {identities}");
-    match policy {
-        Some(policy) => epoch::finish(publisher, policy, &manifest, &message),
-        None => publisher.finish(&message),
+    stage_manifest(&mut publisher, &workspace, &manifest, staging.path())?;
+    if dry_run {
+        // The tree is now staged exactly as the real publication would stage it, so the
+        // measurement is the real cost. Nothing has been pushed: every command so far wrote
+        // to a private index and object store, and the temp directory is dropped here.
+        let measured = measure(&publisher, policy.as_ref())?;
+        return Ok(report(&measured, dry_run));
     }
+    // Measured against the tree this publication is about to write, so an operator who is
+    // one publication away from the ceiling learns that from the output rather than from the
+    // next refusal. Fitting is not a precondition here: a reviewed policy exists so that a
+    // publication over its budget rolls into a successor, and the successor's own budget is
+    // the one that can legitimately refuse.
+    let measured = measure(&publisher, policy.as_ref())?;
+    let published = match policy {
+        Some(policy) => epoch::finish(publisher, policy, &manifest, &message)?,
+        None => publisher.finish(&message)?,
+    };
+    Ok(format!("{published}\n{}", measured.lines().join("\n")))
+}
+
+/// Measures one staged generation against the ceiling and, when present, the policy.
+fn measure(publisher: &Publisher<'_>, policy: Option<&Policy>) -> Result<budget::Report, String> {
+    budget::Report::measure(
+        publisher,
+        policy.map(|policy| (policy.live_limit(), policy.history_limit())),
+    )
+}
+
+/// The operator-facing text for a measurement taken instead of a publication.
+///
+/// It states what the next real publication would do with these numbers, because the
+/// decision a dry run exists to inform is whether to review a successor policy now.
+fn report(measured: &budget::Report, dry_run: bool) -> String {
+    let verdict = if measured.fits() {
+        "within budget: a real publication of this batch would append to the current generation"
+    } else {
+        "over budget: a real publication of this batch would need a reviewed successor policy"
+    };
+    let head = if dry_run {
+        "Dry run: nothing was written"
+    } else {
+        "Publication budgets"
+    };
+    format!("{head}\n{}\n{verdict}", measured.lines().join("\n"))
 }
 
 fn stage_manifest(

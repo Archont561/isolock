@@ -1,5 +1,6 @@
 //! Reviewed budgets and an atomic, non-force boundary between retained storage epochs.
 
+use super::budget::{Report, Usage};
 use super::git::{
     generation, object_id, text, Blob, Publisher, MARKER, MARKER_PATH, MAX_TREE_BYTES,
 };
@@ -73,6 +74,16 @@ impl Policy {
         }
         Ok(())
     }
+    /// The reviewed live-tree budget this policy asks publication to stay within.
+    pub fn live_limit(&self) -> u64 {
+        self.max_live_bytes
+    }
+
+    /// The reviewed reachable-history budget this policy asks publication to stay within.
+    pub fn history_limit(&self) -> u64 {
+        self.max_history_bytes
+    }
+
     fn fits(&self, live: u64, history: u64) -> bool {
         live <= self.max_live_bytes && history <= self.max_history_bytes
     }
@@ -351,8 +362,20 @@ pub(super) fn finish(
     incoming: &Manifest,
     message: &str,
 ) -> Result<String, String> {
-    if policy.fits(publisher.live_bytes(), publisher.history_bytes()?) {
-        return publisher.finish(message);
+    let live = publisher.live_bytes();
+    let history = publisher.history_bytes()?;
+    if policy.fits(live, history) {
+        // The measured sizes and the remaining headroom are what the operator needs to plan
+        // the next publication, and they are known here at no additional cost.
+        let report = Report {
+            live: Usage::new(live, MAX_TREE_BYTES),
+            policy_live: Some(Usage::new(live, policy.max_live_bytes)),
+            history: Some(Usage::new(history, policy.max_history_bytes)),
+            reachable: Some(history),
+            sharding: None,
+        };
+        let published = publisher.finish(message)?;
+        return Ok(format!("{published}\n{}", report.lines().join("\n")));
     }
     if publisher
         .fetch_ref(&format!("refs/heads/{}", policy.next_ref))?
@@ -374,7 +397,18 @@ pub(super) fn finish(
         false,
     )?;
     if !policy.fits_orphan(&publisher.entries) {
-        return Err("retained closure exceeds reviewed epoch budgets; increase the reviewed budgets or reduce explicit roots (published profiles are mandatory)".into());
+        // Name the budget that was exceeded and by how much. The budgets are reviewed
+        // numbers an operator supplied, so "increase them" is only actionable if the
+        // refusal says which one, how far past it the closure went, and what it needs.
+        let exceeded = Report::measure(
+            &publisher,
+            Some((policy.max_live_bytes, policy.max_history_bytes)),
+        )?
+        .exceeded()
+        .join("; ");
+        return Err(format!(
+            "retained closure exceeds reviewed epoch budgets: {exceeded}; increase the reviewed budgets or reduce explicit roots (published profiles are mandatory)"
+        ));
     }
     let tree = publisher.tree()?;
     let target = publisher.commit(

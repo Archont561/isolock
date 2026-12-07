@@ -292,6 +292,7 @@ impl Isolock {
                     registry: options.registry.as_deref(),
                     packages: &options.packages,
                 },
+                dry_run: options.dry_run,
             })
             .map_err(error::execution)
     }

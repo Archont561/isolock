@@ -1,6 +1,7 @@
 //! Explicit reviewed-byte import. Planning and restoration never acquire upstream bytes.
 
 mod acquire;
+mod budget;
 mod epoch;
 mod git;
 mod git_dependency;

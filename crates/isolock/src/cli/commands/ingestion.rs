@@ -33,6 +33,9 @@ pub struct Push {
     /// Reviewed source-pinned budgets and retention roots for automatic epoch rollover.
     #[clifacet(long)]
     pub(crate) epoch_policy: Option<PathBuf>,
+    /// Measure the staged publication and report its budgets without writing the reference.
+    #[clifacet(long)]
+    pub(crate) dry_run: bool,
     #[clifacet(long, value_parser = ["cargo", "pypi", "npm", "conda", "generic"])]
     pub(crate) registry: Option<String>,
     pub(crate) packages: Vec<String>,

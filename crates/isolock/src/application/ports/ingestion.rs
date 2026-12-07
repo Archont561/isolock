@@ -24,6 +24,8 @@ pub struct Publication<'a> {
     pub epoch_policy: Option<&'a std::path::Path>,
     /// The reviewed ecosystem/package selection.
     pub selection: Selection<'a>,
+    /// Measure the publication and report its budgets without writing to the reference.
+    pub dry_run: bool,
 }
 
 /// Explicitly importing reviewed original bytes into CAS.
@@ -43,9 +45,14 @@ pub trait Ingestion {
 
     /// Publishes already-verified reviewed artifacts to storage.
     ///
+    /// A dry run measures the same staged tree and reports the same budgets, then discards
+    /// the staging generation instead of committing it. It is the only way to learn what a
+    /// publication costs before choosing a successor policy, which is why it is part of this
+    /// operation rather than a projection a caller assembles.
+    ///
     /// # Errors
     /// Returns a [`crate::configuration::ConfigurationError`] when the batch is unverified, the storage tip
-    /// moved, or publication fails.
+    /// moved, a budget is already exceeded, or publication fails.
     fn publish(&self, request: Publication<'_>) -> UseCaseResult<String>;
 }
 

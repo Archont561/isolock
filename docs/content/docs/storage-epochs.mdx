@@ -51,8 +51,10 @@ publication operation: combining `--epoch-policy` with profile publication is re
 
 Both budgets are positive byte counts no greater than **1,500 MiB (1,572,864,000 bytes)**:
 
-- **Live bytes:** sum every regular file path in the candidate snapshot. An alias and an
-  immutable manifest containing identical bytes count separately because both are live paths.
+- **Live bytes:** sum each distinct Git **blob object** in the candidate snapshot, once. Two
+  paths naming identical bytes are one payload published under two names, so they are charged
+  once; a payload has one published path by construction, and the only shared object is the
+  profile alias beside the immutable plan it points at.
 - **History bytes:** sum each distinct Git **blob object** reachable from the source epoch's
   complete commit history or the candidate tree, once. Superseded plans and deleted originals
   still count while their commits are reachable. Repeated occurrences of one blob do not.
@@ -64,7 +66,10 @@ Unreachable objects from rejected transfers are also outside these reachable-blo
 Keeping archived refs means total remote storage can continue to grow.
 
 When both budgets fit, publication appends normally to the source, or is a no-op for an
-identical tree. Retention lists apply only on rollover. After an append, inspect the new tip
+identical tree. Either way the publication reports what it measured: the live tree against
+the 1,500 MiB ceiling with its remaining headroom, and under a policy the reviewed live and
+history budgets as well. `push --dry-run` reports the same measurement without writing, so a
+policy can be reviewed against real numbers instead of a guess. Retention lists apply only on rollover. After an append, inspect the new tip
 and review a new source-pinned policy for the next publication. Without `--epoch-policy`,
 ordinary publication retains its absolute 1,500 MiB live-tree limit and does not impose a
 cumulative-history policy. A record in `epoch.json` is audit evidence, not permission for

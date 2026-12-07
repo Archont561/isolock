@@ -66,6 +66,7 @@ impl Ingestion for ReviewedIngestion {
                 registry: request.selection.registry,
                 packages: request.selection.packages,
             },
+            dry_run: request.dry_run,
         })
         .map_err(ConfigurationError::new)
     }

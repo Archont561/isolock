@@ -73,7 +73,12 @@ pub fn publish_profile(
             publisher.put_file(&relative, &path, alias)?;
         }
     }
-    publisher.finish(&format!("chore(deps): add profile/{profile}-{platform}"))
+    // A profile publication is the other path that writes a generation, so it reports the
+    // same measurement. What it verifies is the alias, and what the next publication will be
+    // able to add is the headroom, which is invisible without this line.
+    let measured = super::budget::Report::measure(&publisher, None)?;
+    let published = publisher.finish(&format!("chore(deps): add profile/{profile}-{platform}"))?;
+    Ok(format!("{published}\n{}", measured.lines().join("\n")))
 }
 
 fn files(root: &Path, directory: &Path) -> Result<BTreeMap<String, PathBuf>, String> {

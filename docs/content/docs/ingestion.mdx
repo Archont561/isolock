@@ -182,7 +182,9 @@ budgets, pinned to an exact source ref/commit and its immediate successor. If ei
 would be exceeded, the publisher verifies the retained closure, creates an orphan successor,
 and atomically publishes it together with an unchanged-tree source seal. Old refs, profile
 identities, and locked payload commits are retained; configuration is never rewritten.
-Accepted retries verify remote evidence without requiring the producer CAS.
+Accepted retries verify remote evidence without requiring the producer CAS. A publication
+that finds the successor's own budgets too small refuses, and the refusal names the budget,
+the measured size, and the shortfall rather than only the fact of an overflow.
 
 See [reviewed storage epoch rollover](./storage-epochs.mdx) for the policy schema, mandatory
 profile/optional batch roots, history accounting, failure recovery, format boundaries,
@@ -259,9 +261,20 @@ so the live-tree total counts each blob once rather than once per name it has. W
 epoch policy, that total is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
 additionally budgets reachable blob history per active epoch, not total archived storage.
 `ingest`'s own acquisition path still refuses an original above 95 MiB, because acquiring a
-large original is a separate decision from publishing one. Automatic conversion of
-legacy/sharded formats, direct registry resolution, selective Git/HTTP transport, and
-connected proxy-miss fetching remain follow-up work.
+large original is a separate decision from publishing one.
+
+Those budgets are reported rather than only enforced. Every publication states the live
+tree it produced against the 1,500 MiB ceiling, with the headroom that remains; a
+publication under an epoch policy also states the reviewed live budget and the reachable
+history it measured. To learn the same numbers before writing, run
+`isolock push --manifest … --dry-run`: it stages the batch exactly as a real publication
+would, reports the measurement, and then discards it, so nothing reaches the reference. A
+refusal is equally explicit: it names the budget that was exceeded, the size that exceeded
+it, and how far past it the generation went, because a budget an operator supplied is only
+reviewable if the refusal says which one and by how much.
+
+Automatic conversion of legacy/sharded formats, direct registry resolution, selective
+Git/HTTP transport, and connected proxy-miss fetching remain follow-up work.
 
 The executable contracts use the real CLI, disposable Git remotes, and empty consumer
 CAS directories. Profile publication tests use fixture runtimes/archives; separate opt-in
