@@ -5,7 +5,7 @@
 use crate::application::ports::CollectionReport;
 use crate::application::use_cases::{
     ConfigurationOutcome, ExecOutcome, FetchOutcome, IngestPinsOutcome, InitOutcome, PlanOutcome,
-    SeedOutcome, SeedPinsOutcome, SyncOutcome,
+    SeedOutcome, SeedPin, SeedPinsOutcome, SyncOutcome,
 };
 use std::fmt::Write as _;
 
@@ -85,7 +85,7 @@ pub fn export(profile: &str, platform: &str) -> String {
 
 /// Renders an `init` outcome: what was written and what the next step is.
 #[must_use]
-pub fn init(outcome: &InitOutcome) -> String {
+pub fn init(outcome: &InitOutcome, seed: &SeedPin) -> String {
     let mut lines = vec![format!(
         "Scaffolded {}; review every pin before relying on it.",
         outcome.written.join(", ")
@@ -104,7 +104,24 @@ pub fn init(outcome: &InitOutcome) -> String {
                 .into(),
         );
     }
+    if seed.exceeds_acquisition_limit() {
+        // A debug build is several times a release one. Pinning it produces a manifest the
+        // next step is guaranteed to refuse, so say so now rather than after an ingest
+        // that fails on bytes this command chose.
+        lines.push(format!(
+            "Warning: this executable is {}, above the 95 MiB ingest limit; the pin is \n\
+             truthful but `isolock ingest` will refuse it. Re-run init from a release build.",
+            size(seed.size)
+        ));
+    }
     lines.join("\n")
+}
+
+/// A byte count in the unit a reader compares against the limit.
+fn size(bytes: u64) -> String {
+    const MIB: u64 = 1024 * 1024;
+    let tenths = bytes.saturating_mul(10) / MIB;
+    format!("{}.{} MiB", tenths / 10, tenths % 10)
 }
 
 /// Renders a derived ingestion manifest, plus what it could not represent.

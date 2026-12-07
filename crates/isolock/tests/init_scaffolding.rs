@@ -257,3 +257,131 @@ fn init_then_ingest_needs_no_hand_edited_manifest() {
         text(&output)
     );
 }
+
+/// AC: `init` says so when the executable it pins cannot be ingested.
+///
+/// The fixture strips the binary for the same reason this warning exists, so the warning
+/// has to be exercised against a copy that is demonstrably too large. The assertion is
+/// about the size the warning quotes, not a fixed string, because a debug binary's size
+/// depends on the toolchain.
+#[test]
+fn init_warns_when_the_executable_it_pins_is_too_large_to_ingest() {
+    let project = Project::new();
+    // Pad the executable past the 95 MiB acquisition limit. Appending keeps it executable
+    // and changes its digest, which is exactly the situation a debug build creates.
+    let padded = project.temp.path().join("padded-isolock");
+    fs::copy(&project.executable, &padded).unwrap();
+    let mut file = fs::OpenOptions::new().append(true).open(&padded).unwrap();
+    let mut filler = vec![0_u8; 1024 * 1024];
+    filler[0] = 0x7f;
+    for _ in 0..96 {
+        std::io::Write::write_all(&mut file, &filler).unwrap();
+    }
+    drop(file);
+    let size = fs::metadata(&padded).unwrap().len();
+    assert!(size > 95 * 1024 * 1024, "the fixture must exceed the limit");
+
+    let output = std::process::Command::new(&padded)
+        .args(["init", "--profile", "dev", "--platform", PLATFORM])
+        .current_dir(&project.root)
+        .env("HOME", project.temp.path().join("home"))
+        .env("XDG_CONFIG_HOME", project.temp.path().join("config"))
+        .output()
+        .unwrap();
+    let printed = text(&output);
+    assert!(
+        printed.contains("above the 95 MiB ingest limit"),
+        "a pin the next step must refuse has to be named now: {printed}"
+    );
+    // The warning quotes the real size, so a reader can tell how far over it is.
+    let mib = format!(
+        "{}.{} MiB",
+        size / (1024 * 1024),
+        (size * 10 / (1024 * 1024)) % 10
+    );
+    assert!(
+        printed.contains(&mib),
+        "the warning quotes the executable's size ({mib}): {printed}"
+    );
+    assert!(
+        printed.contains("release build"),
+        "the warning names the remedy: {printed}"
+    );
+}
+
+/// The acquisition refusal must describe the limit that actually exists.
+///
+/// This message once said Git sharded publication was not implemented, which stopped being
+/// true when publication learned to split an artifact into parts. The refusal is about
+/// holding one verified download, and it has to say that rather than name a missing feature.
+#[test]
+fn the_acquisition_limit_names_acquisition_not_publication() {
+    let project = Project::new();
+    // `init` first: it refuses to replace a manifest that already exists.
+    project.success(&["init", "--profile", "dev", "--platform", PLATFORM]);
+    let originals = project.root.join("originals");
+    fs::create_dir_all(&originals).unwrap();
+    // An original above the limit, so acquisition refuses before hashing.
+    let bytes = vec![b'x'; 96 * 1024 * 1024];
+    fs::write(originals.join("big.bin"), &bytes).unwrap();
+    let digest = isolock_cas::Sha256Digest::from_bytes(&bytes);
+    fs::write(
+        project.root.join("isolock.ingest.json"),
+        format!(
+            "{{\n  \"schema-version\": 1,\n  \"artifacts\": [\n    {{\n      \"registry\": \"generic\",\n      \"name\": \"big\",\n      \"version\": \"1\",\n      \"sha256\": \"{}\",\n      \"filename\": \"big.bin\",\n      \"source\": \"https://example.test/big.bin\"\n    }}\n  ]\n}}\n",
+            digest.as_str()
+        ),
+    )
+    .unwrap();
+    let output = project.run(&[
+        "ingest",
+        "--manifest",
+        "isolock.ingest.json",
+        "--artifacts",
+        "originals",
+    ]);
+
+    // A refusal is a failure, not a warning printed on a successful exit.
+    assert!(
+        !output.status.success(),
+        "ingesting an oversized original must fail"
+    );
+    let message = text(&output);
+    assert!(
+        message.contains("originals up to 95 MiB"),
+        "the limit is named: {message}"
+    );
+    assert!(
+        !message.contains("not implemented"),
+        "the refusal must not claim a shipped feature is missing: {message}"
+    );
+    assert!(
+        message.contains("parts"),
+        "the refusal says what publication can do with the bytes: {message}"
+    );
+}
+
+/// The generated configuration must pass this repository's own lint gate.
+///
+/// `init` wrote a two-line comment into `isolock.toml`, and `.alint.yml` forbids consecutive
+/// comment lines in any `*.toml`. A generated file that fails `tools quality all` the moment
+/// it is committed is a scaffold that hands the operator a broken first commit.
+#[test]
+fn the_generated_configuration_has_no_consecutive_comment_lines() {
+    let project = Project::new();
+    init(&project);
+    let configuration = fs::read_to_string(project.root.join("isolock.toml")).unwrap();
+    let lines: Vec<&str> = configuration.lines().collect();
+    for (index, window) in lines.windows(2).enumerate() {
+        let first = window[0].trim_start();
+        let second = window[1].trim_start();
+        let comment = |line: &str| line.starts_with('#') || line.starts_with(';');
+        assert!(
+            !(comment(first) && comment(second)),
+            "lines {} and {} are consecutive comments, which .alint.yml forbids in *.toml:\n{}",
+            index + 1,
+            index + 2,
+            configuration
+        );
+    }
+}

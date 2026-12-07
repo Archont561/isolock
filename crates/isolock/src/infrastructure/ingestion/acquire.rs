@@ -67,7 +67,11 @@ pub fn stage(
             return Err("reviewed original artifact must be a regular file, not a symlink".into());
         }
         if metadata.len() > SHARD_SIZE_BYTES {
-            return Err("reviewed ingestion currently supports originals up to 95 MiB; Git sharded publication is not implemented".into());
+            // Not a publication limit: publication splits a large artifact into parts and
+            // always could. This is an acquisition limit, because one verified download is
+            // held and hashed as a single file. Saying publication could not do it sent the
+            // reader looking for a missing feature that shipped.
+            return Err("reviewed ingestion holds one original per verified download, so it accepts originals up to 95 MiB; a larger artifact can be published as parts once its bytes are in CAS, which ingest itself will not do".into());
         }
         // Check each supplied original, even when two review records intentionally
         // share a digest. FileStore deduplication otherwise skips its reader.

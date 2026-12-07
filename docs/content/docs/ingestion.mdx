@@ -260,8 +260,12 @@ manifest, and rejects live snapshot trees over 1,500 MiB. A payload has one publ
 so the live-tree total counts each blob once rather than once per name it has. Without an
 epoch policy, that total is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
 additionally budgets reachable blob history per active epoch, not total archived storage.
-`ingest`'s own acquisition path still refuses an original above 95 MiB, because acquiring a
-large original is a separate decision from publishing one. A reviewed policy may budget the
+`ingest`'s own acquisition path still refuses an original above 95 MiB, because it holds one
+verified download per original and that is a separate decision from publishing one; the refusal
+names acquisition, not publication, since publication can already split and carry those bytes.
+`init` pins the executable that runs it, so it warns when that executable is above the limit —
+a debug build is several times a release one, and a manifest the next step must refuse is a bad
+first run rather than a truthful pin. A reviewed policy may budget the
 whole 1,500 MiB ceiling for live bytes; that does not make a rollover cheaper or a successor
 smaller, and [budgeting against the ceiling](./storage-epochs.mdx#budgeting-against-the-ceiling)
 says what it does buy.

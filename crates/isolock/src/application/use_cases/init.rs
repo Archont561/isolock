@@ -38,6 +38,21 @@ pub struct SeedPin {
     pub source: String,
     /// The basename the artifact is addressed by.
     pub filename: String,
+    /// The size of the bytes that were pinned.
+    pub size: u64,
+}
+
+impl SeedPin {
+    /// Whether `ingest` can import these bytes at all.
+    ///
+    /// A debug build is several times the size of a release one, so it can exceed the
+    /// acquisition limit and produce a manifest that `ingest` is guaranteed to refuse. The
+    /// pin is still truthful — the bytes are on disk and it names them — but a project that
+    /// cannot complete its first loop is a bad first run, so the caller is told.
+    #[must_use]
+    pub fn exceeds_acquisition_limit(&self) -> bool {
+        self.size > isolock_cas::SHARD_SIZE_BYTES
+    }
 }
 
 impl SeedPin {
@@ -66,6 +81,7 @@ impl SeedPin {
             digest: Sha256Digest::from_bytes(&bytes),
             source: format!("file://{}", path.display()),
             filename,
+            size: bytes.len() as u64,
         })
     }
 }
@@ -136,8 +152,7 @@ fn configuration(profile: &str, platform: &str, seed: &SeedPin) -> String {
          digest = \"{}\"\n\
          filename = \"{}\"\n\
          source = \"{}\"\n\
-         # A plain executable needs no archive entry. Change this if you pin an archive\n\
-         # and add the executable path inside it.\n\
+         # A plain executable needs no archive entry; an archive pin names its entry.\n\
          format = \"raw\"\n",
         env!("CARGO_PKG_VERSION"),
         seed.digest.as_str(),
