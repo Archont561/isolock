@@ -60,6 +60,46 @@ unpacks the archive and takes `entry` out of it. So a `tar-gz` seed stores the a
 digest that must be reviewable and publishable is the tarball's — not the binary's. The sandbox
 bundle's digest is of the binary and is therefore not a substitute, even though those bytes are
 already in the repository.
+
+**Recommendation (recorded 2026-12-08, not yet implemented).** The investigation above narrowed
+the gap to one function and one decision, and both now have an evidenced answer.
+
+*Identity: the seed pin's digest is the publishable one, and it is already correct.*
+`materialize/seeds.rs:68` verifies `artifact.digest` against CAS and then unpacks *that object*,
+taking `entry` out of it; the `Raw` branch verifies the copied file against the same digest and
+refuses on mismatch (`seed changed while copying`). Nothing in the materializer ever expects a
+seed's digest to name the extracted binary, so `2cc95316…` (tarball) is the identity to publish
+and `7aed9ee2…` (binary) is a derived artefact of a different pipeline, not a competing value.
+No code change is needed for AC#3 beyond documentation — and `seed_pins.rs:213` already tests a
+`tar-gz` pin carrying `entry`, so the recorded behaviour is covered.
+
+*Route: a `seed`/`generic` emission in `ingest-pins`, not a new subcommand.* The acquisition
+half already exists and is reviewed: `infrastructure/ingestion/acquire.rs::download_one` fetches a
+credential-free HTTPS source through `curl` with `--proto =https`, a reviewed size bound, and
+digest verification, and `manifest.rs:215` already accepts a `"generic"` entry. The only seam is
+`ingest_pins::registry_for`, which returns `Option<Registry>` and is the single reason a seed
+cannot be named. Everything downstream — dedupe, pin rendering, `ingest`, `push` — is
+registry-agnostic (measured in the workspace: a hand-written `generic` entry published to
+`refs/heads/isolock/v1` as `e296e07f…`). The two `Registry` types are not in conflict: the core
+`Registry` enum is the *plan's* closed set of filterable registries, while the ingestion
+manifest's `registry` is a plain `String` validated against its own list. Emitting a seed's
+record under a `seed` stranding therefore does not widen the core enum.
+
+*Do not copy the tarball in by hand.* Neither seed is in the local CAS (checked: 38 objects,
+neither digest present) and release assets are unreachable from this sandbox (the `curl` returns
+the `302` and the signed host does not resolve), so acquisition must happen on a runner. That is
+a reason to keep the reviewed `download_one` path and run it there — not a reason to transcribe a
+digest or commit a tarball.
+
+*One prerequisite was missing and is now visible.* `seed-pins` derives its block only from bytes
+already in CAS (`its bytes are not in CAS; run isolock fetch first`), but `fetch` is what fails on
+the seed, because the transport does not hold it yet: a bootstrap loop. `isolock.toml` already
+carries `source` + `filename` + `format` + `entry` for both seeds, so the pin block is fully
+specified by configuration, but the derivation additionally demands CAS presence. Whichever
+route is chosen must break that loop — e.g. derive pins from the configuration for seeds whose
+`source` is a public HTTPS URL, with CAS presence checked at *ingest* time rather than derivation
+time. This ordering constraint is the substance of AC#2.
+
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
