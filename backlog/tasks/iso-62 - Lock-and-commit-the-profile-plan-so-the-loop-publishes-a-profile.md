@@ -41,26 +41,38 @@ plan: .isolock/plans/rust-pixi-linux-64.lock
 The 474 are the manifest's exact 472-entry closure plus two `seed` artifacts (`isolock` and
 `pixi`), so a fully published manifest makes the selection complete rather than partial.
 
-**Why this is a decision and not a chore.** The lock records the storage commit it was planned
-against:
+**Why this is a decision and not a chore — and what the measurement showed.** The lock records
+the storage commit it was planned against:
 
 ```json
 "storage": {"kind": "git", "repository": "https://github.com/Archont561/isolock.git",
-            "reference": "isolock/v1", "commit": "d8c41022f33f777fdb6ad2b01ea928a5dd6b04c6"}
+            "reference": "isolock/v1", "commit": "8102958fc75bf40bafa3eb8d9770955964e2865c"}
 ```
 
-`refs/heads/isolock/v1` advances with every publication, so a committed plan is correct only
-until the next generation lands. Committing it means choosing a refresh rule; leaving it out
-means the profile step keeps failing after a successful publish, which is what happens today.
-The alternative — dispatching with an empty profile input — does not work either: the workflow
-input's default is `rust-pixi`, so an empty value still falls back to asking for a profile.
+The first version of this task claimed that commit "moves with every publication", so a tracked
+plan would expire. **That is wrong, and the code says so plainly:**
+
+- `transport::identity` short-circuits — given a locked identity it returns it without ever
+  running `ls-remote`, so replanning never learns the live tip.
+- `profile::build` copies `request.storage` into the new manifest wholesale, so the rebuilt plan
+  carries the same pinned commit.
+- `transport::snapshot` fetches the *locked commit*, not the branch head.
+
+A committed plan therefore does not drift when `isolock/v1` advances. It expires only when the
+closure itself changes, which is the ordinary meaning of a locked plan.
+
+**What did turn out to be order-dependent.** The plan must be locked *after* the last payload
+publication, because the commit it pins is the one whose objects the profile is verified
+against. This was demonstrated rather than reasoned about: a plan locked after the conda run
+pinned `0676346a`, and the pypi wheel published afterwards was then reported missing, because
+the pinned commit genuinely did not contain it. Re-locking against `8102958f` fixed it.
 <!-- SECTION:DESCRIPTION:END -->
 
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 The choice is recorded: either the plan is tracked and a refresh rule exists, or the
-  profile step is made optional so a payload-only run can succeed cleanly.
+- [ ] #1 The plan is tracked — it does not drift when storage advances — and the procedure
+  states that it must be locked after the last payload publication it is meant to describe.
 - [ ] #2 Whichever way it goes, a dispatched run either publishes a profile or reports that it
   published payloads only — not a failure.
 - [ ] #3 If the plan is tracked, the published profile is auditable: the generation it names
@@ -81,3 +93,6 @@ input's default is `rust-pixi`, so an empty value still falls back to asking for
   the plan is locked.
 - `.isolock/plans/objects/` holds the constituent manifests by digest; the alias is a copy.
   Both are written by `isolock plan`, and an audit needs the objects, not only the alias.
+- 2026-12-08: the refresh-rule framing was withdrawn after measurement, and replaced with the
+  ordering rule above. The blocker for publishing a profile is not this task at all: it is
+  ISO-63, because the profile's closure contains two seeds that no dispatch can publish.
