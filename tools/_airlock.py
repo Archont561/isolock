@@ -169,6 +169,11 @@ def ingest(_: argparse.Namespace) -> None:
         # the reviewed selection just published is this generation's closure only when the
         # plan was already locked against it. Replanning here would solve against whatever
         # commit the push created, which is a decision review never saw.
+        #
+        # Publication exports from this machine's CAS, so the closure has to be here first.
+        # `fetch` retrieves it from the generation the steps above just wrote, by the digest
+        # the plan pins rather than by whatever the branch holds now.
+        _run_reporting([binary, "fetch", "--profile", profile, "--platform", platform])
         _run_reporting(
             [
                 binary,
