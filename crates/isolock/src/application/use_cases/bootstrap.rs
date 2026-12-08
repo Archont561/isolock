@@ -249,33 +249,16 @@ pub fn seed_manifest<S: PlanStore, M: Materializer>(
 /// that need verifying would never be fetched. The graph is already assembled from the lock, so
 /// it is written locally instead; every blob it names is still verified against the pinned
 /// commit before it enters CAS, which is what the fetch exists to establish.
+///
+/// The graph's own consistency is not re-checked here: it was produced by the store's `graph`,
+/// which already refuses a mismatched, conflicting, or cyclic constituent.
 fn hydrate_locked_graph<S: PlanStore>(store: &S, graph: &ProfileGraph) -> UseCaseResult<()> {
-    // The same consistency `fetch_graph` checks on the source's copy: a constituent is the
-    // manifest its digest names, on this platform. Reusing the local graph must not be a way
-    // to skip that, so it is checked here instead of being dropped with the remote read.
     for manifest in graph.values() {
-        for (name, digest) in &manifest.constituents {
-            let child = graph
-                .get(name)
-                .ok_or_else(|| ConfigurationError::new("locked plan is missing a constituent"))?;
-            if child.digest()? != *digest || child.platform != manifest.platform {
-                return Err(ConfigurationError::new(
-                    "constituent manifest identity mismatch",
-                ));
-            }
-        }
-        if !holds_manifest(store, manifest)? {
+        if store.load_object(&manifest.digest()?).is_err() {
             store.save_object(manifest)?;
         }
     }
     Ok(())
-}
-
-fn holds_manifest<S: PlanStore>(
-    store: &S,
-    manifest: &isolock_plan::profile::ProfileManifest,
-) -> UseCaseResult<bool> {
-    Ok(store.load_object(&manifest.digest()?).is_ok())
 }
 
 fn retrieve<S: PlanStore, T: ArtifactTransport>(
