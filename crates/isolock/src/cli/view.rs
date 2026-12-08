@@ -141,8 +141,9 @@ pub fn ingest_pins(outcome: &IngestPinsOutcome, manifest: &str) -> String {
         // would read as the whole plan.
         let _ = write!(
             text,
-            "\n\nNot importable and therefore not pinned: {}. A seed or runtime is provisioned from \
-             platform-tools instead.",
+            "\n\nNot importable and therefore not pinned: {}. A seed or runtime with no public \
+             HTTPS source is provisioned from platform-tools instead; one pinned to a release \
+             URL is recorded as `generic` and published like any other reviewed original.",
             outcome.skipped.join(", ")
         );
     }

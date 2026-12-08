@@ -57,11 +57,50 @@ pub struct SeedPinsRequest {
     pub adapters: Vec<String>,
 }
 
+/// The provenance an ingestion record may claim for one artifact.
+///
+/// The ingestion manifest's `registry` is a *provenance* concept — where the bytes came
+/// from — and its own contract already accepts a `generic` entry for a source that belongs
+/// to no ecosystem. The core `Registry` is a different concept: the closed set of
+/// ecosystems the registry proxy can answer for. A seed comes from a release URL and can
+/// never be served by that proxy, so naming it here rather than in the core enum keeps the
+/// proxy's closed set closed while letting the ingestion contract describe the bytes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Provenance {
+    /// One ecosystem a registry proxy serves.
+    Registry(isolock_core::Registry),
+    /// An artifact obtained from a reviewed URL that belongs to no ecosystem: a seed or a
+    /// runtime.
+    Generic,
+}
+
+impl Provenance {
+    /// The name the reviewed ingestion manifest records.
+    #[must_use]
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Registry(registry) => registry.as_str(),
+            Self::Generic => "generic",
+        }
+    }
+
+    /// Recognizes one provenance name, for a `--registry` selection.
+    ///
+    /// # Errors
+    /// Returns the names a caller may use when `value` is not one of them.
+    pub fn parse(value: &str) -> Result<Self, String> {
+        match value {
+            "generic" => Ok(Self::Generic),
+            other => isolock_core::Registry::parse(other).map(Self::Registry),
+        }
+    }
+}
+
 /// Which artifacts an ingestion-pin derivation should emit.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct IngestPinsRequest {
-    /// One registry to restrict the manifest to; `None` emits every importable artifact.
-    pub registry: Option<isolock_core::Registry>,
+    /// One provenance to restrict the manifest to; `None` emits every importable artifact.
+    pub registry: Option<Provenance>,
 }
 
 /// One reviewed artifact, as the ingestion contract records it.
@@ -70,7 +109,8 @@ pub struct IngestPinsRequest {
 /// a materialization kind, and neither belongs in a review of where bytes came from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IngestPin {
-    pub registry: isolock_core::Registry,
+    /// The provenance this record claims. A seed has none of its own, so it is `Generic`.
+    pub registry: Provenance,
     pub name: String,
     pub version: String,
     pub digest: isolock_cas::Sha256Digest,

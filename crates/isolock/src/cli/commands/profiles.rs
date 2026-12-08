@@ -31,7 +31,10 @@ pub struct SeedPins {
 #[clifacet::group]
 #[command(display_name = "isolock")]
 pub struct IngestPins {
-    /// Restrict the manifest to one registry: cargo, conda, pypi, or npm.
+    /// Restrict the manifest to one provenance: cargo, conda, pypi, npm, or generic.
+    ///
+    /// `generic` is how a seed or runtime is recorded: its bytes come from a reviewed
+    /// release URL rather than an ecosystem, and no registry proxy serves them.
     #[clifacet(long)]
     pub(crate) registry: Option<String>,
 }

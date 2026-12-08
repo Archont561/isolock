@@ -75,21 +75,49 @@ fn conda_url(index: usize) -> String {
     format!("https://conda.anaconda.org/conda-forge/linux-64/package-name-{index:04}-1.2.3-h0123456789_0.conda")
 }
 
-/// The reviewed configuration for the conda-plus-wheel fixture.
-fn configuration(root: &Path, seed: &Sha256Digest) -> String {
-    let seed_block = |name: &str, version: &str| {
-        [
-            format!("[profiles.default.platform-tools.linux-64.seeds.{name}]"),
-            format!("version = \"{version}\""),
-            "platform = \"linux-64\"".to_owned(),
-            format!("digest = \"{}\"", seed.as_str()),
-            "filename = \"seed\"".to_owned(),
-            format!("source = \"file://{}/tools/seed\"", root.display()),
-            "format = \"raw\"".to_owned(),
-            String::new(),
-        ]
-        .join("\n")
+/// Where a fixture seed's bytes come from.
+#[derive(Clone, Copy)]
+enum SeedSource<'a> {
+    /// Supplied from the repository: `ingest --download` cannot fetch it.
+    Local(&'a Path),
+    /// A reviewed public release URL, which is what a publishable seed carries.
+    Public,
+}
+
+/// One seed's reviewed block.
+fn seed_block(name: &str, version: &str, digest: &Sha256Digest, source: SeedSource<'_>) -> String {
+    let (filename, source, format) = match source {
+        SeedSource::Local(root) => (
+            "seed".to_owned(),
+            format!("file://{}/tools/seed", root.display()),
+            "raw",
+        ),
+        SeedSource::Public => (
+            "pixi-x86_64-unknown-linux-musl.tar.gz".to_owned(),
+            "https://github.com/prefix-dev/pixi/releases/download/v0.84.2/pixi-x86_64-unknown-linux-musl.tar.gz".to_owned(),
+            "tar-gz",
+        ),
     };
+    let mut block = vec![
+        format!("[profiles.default.platform-tools.linux-64.seeds.{name}]"),
+        format!("version = \"{version}\""),
+        "platform = \"linux-64\"".to_owned(),
+        format!("digest = \"{}\"", digest.as_str()),
+        format!("filename = \"{filename}\""),
+        format!("source = \"{source}\""),
+        format!("format = \"{format}\""),
+    ];
+    if format == "tar-gz" {
+        // A tar-gz seed names the executable inside the archive; a raw one does not.
+        block.push("entry = \"pixi\"".to_owned());
+    }
+    block.push(String::new());
+    block.join("\n")
+}
+
+/// The reviewed configuration for the conda-plus-wheel fixture.
+fn configuration(root: &Path, seed: &Sha256Digest, pixi: SeedSource<'_>) -> String {
+    let seed_block = |name: &str, version: &str, source| seed_block(name, version, seed, source);
     [
         "schema-version = 1".to_owned(),
         "[storage]".to_owned(),
@@ -100,8 +128,8 @@ fn configuration(root: &Path, seed: &Sha256Digest) -> String {
         "environment = \"default\"".to_owned(),
         "pixi-manifest = \"pixi.toml\"".to_owned(),
         "pixi-lock = \"pixi.lock\"".to_owned(),
-        seed_block("isolock", "0.1.0"),
-        seed_block("pixi", "0.84.2"),
+        seed_block("isolock", "0.1.0", SeedSource::Local(root)),
+        seed_block("pixi", "0.84.2", pixi),
     ]
     .join("\n")
 }
@@ -125,6 +153,19 @@ impl Project {
     /// Sized on demand because the interesting limit is 4 MiB: one package cannot show
     /// whether a real environment fits, and hundreds can.
     fn with_packages(packages: usize) -> Self {
+        Self::build(packages, |root| SeedSource::Local(root))
+    }
+
+    /// The same profile, but with `pixi` pinned to a public release URL.
+    ///
+    /// This is the shape a profile that can actually be published has: the seed's bytes come
+    /// from somewhere a runner can reach, so the seed becomes a reviewed original instead of
+    /// an artifact no dispatch can supply.
+    fn with_public_seed() -> Self {
+        Self::build(1, |_| SeedSource::Public)
+    }
+
+    fn build(packages: usize, pixi: impl Fn(&Path) -> SeedSource<'_>) -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path();
         let seed = Sha256Digest::from_bytes(SEED);
@@ -149,7 +190,7 @@ impl Project {
         // local provenance is exercised rather than an unreachable URL.
         fs::create_dir_all(root.join("tools")).unwrap();
         fs::write(root.join("tools/seed"), SEED).unwrap();
-        let configuration = configuration(root, &seed);
+        let configuration = configuration(root, &seed, pixi(root));
         fs::write(root.join("isolock.toml"), configuration).unwrap();
         Self { temp }
     }
@@ -220,15 +261,15 @@ fn derived_digests_are_the_digests_of_the_pinned_bytes() {
 }
 
 #[test]
-fn a_seed_is_left_to_seed_pins_rather_than_double_reviewed() {
+fn a_locally_supplied_seed_is_left_to_seed_pins() {
+    // Both fixture seeds are declared with a `file://` source, so a cold consumer could not
+    // re-fetch them: `ingest --download` fetches HTTPS only. They stay out of the manifest,
+    // because an ingestion record for one would claim a provenance review nobody performed.
     let project = Project::new();
     project.ok(&["plan"]);
     let output = project.ok(&["ingest-pins"]);
-    // The profile seeds two tools, and neither may appear as an ingestion record.
     let manifest = project.manifest();
     for artifact in manifest["artifacts"].as_array().unwrap() {
-        // A seed has no registry at all: the plan records it under `platform-tools`, and
-        // an ingestion record for one would claim a provenance review nobody performed.
         assert!(
             matches!(
                 artifact["registry"].as_str(),
@@ -238,7 +279,7 @@ fn a_seed_is_left_to_seed_pins_rather_than_double_reviewed() {
         );
         assert!(
             !matches!(artifact["name"].as_str(), Some("isolock" | "pixi")),
-            "a seed must not become an ingestion record: {artifact}"
+            "a locally supplied seed must not become an ingestion record: {artifact}"
         );
     }
     // The omission is stated, not silent.
@@ -246,6 +287,130 @@ fn a_seed_is_left_to_seed_pins_rather_than_double_reviewed() {
         output.contains("Not importable and therefore not pinned: isolock, pixi"),
         "{output}"
     );
+}
+
+#[test]
+fn a_seed_with_a_public_source_is_published_as_a_reviewed_original() {
+    // This is what lets a profile with seeds reach a published generation at all: the seed
+    // is pinned to a release URL, so its bytes are reviewed and published like any other
+    // original rather than waiting for a route that does not exist.
+    let project = Project::with_public_seed();
+    project.ok(&["plan"]);
+    let output = project.ok(&["ingest-pins"]);
+    let manifest = project.manifest();
+    let record = manifest["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|artifact| artifact["name"] == "pixi")
+        .unwrap_or_else(|| panic!("the published seed is missing: {manifest}"));
+    // `generic` is the contract's own word for a source in no ecosystem. It is not a
+    // registry the proxy serves, which is exactly why it is right here.
+    assert_eq!(record["registry"], "generic", "{record}");
+    assert_eq!(record["filename"], "pixi-x86_64-unknown-linux-musl.tar.gz");
+    assert_eq!(
+        record["sha256"].as_str(),
+        Some(Sha256Digest::from_bytes(SEED).as_str()),
+        "the record pins the digest of the bytes the plan verified"
+    );
+    // The skip line names only what was left out: the published seed is not in it, and the
+    // local one still is. Searching the whole output would match the seed's own filename.
+    let skipped = output
+        .lines()
+        .find(|line| line.contains("Not importable and therefore not pinned:"))
+        .unwrap_or_else(|| panic!("the omission is stated: {output}"));
+    assert!(
+        skipped.contains("isolock"),
+        "the local seed is named: {skipped}"
+    );
+    assert!(
+        !skipped.contains("pixi"),
+        "a published seed is not reported as skipped: {skipped}"
+    );
+}
+
+#[test]
+fn the_reason_a_seed_stays_out_is_the_source_a_consumer_could_not_reach() {
+    // The exclusion is not "seeds are secondary": it is that a record promises bytes a cold
+    // consumer can re-fetch. Stating the reason here means a later change has to reverse an
+    // argument rather than quietly widen the manifest.
+    //
+    // 1. A locally supplied seed is not recorded.
+    let local = Project::new();
+    local.ok(&["plan"]);
+    let derived = local.manifest();
+    assert!(
+        !derived["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|artifact| artifact["name"] == "pixi"),
+        "a locally supplied seed is not in the manifest: {derived}"
+    );
+
+    // 2. And such a record would be unpublishable if it existed: `ingest --download` refuses
+    //    a `file://` source, because `curl` cannot fetch one. The refusal is the reason the
+    //    record is withheld, so it is asserted directly.
+    let mut forced = derived.clone();
+    forced["artifacts"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "registry": "generic",
+            "name": "pixi",
+            "version": "0.84.2",
+            "sha256": Sha256Digest::from_bytes(SEED).as_str(),
+            "filename": "seed",
+            "source": format!("file://{}/tools/seed", local.root().display()),
+            "metadata": {
+                "filename": "seed",
+                "subdir": null,
+                "registry_metadata": null,
+                "requires_python": null
+            }
+        }));
+    fs::write(
+        local.root().join("isolock.ingest.json"),
+        format!("{forced:#}\n"),
+    )
+    .unwrap();
+    let refused = local.run(&[
+        "ingest",
+        "--download",
+        "--registry",
+        "generic",
+        "--",
+        "pixi==0.84.2",
+    ]);
+    let refused_text = text(&refused);
+    assert!(
+        refused_text.contains("a local file:// source cannot be downloaded"),
+        "a local source cannot be downloaded, which is why the record is withheld: {refused_text}"
+    );
+
+    // 3. The same seed with a public source is recorded, so the rule is about reachability
+    //    and not about the artifact's kind.
+    let public = Project::with_public_seed();
+    public.ok(&["plan"]);
+    let manifest = public.manifest();
+    assert!(
+        manifest["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|artifact| artifact["name"] == "pixi"),
+        "the public seed is recorded: {manifest}"
+    );
+}
+
+#[test]
+fn a_generic_selection_emits_only_the_seeds() {
+    let project = Project::with_public_seed();
+    project.ok(&["plan"]);
+    let output = project.ok(&["ingest-pins", "--registry", "generic"]);
+    assert!(output.contains("\"registry\": \"generic\""), "{output}");
+    assert!(!output.contains("\"registry\": \"conda\""), "{output}");
+    assert!(!output.contains("\"registry\": \"pypi\""), "{output}");
 }
 
 #[test]
@@ -325,15 +490,15 @@ fn a_registry_the_plan_does_not_hold_is_refused() {
 }
 
 #[test]
-fn a_registry_the_plan_cannot_produce_is_not_offered() {
-    // `ingest` accepts `generic`, but no planned artifact maps to it, so the flag is
-    // refused rather than silently filtering everything out.
+fn a_registry_the_plan_does_not_supply_is_refused_by_name() {
+    // Every provenance the command now emits is real, so the refusal has to name one the
+    // plan genuinely cannot supply rather than an accepted-but-unused registry.
     let project = Project::new();
     project.ok(&["plan"]);
-    let output = project.run(&["ingest-pins", "--registry", "generic"]);
+    let output = project.run(&["ingest-pins", "--registry", "npm"]);
     assert!(!output.status.success(), "{}", text(&output));
     assert!(
-        text(&output).contains("unsupported registry generic"),
+        text(&output).contains("holds no npm artifact to pin"),
         "{}",
         text(&output)
     );

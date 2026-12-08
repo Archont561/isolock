@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       registry:
-        description: "Target ecosystem registry (conda, pypi, npm, cargo)"
+        description: "Target ecosystem registry (conda, pypi, npm, cargo, generic)"
         required: true
         default: "cargo"
         type: choice
@@ -25,6 +25,8 @@ on:
           - conda
           - pypi
           - npm
+          # A seed's reviewed record is `generic`: it comes from a release URL, not an ecosystem.
+          - generic
       packages:
         description: "Exact NAME==VERSION selections pinned in the reviewed manifest; no registry solving"
         required: true

@@ -220,6 +220,12 @@ pub(super) fn json(value: &impl serde::Serialize) -> Result<Vec<u8>, String> {
 }
 
 pub(super) fn merge_artifact(plan: &mut AirlockPlan, artifact: &Artifact) -> Result<(), String> {
+    // `plan.json` is the registry packages a proxy serves and a drift check compares against
+    // an `AirlockPlan`, whose registry set is the four ecosystems the proxy answers for. A
+    // seed is published and retained like any other original — its payload and its record are
+    // written above and its restore is verified end to end — but it has no entry here,
+    // because nothing could ever serve it from that plan. The profile manifest is what pins a
+    // seed's digest, and that is checked on restore.
     if let Some(registry) = artifact.registry() {
         let mut metadata = artifact.metadata.clone();
         metadata.filename = Some(artifact.filename.clone());
