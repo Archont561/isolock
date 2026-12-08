@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "num-conv",
+  "version": "0.2.2",
+  "sha256": "521739c6d2bac4aa25192232afe6841231376b2b26d4d9fae5ecf8ca5772e441",
+  "filename": "num-conv-0.2.2.crate",
+  "source": "https://static.crates.io/crates/num-conv/num-conv-0.2.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

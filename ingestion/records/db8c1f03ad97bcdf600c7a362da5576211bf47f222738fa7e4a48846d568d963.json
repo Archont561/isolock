@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ar_archive_writer",
+  "version": "0.5.5",
+  "sha256": "523e5e187fff36fcb8d1d19ccf0ca4ca43ec3d158316057f66dc6f72716bc5ec",
+  "filename": "ar_archive_writer-0.5.5.crate",
+  "source": "https://static.crates.io/crates/ar_archive_writer/ar_archive_writer-0.5.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

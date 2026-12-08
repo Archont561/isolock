@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "bit-vec",
+  "version": "0.10.2",
+  "sha256": "72503af1e72be411d74ca45cd6b309878fcb35354e252fc2a3a8bda3a97082a0",
+  "filename": "bit-vec-0.10.2.crate",
+  "source": "https://static.crates.io/crates/bit-vec/bit-vec-0.10.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

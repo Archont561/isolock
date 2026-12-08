@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_locale_fallback",
+  "version": "2.4.0",
+  "sha256": "406e9ae5b95d8aa37db6293405931b766a6172d1848daee22d70eb44aa78a43c",
+  "filename": "icu_locale_fallback-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_locale_fallback/icu_locale_fallback-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

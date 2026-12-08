@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "wasip2",
+  "version": "1.0.4+wasi-0.2.12",
+  "sha256": "b67efb37e106e55ce722a510d6b5f9c17f083e5fc79afc2badeb12cc313d9487",
+  "filename": "wasip2-1.0.4+wasi-0.2.12.crate",
+  "source": "https://static.crates.io/crates/wasip2/wasip2-1.0.4+wasi-0.2.12.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

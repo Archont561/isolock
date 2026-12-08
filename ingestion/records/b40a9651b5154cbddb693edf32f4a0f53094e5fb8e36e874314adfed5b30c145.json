@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "convert_case",
+  "version": "0.12.0",
+  "sha256": "1af709f1f33454bf52eadfc8c78b3b9ef9cb26fb54d16dc9cd9a7299f899fd1b",
+  "filename": "convert_case-0.12.0.crate",
+  "source": "https://static.crates.io/crates/convert_case/convert_case-0.12.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

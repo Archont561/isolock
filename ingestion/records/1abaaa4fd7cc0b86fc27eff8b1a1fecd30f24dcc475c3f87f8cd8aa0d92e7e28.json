@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "nom-language",
+  "version": "0.1.0",
+  "sha256": "2de2bc5b451bfedaef92c90b8939a8fff5770bdcc1fafd6239d086aab8fa6b29",
+  "filename": "nom-language-0.1.0.crate",
+  "source": "https://static.crates.io/crates/nom-language/nom-language-0.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "serde_spanned",
+  "version": "0.6.9",
+  "sha256": "bf41e0cfaf7226dca15e8197172c295a782857fcb97fad1808a166870dee75a3",
+  "filename": "serde_spanned-0.6.9.crate",
+  "source": "https://static.crates.io/crates/serde_spanned/serde_spanned-0.6.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

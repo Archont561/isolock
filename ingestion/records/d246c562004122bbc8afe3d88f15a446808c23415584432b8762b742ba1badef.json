@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rustc-stable-hash",
+  "version": "0.1.2",
+  "sha256": "781442f29170c5c93b7185ad559492601acdc71d5bb0706f5868094f45cfcd08",
+  "filename": "rustc-stable-hash-0.1.2.crate",
+  "source": "https://static.crates.io/crates/rustc-stable-hash/rustc-stable-hash-0.1.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "tokio",
+  "version": "1.54.1",
+  "sha256": "b52fd3255258d26fac7264ab5a76b53c13367136dc011d3d6ad4f8ed070396a3",
+  "filename": "tokio-1.54.1.crate",
+  "source": "https://static.crates.io/crates/tokio/tokio-1.54.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

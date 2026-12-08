@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rand",
+  "version": "0.10.4",
+  "sha256": "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11",
+  "filename": "rand-0.10.4.crate",
+  "source": "https://static.crates.io/crates/rand/rand-0.10.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

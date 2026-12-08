@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "typed-path",
+  "version": "0.13.0",
+  "sha256": "9ce898823d8cd0f028662d2f349694b1af0a5cc9be83f1d213a00d3147445e1e",
+  "filename": "typed-path-0.13.0.crate",
+  "source": "https://static.crates.io/crates/typed-path/typed-path-0.13.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows_x86_64_gnullvm",
+  "version": "0.52.6",
+  "sha256": "24d5b23dc417412679681396f2b49f3de8c1473deb516bd34410872eff51ed0d",
+  "filename": "windows_x86_64_gnullvm-0.52.6.crate",
+  "source": "https://static.crates.io/crates/windows_x86_64_gnullvm/windows_x86_64_gnullvm-0.52.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

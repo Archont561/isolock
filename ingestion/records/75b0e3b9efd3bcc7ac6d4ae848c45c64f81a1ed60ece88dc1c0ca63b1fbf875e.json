@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "bs58",
+  "version": "0.5.1",
+  "sha256": "bf88ba1141d185c399bee5288d850d63b8369520c1eafc32a0430b5b6c287bf4",
+  "filename": "bs58-0.5.1.crate",
+  "source": "https://static.crates.io/crates/bs58/bs58-0.5.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

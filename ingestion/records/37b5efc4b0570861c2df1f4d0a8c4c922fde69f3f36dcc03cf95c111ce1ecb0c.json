@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "mime_guess",
+  "version": "2.0.5",
+  "sha256": "f7c44f8e672c00fe5308fa235f821cb4198414e1c77935c1ab6948d3fd78550e",
+  "filename": "mime_guess-2.0.5.crate",
+  "source": "https://static.crates.io/crates/mime_guess/mime_guess-2.0.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

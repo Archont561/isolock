@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "idna_adapter",
+  "version": "1.2.2",
+  "sha256": "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714",
+  "filename": "idna_adapter-1.2.2.crate",
+  "source": "https://static.crates.io/crates/idna_adapter/idna_adapter-1.2.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

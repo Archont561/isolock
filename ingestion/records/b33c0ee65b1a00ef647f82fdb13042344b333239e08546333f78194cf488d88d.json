@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "typed-builder",
+  "version": "0.23.2",
+  "sha256": "31aa81521b70f94402501d848ccc0ecaa8f93c8eb6999eb9747e72287757ffda",
+  "filename": "typed-builder-0.23.2.crate",
+  "source": "https://static.crates.io/crates/typed-builder/typed-builder-0.23.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "syn",
+  "version": "2.0.119",
+  "sha256": "872831b642d1a07999a962a351ed35b955ea2cfc8f3862091e2a240a84f17297",
+  "filename": "syn-2.0.119.crate",
+  "source": "https://static.crates.io/crates/syn/syn-2.0.119.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

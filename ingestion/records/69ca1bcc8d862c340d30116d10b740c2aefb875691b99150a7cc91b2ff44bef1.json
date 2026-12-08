@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "clap",
+  "version": "4.6.8",
+  "sha256": "ac230478587d0269d8d6998b82ae69ea51509d55df66d9e92edd1f986904cd4a",
+  "filename": "clap-4.6.8.crate",
+  "source": "https://static.crates.io/crates/clap/clap-4.6.8.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

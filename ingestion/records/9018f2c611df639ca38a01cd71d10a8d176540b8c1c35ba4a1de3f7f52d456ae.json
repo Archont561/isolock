@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "toml-span",
+  "version": "0.7.2",
+  "sha256": "ac7807845e399906fbe4e7f57369d284d5bf102836423073290b7c01948dbda3",
+  "filename": "toml-span-0.7.2.crate",
+  "source": "https://static.crates.io/crates/toml-span/toml-span-0.7.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

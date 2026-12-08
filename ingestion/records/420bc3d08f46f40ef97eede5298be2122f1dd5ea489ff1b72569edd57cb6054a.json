@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "sha2",
+  "version": "0.10.9",
+  "sha256": "a7507d819769d01a365ab707794a4084392c824f54a7a6a7862f8c3d0892b283",
+  "filename": "sha2-0.10.9.crate",
+  "source": "https://static.crates.io/crates/sha2/sha2-0.10.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pin-project-lite",
+  "version": "0.2.17",
+  "sha256": "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd",
+  "filename": "pin-project-lite-0.2.17.crate",
+  "source": "https://static.crates.io/crates/pin-project-lite/pin-project-lite-0.2.17.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

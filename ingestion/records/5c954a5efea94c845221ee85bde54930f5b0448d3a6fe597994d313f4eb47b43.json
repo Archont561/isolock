@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows-link",
+  "version": "0.2.1",
+  "sha256": "f0805222e57f7521d6a62e36fa9163bc891acd422f971defe97d64e70d0a4fe5",
+  "filename": "windows-link-0.2.1.crate",
+  "source": "https://static.crates.io/crates/windows-link/windows-link-0.2.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "zerocopy",
+  "version": "0.8.63",
+  "sha256": "e5fe1f8f1b06191a00962174c61aa5005e0bb391a6d80d07e24d115c01a92ed8",
+  "filename": "zerocopy-0.8.63.crate",
+  "source": "https://static.crates.io/crates/zerocopy/zerocopy-0.8.63.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

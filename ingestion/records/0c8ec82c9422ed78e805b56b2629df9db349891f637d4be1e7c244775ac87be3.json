@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "find-crate",
+  "version": "0.6.3",
+  "sha256": "59a98bbaacea1c0eb6a0876280051b892eb73594fd90cf3b20e9c817029c57d2",
+  "filename": "find-crate-0.6.3.crate",
+  "source": "https://static.crates.io/crates/find-crate/find-crate-0.6.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

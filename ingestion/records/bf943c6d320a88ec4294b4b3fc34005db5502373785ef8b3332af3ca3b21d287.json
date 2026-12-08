@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "intl-memoizer",
+  "version": "0.5.3",
+  "sha256": "310da2e345f5eb861e7a07ee182262e94975051db9e4223e909ba90f392f163f",
+  "filename": "intl-memoizer-0.5.3.crate",
+  "source": "https://static.crates.io/crates/intl-memoizer/intl-memoizer-0.5.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

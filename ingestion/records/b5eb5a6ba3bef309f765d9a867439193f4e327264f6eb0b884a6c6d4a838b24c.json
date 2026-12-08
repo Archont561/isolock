@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "clifacet-macros",
+  "version": "0.10.0",
+  "sha256": "6b8b1b97a79fab66609531f39ed025ed5841c9ff6e4eeac066b9693fc0d0b0cd",
+  "filename": "clifacet-macros-0.10.0.crate",
+  "source": "https://static.crates.io/crates/clifacet-macros/clifacet-macros-0.10.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rattler_solve",
+  "version": "13.0.1",
+  "sha256": "fd9e3e60336e4ba8789b01fe9f35ffdb321735ff9fa244eef9a3207c67854d03",
+  "filename": "rattler_solve-13.0.1.crate",
+  "source": "https://static.crates.io/crates/rattler_solve/rattler_solve-13.0.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

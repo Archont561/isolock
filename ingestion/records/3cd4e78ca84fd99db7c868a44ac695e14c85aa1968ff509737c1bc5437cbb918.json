@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "io-extras",
+  "version": "0.19.0",
+  "sha256": "20fd6de4ccfcc187e38bc21cfa543cb5a302cb86a8b114eb7f0bf0dc9f8ac00f",
+  "filename": "io-extras-0.19.0.crate",
+  "source": "https://static.crates.io/crates/io-extras/io-extras-0.19.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

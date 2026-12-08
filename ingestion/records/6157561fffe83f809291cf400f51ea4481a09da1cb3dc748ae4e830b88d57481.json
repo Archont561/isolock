@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "brotli-decompressor",
+  "version": "6.3.2",
+  "sha256": "cc031cd87c6529082b0b65c604e86af0ed7744841b17ccfe60b1e31fa606179e",
+  "filename": "brotli-decompressor-6.3.2.crate",
+  "source": "https://static.crates.io/crates/brotli-decompressor/brotli-decompressor-6.3.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

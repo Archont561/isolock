@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "iana-time-zone-haiku",
+  "version": "0.1.2",
+  "sha256": "f31827a206f56af32e590ba56d5d2d085f558508192593743f16b2306495269f",
+  "filename": "iana-time-zone-haiku-0.1.2.crate",
+  "source": "https://static.crates.io/crates/iana-time-zone-haiku/iana-time-zone-haiku-0.1.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

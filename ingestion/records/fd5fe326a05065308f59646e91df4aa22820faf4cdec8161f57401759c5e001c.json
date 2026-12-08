@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "clifacet",
+  "version": "0.10.0",
+  "sha256": "7418fcd11266be84a8d406c72cc0e193aef7464ee95aceef25b5a403a267cab5",
+  "filename": "clifacet-0.10.0.crate",
+  "source": "https://static.crates.io/crates/clifacet/clifacet-0.10.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

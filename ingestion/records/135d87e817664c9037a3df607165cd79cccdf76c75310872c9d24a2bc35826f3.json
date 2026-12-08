@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_segmenter_data",
+  "version": "2.4.0",
+  "sha256": "913a7d294ad056474749152107309fdee3ec17d2482d1ab70fdc61a81c64b9a3",
+  "filename": "icu_segmenter_data-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_segmenter_data/icu_segmenter_data-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

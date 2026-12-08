@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "android_system_properties",
+  "version": "0.1.6",
+  "sha256": "ae221649c9976a6f6c56ae1facf410f3ddb33cc661c4b7b61020a912d4237fbc",
+  "filename": "android_system_properties-0.1.6.crate",
+  "source": "https://static.crates.io/crates/android_system_properties/android_system_properties-0.1.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

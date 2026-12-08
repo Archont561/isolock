@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "crypto-common",
+  "version": "0.2.2",
+  "sha256": "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453",
+  "filename": "crypto-common-0.2.2.crate",
+  "source": "https://static.crates.io/crates/crypto-common/crypto-common-0.2.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

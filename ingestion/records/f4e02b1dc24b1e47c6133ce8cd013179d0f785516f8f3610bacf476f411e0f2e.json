@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "float-cmp",
+  "version": "0.10.0",
+  "sha256": "b09cf3155332e944990140d967ff5eceb70df778b34f77d8075db46e4704e6d8",
+  "filename": "float-cmp-0.10.0.crate",
+  "source": "https://static.crates.io/crates/float-cmp/float-cmp-0.10.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

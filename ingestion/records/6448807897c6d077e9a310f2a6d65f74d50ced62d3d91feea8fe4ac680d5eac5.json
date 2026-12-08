@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "peg-runtime",
+  "version": "0.6.3",
+  "sha256": "9555b1514d2d99d78150d3c799d4c357a3e2c2a8062cd108e93a06d9057629c5",
+  "filename": "peg-runtime-0.6.3.crate",
+  "source": "https://static.crates.io/crates/peg-runtime/peg-runtime-0.6.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

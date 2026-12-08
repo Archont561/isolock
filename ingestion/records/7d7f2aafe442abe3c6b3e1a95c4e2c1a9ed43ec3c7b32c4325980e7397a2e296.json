@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "erased-serde",
+  "version": "0.4.11",
+  "sha256": "1e59b668157f32d3459d4bd634861a06ffa2503a461ca5f0916b9f0252605e66",
+  "filename": "erased-serde-0.4.11.crate",
+  "source": "https://static.crates.io/crates/erased-serde/erased-serde-0.4.11.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

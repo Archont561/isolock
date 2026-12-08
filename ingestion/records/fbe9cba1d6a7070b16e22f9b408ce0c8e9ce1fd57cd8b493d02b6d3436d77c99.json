@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unicode-width",
+  "version": "0.1.14",
+  "sha256": "7dd6e30e90baa6f72411720665d41d89b9a3d039dc45b8faea1ddd07f617f6af",
+  "filename": "unicode-width-0.1.14.crate",
+  "source": "https://static.crates.io/crates/unicode-width/unicode-width-0.1.14.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

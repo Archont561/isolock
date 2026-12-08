@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "proc-macro-error-attr3",
+  "version": "3.1.1",
+  "sha256": "9e564d14133360e1ae169ffde5da25881b5fa47261665b8e5713c212c27799da",
+  "filename": "proc-macro-error-attr3-3.1.1.crate",
+  "source": "https://static.crates.io/crates/proc-macro-error-attr3/proc-macro-error-attr3-3.1.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

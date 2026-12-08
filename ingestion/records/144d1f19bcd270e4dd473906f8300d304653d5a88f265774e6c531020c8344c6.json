@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rstest_macros",
+  "version": "0.28.0",
+  "sha256": "88512dbfb5b73a0dfa38aef7bc73b5657035fce477b923faf12d332dd83051ea",
+  "filename": "rstest_macros-0.28.0.crate",
+  "source": "https://static.crates.io/crates/rstest_macros/rstest_macros-0.28.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

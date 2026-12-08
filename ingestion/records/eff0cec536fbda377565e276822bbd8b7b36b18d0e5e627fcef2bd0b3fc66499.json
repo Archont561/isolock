@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "smallvec",
+  "version": "1.16.5",
+  "sha256": "149309498a5f7334b12ddae0cad8aba81ce785fe91755068867e017cf98fee46",
+  "filename": "smallvec-1.16.5.crate",
+  "source": "https://static.crates.io/crates/smallvec/smallvec-1.16.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

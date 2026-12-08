@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cap-std",
+  "version": "4.0.3",
+  "sha256": "c1ec78e242cfa2cfe276807ac2ecc00315a6c97786977414bcd1c3963b6c91b8",
+  "filename": "cap-std-4.0.3.crate",
+  "source": "https://static.crates.io/crates/cap-std/cap-std-4.0.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

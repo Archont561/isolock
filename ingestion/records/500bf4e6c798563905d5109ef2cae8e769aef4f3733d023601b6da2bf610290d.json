@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "maybe-owned",
+  "version": "0.3.4",
+  "sha256": "4facc753ae494aeb6e3c22f839b158aebd4f9270f55cd3c79906c45476c47ab4",
+  "filename": "maybe-owned-0.3.4.crate",
+  "source": "https://static.crates.io/crates/maybe-owned/maybe-owned-0.3.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "self_cell",
+  "version": "1.3.0",
+  "sha256": "2ab42ca02749e120097e328d91d415325bdf43b1c72c4c8badf37375fe40a813",
+  "filename": "self_cell-1.3.0.crate",
+  "source": "https://static.crates.io/crates/self_cell/self_cell-1.3.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

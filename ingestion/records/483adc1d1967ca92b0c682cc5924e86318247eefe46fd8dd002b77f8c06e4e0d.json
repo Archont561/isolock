@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "serde-value",
+  "version": "0.7.0",
+  "sha256": "f3a1a3341211875ef120e117ea7fd5228530ae7e7036a779fdc9117be6b3282c",
+  "filename": "serde-value-0.7.0.crate",
+  "source": "https://static.crates.io/crates/serde-value/serde-value-0.7.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

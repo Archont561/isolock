@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "winapi-util",
+  "version": "0.1.11",
+  "sha256": "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22",
+  "filename": "winapi-util-0.1.11.crate",
+  "source": "https://static.crates.io/crates/winapi-util/winapi-util-0.1.11.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

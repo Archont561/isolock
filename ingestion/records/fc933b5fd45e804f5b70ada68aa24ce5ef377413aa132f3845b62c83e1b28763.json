@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "getrandom",
+  "version": "0.4.3",
+  "sha256": "300e883d756b2e4ec94e02791f39b04b522276138852cfc41d9fb7e904106099",
+  "filename": "getrandom-0.4.3.crate",
+  "source": "https://static.crates.io/crates/getrandom/getrandom-0.4.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

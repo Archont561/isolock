@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chacha20",
+  "version": "0.10.2",
+  "sha256": "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06",
+  "filename": "chacha20-0.10.2.crate",
+  "source": "https://static.crates.io/crates/chacha20/chacha20-0.10.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

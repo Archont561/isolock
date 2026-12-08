@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "schemars",
+  "version": "0.9.0",
+  "sha256": "4cd191f9397d57d581cddd31014772520aa448f65ef991055d7f61582c65165f",
+  "filename": "schemars-0.9.0.crate",
+  "source": "https://static.crates.io/crates/schemars/schemars-0.9.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

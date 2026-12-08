@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "serde_with_macros",
+  "version": "3.24.0",
+  "sha256": "3e17bbc68e28663bbbb90df47e058aa7eda4fb445b89fe70457bb94fbccf6e49",
+  "filename": "serde_with_macros-3.24.0.crate",
+  "source": "https://static.crates.io/crates/serde_with_macros/serde_with_macros-3.24.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

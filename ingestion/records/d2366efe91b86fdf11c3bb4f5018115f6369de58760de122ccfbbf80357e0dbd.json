@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "block-buffer",
+  "version": "0.12.1",
+  "sha256": "d2f6c7dbe95a6ed67ad9f18e57daf93a2f034c524b99fd2b76d18fdfeb6660aa",
+  "filename": "block-buffer-0.12.1.crate",
+  "source": "https://static.crates.io/crates/block-buffer/block-buffer-0.12.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "brotli",
+  "version": "9.1.3",
+  "sha256": "9071f285ed78f04f37d675abaaef5de7689e2f30a216c8dc6795465d81910a13",
+  "filename": "brotli-9.1.3.crate",
+  "source": "https://static.crates.io/crates/brotli/brotli-9.1.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

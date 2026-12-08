@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ref-cast",
+  "version": "1.0.27",
+  "sha256": "7e440fb4e4b4147295338efb76001ab9e4efc0e5839df2c47fc5ac2381d365c3",
+  "filename": "ref-cast-1.0.27.crate",
+  "source": "https://static.crates.io/crates/ref-cast/ref-cast-1.0.27.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

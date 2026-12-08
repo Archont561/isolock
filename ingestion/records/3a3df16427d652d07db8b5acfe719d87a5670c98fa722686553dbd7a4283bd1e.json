@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unicode-segmentation",
+  "version": "1.13.3",
+  "sha256": "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8",
+  "filename": "unicode-segmentation-1.13.3.crate",
+  "source": "https://static.crates.io/crates/unicode-segmentation/unicode-segmentation-1.13.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "same-file",
+  "version": "1.0.6",
+  "sha256": "93fc1dc3aaa9bfed95e02e6eadabb4baf7e3078b0bd1b4d7b6b0b68378900502",
+  "filename": "same-file-1.0.6.crate",
+  "source": "https://static.crates.io/crates/same-file/same-file-1.0.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

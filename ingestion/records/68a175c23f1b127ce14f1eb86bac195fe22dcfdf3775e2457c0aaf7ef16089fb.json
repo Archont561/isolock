@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rattler_lock",
+  "version": "0.34.15",
+  "sha256": "598b2b27b27f0739b87083ceba987e35b009ca10bb011244a582c0da84cc66ae",
+  "filename": "rattler_lock-0.34.15.crate",
+  "source": "https://static.crates.io/crates/rattler_lock/rattler_lock-0.34.15.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

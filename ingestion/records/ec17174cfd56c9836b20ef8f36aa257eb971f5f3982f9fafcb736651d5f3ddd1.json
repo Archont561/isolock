@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ctor",
+  "version": "1.0.14",
+  "sha256": "ea691ed9f36489d087419b8b2ba3ef27d89621380b4178c73e2445a379e4e0f4",
+  "filename": "ctor-1.0.14.crate",
+  "source": "https://static.crates.io/crates/ctor/ctor-1.0.14.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

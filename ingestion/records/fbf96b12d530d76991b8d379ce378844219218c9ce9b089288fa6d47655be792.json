@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "bytecount",
+  "version": "0.6.9",
+  "sha256": "175812e0be2bccb6abe50bb8d566126198344f707e304f45c648fd8f2cc0365e",
+  "filename": "bytecount-0.6.9.crate",
+  "source": "https://static.crates.io/crates/bytecount/bytecount-0.6.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "wit-bindgen",
+  "version": "0.57.1",
+  "sha256": "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e",
+  "filename": "wit-bindgen-0.57.1.crate",
+  "source": "https://static.crates.io/crates/wit-bindgen/wit-bindgen-0.57.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "intl_pluralrules",
+  "version": "7.0.2",
+  "sha256": "078ea7b7c29a2b4df841a7f6ac8775ff6074020c6776d48491ce2268e068f972",
+  "filename": "intl_pluralrules-7.0.2.crate",
+  "source": "https://static.crates.io/crates/intl_pluralrules/intl_pluralrules-7.0.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

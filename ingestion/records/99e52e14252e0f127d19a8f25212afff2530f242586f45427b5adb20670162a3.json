@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "parking_lot",
+  "version": "0.12.5",
+  "sha256": "93857453250e3077bd71ff98b6a65ea6621a19bb0f559a85248955ac12c45a1a",
+  "filename": "parking_lot-0.12.5.crate",
+  "source": "https://static.crates.io/crates/parking_lot/parking_lot-0.12.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

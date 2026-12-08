@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows_i686_msvc",
+  "version": "0.52.6",
+  "sha256": "240948bc05c5e7c6dabba28bf89d89ffce3e303022809e73deaefe4f6ec56c66",
+  "filename": "windows_i686_msvc-0.52.6.crate",
+  "source": "https://static.crates.io/crates/windows_i686_msvc/windows_i686_msvc-0.52.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

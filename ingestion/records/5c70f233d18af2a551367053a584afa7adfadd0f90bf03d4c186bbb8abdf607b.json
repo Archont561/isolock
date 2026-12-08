@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "equivalent",
+  "version": "1.0.3",
+  "sha256": "00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826",
+  "filename": "equivalent-1.0.3.crate",
+  "source": "https://static.crates.io/crates/equivalent/equivalent-1.0.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

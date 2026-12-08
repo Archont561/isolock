@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ordered-float",
+  "version": "2.10.1",
+  "sha256": "68f19d67e5a2795c94e73e0bb1cc1a7edeb2e28efd39e2e1c9b7a40c1108b11c",
+  "filename": "ordered-float-2.10.1.crate",
+  "source": "https://static.crates.io/crates/ordered-float/ordered-float-2.10.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "semver",
+  "version": "1.0.28",
+  "sha256": "8a7852d02fc848982e0c167ef163aaff9cd91dc640ba85e263cb1ce46fae51cd",
+  "filename": "semver-1.0.28.crate",
+  "source": "https://static.crates.io/crates/semver/semver-1.0.28.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

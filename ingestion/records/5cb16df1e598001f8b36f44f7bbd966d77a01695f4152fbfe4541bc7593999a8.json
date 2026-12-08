@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rstest-bdd-macros",
+  "version": "0.6.0",
+  "sha256": "5cef71ad9c16c4bd02588a0ceb4a430b06e5b4e88ba492a82929f5dd0e20de6f",
+  "filename": "rstest-bdd-macros-0.6.0.crate",
+  "source": "https://static.crates.io/crates/rstest-bdd-macros/rstest-bdd-macros-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

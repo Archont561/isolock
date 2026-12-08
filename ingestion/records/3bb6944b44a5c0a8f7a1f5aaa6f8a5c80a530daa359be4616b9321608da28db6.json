@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "alloc-stdlib",
+  "version": "0.3.0",
+  "sha256": "0b5c1865780388bfa186411ab5f247819487fc4864c6e9c3106611fa347586e1",
+  "filename": "alloc-stdlib-0.3.0.crate",
+  "source": "https://static.crates.io/crates/alloc-stdlib/alloc-stdlib-0.3.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

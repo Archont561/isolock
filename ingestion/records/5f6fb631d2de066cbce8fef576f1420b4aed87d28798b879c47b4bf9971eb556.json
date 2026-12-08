@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "slab",
+  "version": "0.4.12",
+  "sha256": "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5",
+  "filename": "slab-0.4.12.crate",
+  "source": "https://static.crates.io/crates/slab/slab-0.4.12.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

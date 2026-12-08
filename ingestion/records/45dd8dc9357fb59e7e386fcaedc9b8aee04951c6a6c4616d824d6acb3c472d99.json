@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "version_check",
+  "version": "0.9.5",
+  "sha256": "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a",
+  "filename": "version_check-0.9.5.crate",
+  "source": "https://static.crates.io/crates/version_check/version_check-0.9.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

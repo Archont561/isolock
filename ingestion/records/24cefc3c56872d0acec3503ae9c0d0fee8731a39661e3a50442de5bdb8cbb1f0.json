@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cargo-lock",
+  "version": "11.1.0",
+  "sha256": "50524592e6bfbb1bf6f94e8184a786f637faeaf1cf37bbe65502b9a2c5c48939",
+  "filename": "cargo-lock-11.1.0.crate",
+  "source": "https://static.crates.io/crates/cargo-lock/cargo-lock-11.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

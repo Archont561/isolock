@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "regex",
+  "version": "1.13.1",
+  "sha256": "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d",
+  "filename": "regex-1.13.1.crate",
+  "source": "https://static.crates.io/crates/regex/regex-1.13.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "winnow",
+  "version": "0.7.15",
+  "sha256": "df79d97927682d2fd8adb29682d1140b343be4ac0f08fd68b7765d9c059d3945",
+  "filename": "winnow-0.7.15.crate",
+  "source": "https://static.crates.io/crates/winnow/winnow-0.7.15.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

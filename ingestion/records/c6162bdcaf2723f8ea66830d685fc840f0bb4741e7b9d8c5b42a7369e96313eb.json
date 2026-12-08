@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cc",
+  "version": "1.11.2",
+  "sha256": "33ef9e3e8154a45c7a95cff4c1299702106ad94062d7bb85fdc5d3a5afd91d45",
+  "filename": "cc-1.11.2.crate",
+  "source": "https://static.crates.io/crates/cc/cc-1.11.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

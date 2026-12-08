@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "linktime-proc-macro",
+  "version": "0.2.3",
+  "sha256": "7e57c38c1e860fd37c604281cdfb1dd2216977fd76a50f85ba2f388ef3219616",
+  "filename": "linktime-proc-macro-0.2.3.crate",
+  "source": "https://static.crates.io/crates/linktime-proc-macro/linktime-proc-macro-0.2.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

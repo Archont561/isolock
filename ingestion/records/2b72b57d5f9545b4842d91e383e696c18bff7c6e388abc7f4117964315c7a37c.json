@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "fluent",
+  "version": "0.17.0",
+  "sha256": "8137a6d5a2c50d6b0ebfcb9aaa91a28154e0a70605f112d30cb0cd4a78670477",
+  "filename": "fluent-0.17.0.crate",
+  "source": "https://static.crates.io/crates/fluent/fluent-0.17.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "toml",
+  "version": "0.5.11",
+  "sha256": "f4f7f0dd8d50a853a531c426359045b1998f04219d88799810762cd4ad314234",
+  "filename": "toml-0.5.11.crate",
+  "source": "https://static.crates.io/crates/toml/toml-0.5.11.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

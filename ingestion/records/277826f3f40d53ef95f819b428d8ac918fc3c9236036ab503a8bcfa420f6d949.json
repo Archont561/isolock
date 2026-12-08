@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "toml_writer",
+  "version": "1.2.0+spec-1.1.0",
+  "sha256": "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a",
+  "filename": "toml_writer-1.2.0+spec-1.1.0.crate",
+  "source": "https://static.crates.io/crates/toml_writer/toml_writer-1.2.0+spec-1.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

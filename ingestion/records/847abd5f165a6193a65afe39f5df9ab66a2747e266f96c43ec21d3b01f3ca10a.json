@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "serde-untagged",
+  "version": "0.1.9",
+  "sha256": "f9faf48a4a2d2693be24c6289dbe26552776eb7737074e6722891fadbe6c5058",
+  "filename": "serde-untagged-0.1.9.crate",
+  "source": "https://static.crates.io/crates/serde-untagged/serde-untagged-0.1.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

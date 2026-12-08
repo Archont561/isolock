@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "synstructure",
+  "version": "0.14.0",
+  "sha256": "901704edd0dfe137f1987838ee4f259e4e063c31371bdb423f7ae38ec6f77f02",
+  "filename": "synstructure-0.14.0.crate",
+  "source": "https://static.crates.io/crates/synstructure/synstructure-0.14.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

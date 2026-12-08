@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "derive_more",
+  "version": "2.1.1",
+  "sha256": "d751e9e49156b02b44f9c1815bcb94b984cdcc4396ecc32521c739452808b134",
+  "filename": "derive_more-2.1.1.crate",
+  "source": "https://static.crates.io/crates/derive_more/derive_more-2.1.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

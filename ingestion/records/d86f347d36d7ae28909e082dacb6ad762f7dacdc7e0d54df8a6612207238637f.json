@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_properties_data",
+  "version": "2.4.0",
+  "sha256": "b98f29af82d02b163fe50161388350e743bb3107cc8e8c2f7314cb505faddfcf",
+  "filename": "icu_properties_data-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_properties_data/icu_properties_data-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

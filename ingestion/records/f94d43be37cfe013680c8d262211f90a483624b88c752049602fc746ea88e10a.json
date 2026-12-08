@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unicase",
+  "version": "2.10.0",
+  "sha256": "357cc3acc6a036009fd6c973ed009037c732d60d0b4f6c673e9041497482a28f",
+  "filename": "unicase-2.10.0.crate",
+  "source": "https://static.crates.io/crates/unicase/unicase-2.10.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

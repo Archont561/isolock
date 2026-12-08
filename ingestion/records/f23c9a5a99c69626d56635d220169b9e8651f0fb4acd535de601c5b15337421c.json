@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "utf_types",
+  "version": "1.0.0",
+  "sha256": "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6",
+  "filename": "utf_types-1.0.0.crate",
+  "source": "https://static.crates.io/crates/utf_types/utf_types-1.0.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

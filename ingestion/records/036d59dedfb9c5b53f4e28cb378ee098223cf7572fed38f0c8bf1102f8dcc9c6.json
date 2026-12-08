@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "wait-timeout",
+  "version": "0.2.1",
+  "sha256": "09ac3b126d3914f9849036f826e054cbabdc8519970b8998ddaf3b5bd3c65f11",
+  "filename": "wait-timeout-0.2.1.crate",
+  "source": "https://static.crates.io/crates/wait-timeout/wait-timeout-0.2.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

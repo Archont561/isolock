@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "atomic",
+  "version": "0.6.1",
+  "sha256": "a89cbf775b137e9b968e67227ef7f775587cde3fd31b0d8599dbd0f598a48340",
+  "filename": "atomic-0.6.1.crate",
+  "source": "https://static.crates.io/crates/atomic/atomic-0.6.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

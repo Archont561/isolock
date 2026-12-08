@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "iana-time-zone",
+  "version": "0.1.65",
+  "sha256": "e31bc9ad994ba00e440a8aa5c9ef0ec67d5cb5e5cb0cc7f8b744a35b389cc470",
+  "filename": "iana-time-zone-0.1.65.crate",
+  "source": "https://static.crates.io/crates/iana-time-zone/iana-time-zone-0.1.65.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

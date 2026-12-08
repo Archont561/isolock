@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "mime",
+  "version": "0.3.18",
+  "sha256": "d5848f5a9e8117cf94f2f90faac24a87ff81600ff8628c1e3deaab572e76bfa1",
+  "filename": "mime-0.3.18.crate",
+  "source": "https://static.crates.io/crates/mime/mime-0.3.18.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

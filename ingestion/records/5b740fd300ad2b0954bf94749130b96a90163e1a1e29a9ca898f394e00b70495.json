@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unic-langid-macros-impl",
+  "version": "0.9.6",
+  "sha256": "a1249a628de3ad34b821ecb1001355bca3940bcb2f88558f1a8bd82e977f75b5",
+  "filename": "unic-langid-macros-impl-0.9.6.crate",
+  "source": "https://static.crates.io/crates/unic-langid-macros-impl/unic-langid-macros-impl-0.9.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

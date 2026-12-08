@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "toml_parser",
+  "version": "1.1.5+spec-1.1.0",
+  "sha256": "baa693a8032d7e1cada7d0041e96126df243179ff061456783ac7f12bda4744c",
+  "filename": "toml_parser-1.1.5+spec-1.1.0.crate",
+  "source": "https://static.crates.io/crates/toml_parser/toml_parser-1.1.5+spec-1.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

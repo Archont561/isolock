@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rattler_digest",
+  "version": "2.1.0",
+  "sha256": "5bda554663860e074665f838a4d9a89fbf671f576eaf288d29525114b345adc9",
+  "filename": "rattler_digest-2.1.0.crate",
+  "source": "https://static.crates.io/crates/rattler_digest/rattler_digest-2.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

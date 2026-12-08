@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "itertools",
+  "version": "0.15.0",
+  "sha256": "8b4baf93f58d4425749ca49a51c50ebab072c5df6994d08fed93541c331481dc",
+  "filename": "itertools-0.15.0.crate",
+  "source": "https://static.crates.io/crates/itertools/itertools-0.15.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

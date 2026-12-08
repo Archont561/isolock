@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "simd-json",
+  "version": "0.19.0",
+  "sha256": "e8f2e4d523646f7da6dde3983bd18ede0babc21c258ab708b3dd93ea0259719d",
+  "filename": "simd-json-0.19.0.crate",
+  "source": "https://static.crates.io/crates/simd-json/simd-json-0.19.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

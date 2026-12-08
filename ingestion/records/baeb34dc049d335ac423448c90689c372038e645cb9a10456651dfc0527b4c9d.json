@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "clap_lex",
+  "version": "1.1.2",
+  "sha256": "e0921b3876b3a1df8a1c9f912e7f94342458022c2e84288015893d83c4d62a79",
+  "filename": "clap_lex-1.1.2.crate",
+  "source": "https://static.crates.io/crates/clap_lex/clap_lex-1.1.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

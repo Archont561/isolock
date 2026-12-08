@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "dyn-clone",
+  "version": "1.0.20",
+  "sha256": "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555",
+  "filename": "dyn-clone-1.0.20.crate",
+  "source": "https://static.crates.io/crates/dyn-clone/dyn-clone-1.0.20.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

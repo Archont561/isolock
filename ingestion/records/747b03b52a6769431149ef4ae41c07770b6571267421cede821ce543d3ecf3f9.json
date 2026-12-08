@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "either",
+  "version": "1.19.0",
+  "sha256": "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be",
+  "filename": "either-1.19.0.crate",
+  "source": "https://static.crates.io/crates/either/either-1.19.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chaste-bun",
+  "version": "0.6.0",
+  "sha256": "fb97e9c06f25208a98e6a7a53c53e0777d358b8fdc8a27ea14f9deaee2ce0d60",
+  "filename": "chaste-bun-0.6.0.crate",
+  "source": "https://static.crates.io/crates/chaste-bun/chaste-bun-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rust-embed",
+  "version": "8.14.0",
+  "sha256": "e98f580cf7a2863aeb6827800283f52cbe6fb3f3bb7c1843783f903c16dcb8ad",
+  "filename": "rust-embed-8.14.0.crate",
+  "source": "https://static.crates.io/crates/rust-embed/rust-embed-8.14.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

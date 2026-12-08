@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "strsim",
+  "version": "0.11.1",
+  "sha256": "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f",
+  "filename": "strsim-0.11.1.crate",
+  "source": "https://static.crates.io/crates/strsim/strsim-0.11.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

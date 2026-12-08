@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "camino",
+  "version": "1.2.6",
+  "sha256": "bbbad30e4b4c14a39e3cc8aed085a12a327257c316619c93581e017bc52be591",
+  "filename": "camino-1.2.6.crate",
+  "source": "https://static.crates.io/crates/camino/camino-1.2.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

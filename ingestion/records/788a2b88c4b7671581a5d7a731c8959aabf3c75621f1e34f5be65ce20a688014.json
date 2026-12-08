@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "lazy-regex-proc_macros",
+  "version": "3.6.2",
+  "sha256": "6f1e4b1f1d8c71edb4ff2b2150ec4606445fd2ddf67ddc097655daf59286baa6",
+  "filename": "lazy-regex-proc_macros-3.6.2.crate",
+  "source": "https://static.crates.io/crates/lazy-regex-proc_macros/lazy-regex-proc_macros-3.6.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

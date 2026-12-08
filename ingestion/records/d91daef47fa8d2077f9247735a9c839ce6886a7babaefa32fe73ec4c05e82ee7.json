@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ryu",
+  "version": "1.0.23",
+  "sha256": "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f",
+  "filename": "ryu-1.0.23.crate",
+  "source": "https://static.crates.io/crates/ryu/ryu-1.0.23.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

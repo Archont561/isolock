@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "fs-set-times",
+  "version": "0.20.3",
+  "sha256": "94e7099f6313ecacbe1256e8ff9d617b75d1bcb16a6fddef94866d225a01a14a",
+  "filename": "fs-set-times-0.20.3.crate",
+  "source": "https://static.crates.io/crates/fs-set-times/fs-set-times-0.20.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

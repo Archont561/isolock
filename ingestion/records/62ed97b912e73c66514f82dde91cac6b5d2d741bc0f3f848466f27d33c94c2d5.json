@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "darling_macro",
+  "version": "0.24.1",
+  "sha256": "2ac7135c3ef02b2f7833bbeb1be5ba7f966dcde8a87c6b87f65a778d71a02785",
+  "filename": "darling_macro-0.24.1.crate",
+  "source": "https://static.crates.io/crates/darling_macro/darling_macro-0.24.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

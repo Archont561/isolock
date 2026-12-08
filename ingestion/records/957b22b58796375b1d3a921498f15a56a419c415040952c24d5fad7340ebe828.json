@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pest_derive",
+  "version": "2.9.6",
+  "sha256": "adcf794fd301ddc20818a6b4de85ed507f4b45300245cec948982e69e12e3bd7",
+  "filename": "pest_derive-2.9.6.crate",
+  "source": "https://static.crates.io/crates/pest_derive/pest_derive-2.9.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

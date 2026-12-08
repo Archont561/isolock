@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unic-langid",
+  "version": "0.9.6",
+  "sha256": "a28ba52c9b05311f4f6e62d5d9d46f094bd6e84cb8df7b3ef952748d752a7d05",
+  "filename": "unic-langid-0.9.6.crate",
+  "source": "https://static.crates.io/crates/unic-langid/unic-langid-0.9.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

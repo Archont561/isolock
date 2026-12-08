@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cfg-if",
+  "version": "1.0.5",
+  "sha256": "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600",
+  "filename": "cfg-if-1.0.5.crate",
+  "source": "https://static.crates.io/crates/cfg-if/cfg-if-1.0.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

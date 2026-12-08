@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ambient-authority",
+  "version": "0.0.2",
+  "sha256": "e9d4ee0d472d1cd2e28c97dfa124b3d8d992e10eb0a035f33f5d12e3a177ba3b",
+  "filename": "ambient-authority-0.0.2.crate",
+  "source": "https://static.crates.io/crates/ambient-authority/ambient-authority-0.0.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

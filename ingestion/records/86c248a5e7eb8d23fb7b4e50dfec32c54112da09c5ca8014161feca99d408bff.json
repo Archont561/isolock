@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "bytemuck",
+  "version": "1.25.2",
+  "sha256": "95832e849adfb21180ccb6826a99da14e5d266ae5c2e668e1602cf234f153797",
+  "filename": "bytemuck-1.25.2.crate",
+  "source": "https://static.crates.io/crates/bytemuck/bytemuck-1.25.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

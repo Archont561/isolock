@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unicode-ident",
+  "version": "1.0.27",
+  "sha256": "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563",
+  "filename": "unicode-ident-1.0.27.crate",
+  "source": "https://static.crates.io/crates/unicode-ident/unicode-ident-1.0.27.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

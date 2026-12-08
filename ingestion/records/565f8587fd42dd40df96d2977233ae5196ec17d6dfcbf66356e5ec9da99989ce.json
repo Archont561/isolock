@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "zerocopy-derive",
+  "version": "0.8.63",
+  "sha256": "863ad3ac83293fb4d740aedbfdc9240dd8d1a50c1099acd76ce80ce7c7230c7f",
+  "filename": "zerocopy-derive-0.8.63.crate",
+  "source": "https://static.crates.io/crates/zerocopy-derive/zerocopy-derive-0.8.63.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

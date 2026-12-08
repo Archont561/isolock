@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pest_generator",
+  "version": "2.9.6",
+  "sha256": "c3073afae5db334c25dea9fc3e230a4f191e920c1df080cb9c0b37c9ce1dbb41",
+  "filename": "pest_generator-2.9.6.crate",
+  "source": "https://static.crates.io/crates/pest_generator/pest_generator-2.9.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

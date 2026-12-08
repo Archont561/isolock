@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "quote",
+  "version": "1.0.47",
+  "sha256": "1fbf4db142a473a8d80c26bbf18454ed458bf8d26c8219c331daecfdbd079001",
+  "filename": "quote-1.0.47.crate",
+  "source": "https://static.crates.io/crates/quote/quote-1.0.47.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

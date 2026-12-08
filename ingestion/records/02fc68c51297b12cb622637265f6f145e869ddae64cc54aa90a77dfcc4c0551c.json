@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "linux-raw-sys",
+  "version": "0.12.1",
+  "sha256": "32a66949e030da00e8c7d4434b251670a91556f4144941d37452769c25d58a53",
+  "filename": "linux-raw-sys-0.12.1.crate",
+  "source": "https://static.crates.io/crates/linux-raw-sys/linux-raw-sys-0.12.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

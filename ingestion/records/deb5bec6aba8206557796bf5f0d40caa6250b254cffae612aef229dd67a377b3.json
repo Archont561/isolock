@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "jiff-tzdb-platform",
+  "version": "0.1.3",
+  "sha256": "875a5a69ac2bab1a891711cf5eccbec1ce0341ea805560dcd90b7a2e925132e8",
+  "filename": "jiff-tzdb-platform-0.1.3.crate",
+  "source": "https://static.crates.io/crates/jiff-tzdb-platform/jiff-tzdb-platform-0.1.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

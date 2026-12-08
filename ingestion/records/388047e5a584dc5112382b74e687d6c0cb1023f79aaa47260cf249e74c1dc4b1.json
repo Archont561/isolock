@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows-implement",
+  "version": "0.60.2",
+  "sha256": "053e2e040ab57b9dc951b72c264860db7eb3b0200ba345b4e4c3b14f67855ddf",
+  "filename": "windows-implement-0.60.2.crate",
+  "source": "https://static.crates.io/crates/windows-implement/windows-implement-0.60.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

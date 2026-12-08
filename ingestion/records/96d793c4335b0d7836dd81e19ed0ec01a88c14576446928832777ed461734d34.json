@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "zmij",
+  "version": "1.0.23",
+  "sha256": "29666d0abbfad1e3dc4dcf6144730dd3a3ab225bbbdac83319345b1b44ccfc1b",
+  "filename": "zmij-1.0.23.crate",
+  "source": "https://static.crates.io/crates/zmij/zmij-1.0.23.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

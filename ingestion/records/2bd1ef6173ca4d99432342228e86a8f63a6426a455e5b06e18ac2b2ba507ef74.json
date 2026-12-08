@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rstest",
+  "version": "0.28.0",
+  "sha256": "b376e512f30a7686a8dbc6aeaace99b3ade1c26c1c63473473a817ade226dafc",
+  "filename": "rstest-0.28.0.crate",
+  "source": "https://static.crates.io/crates/rstest/rstest-0.28.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

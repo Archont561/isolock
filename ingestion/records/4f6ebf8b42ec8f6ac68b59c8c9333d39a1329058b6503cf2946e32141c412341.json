@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "time-macros",
+  "version": "0.2.32",
+  "sha256": "7e689342a48d2ea927c87ea50cabf8594854bf940e9310208848d680d668ed85",
+  "filename": "time-macros-0.2.32.crate",
+  "source": "https://static.crates.io/crates/time-macros/time-macros-0.2.32.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

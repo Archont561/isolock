@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "yarn-lock-parser",
+  "version": "0.13.0",
+  "sha256": "19adbb071e1f1df5b37b4d43092a1ed8cb644c7162499f30c94a3a96bf53cf4f",
+  "filename": "yarn-lock-parser-0.13.0.crate",
+  "source": "https://static.crates.io/crates/yarn-lock-parser/yarn-lock-parser-0.13.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

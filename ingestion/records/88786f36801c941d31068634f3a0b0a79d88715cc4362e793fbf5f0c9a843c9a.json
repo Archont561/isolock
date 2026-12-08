@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "errno",
+  "version": "0.3.15",
+  "sha256": "e35d6e78f4cebb90e51d543db8fe41528851d6deeef6ef21ebd4bfdc1e784776",
+  "filename": "errno-0.3.15.crate",
+  "source": "https://static.crates.io/crates/errno/errno-0.3.15.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

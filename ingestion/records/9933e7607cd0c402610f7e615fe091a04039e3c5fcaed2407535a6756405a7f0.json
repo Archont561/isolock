@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "anstream",
+  "version": "1.0.0",
+  "sha256": "824a212faf96e9acacdbd09febd34438f8f711fb84e09a8916013cd7815ca28d",
+  "filename": "anstream-1.0.0.crate",
+  "source": "https://static.crates.io/crates/anstream/anstream-1.0.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

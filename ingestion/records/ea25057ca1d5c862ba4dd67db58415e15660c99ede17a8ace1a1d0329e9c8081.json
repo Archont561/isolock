@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "futures-timer",
+  "version": "3.0.4",
+  "sha256": "af43fadb8a98512d547e37b4e92e0ced13e205c061b87b4623eff01d918d6968",
+  "filename": "futures-timer-3.0.4.crate",
+  "source": "https://static.crates.io/crates/futures-timer/futures-timer-3.0.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

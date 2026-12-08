@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "gherkin",
+  "version": "0.16.0",
+  "sha256": "9e2c0d8c632f8a251ce9a8198079b1022adc586ff4e3d33e18debd40eb463b31",
+  "filename": "gherkin-0.16.0.crate",
+  "source": "https://static.crates.io/crates/gherkin/gherkin-0.16.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

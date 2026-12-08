@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rand_xorshift",
+  "version": "0.5.0",
+  "sha256": "60aa6af80be32871323012e02e6e65f8a7cc7890931ae421d217ad8fe0df2ccf",
+  "filename": "rand_xorshift-0.5.0.crate",
+  "source": "https://static.crates.io/crates/rand_xorshift/rand_xorshift-0.5.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

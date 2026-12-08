@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "r-efi",
+  "version": "6.0.0",
+  "sha256": "f8dcc9c7d52a811697d2151c701e0d08956f92b0e24136cf4cf27b57a6a0d9bf",
+  "filename": "r-efi-6.0.0.crate",
+  "source": "https://static.crates.io/crates/r-efi/r-efi-6.0.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

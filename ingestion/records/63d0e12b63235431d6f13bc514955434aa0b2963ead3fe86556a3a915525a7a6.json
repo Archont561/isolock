@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "zerotrie",
+  "version": "0.2.5",
+  "sha256": "4ea269c3bd32f0a32c321907a2ae912ba6f4649bb0fc764a15627e99a7095a3f",
+  "filename": "zerotrie-0.2.5.crate",
+  "source": "https://static.crates.io/crates/zerotrie/zerotrie-0.2.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

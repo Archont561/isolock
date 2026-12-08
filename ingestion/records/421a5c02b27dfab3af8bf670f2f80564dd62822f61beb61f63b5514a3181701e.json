@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "proc-macro-hack",
+  "version": "0.5.20+deprecated",
+  "sha256": "dc375e1527247fe1a97d8b7156678dfe7c1af2fc075c9a4db3690ecd2a148068",
+  "filename": "proc-macro-hack-0.5.20+deprecated.crate",
+  "source": "https://static.crates.io/crates/proc-macro-hack/proc-macro-hack-0.5.20+deprecated.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

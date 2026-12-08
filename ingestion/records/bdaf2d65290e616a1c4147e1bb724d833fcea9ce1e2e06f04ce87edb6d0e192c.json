@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ident_case",
+  "version": "1.0.1",
+  "sha256": "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39",
+  "filename": "ident_case-1.0.1.crate",
+  "source": "https://static.crates.io/crates/ident_case/ident_case-1.0.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

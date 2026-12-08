@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "foldhash",
+  "version": "0.2.0",
+  "sha256": "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb",
+  "filename": "foldhash-0.2.0.crate",
+  "source": "https://static.crates.io/crates/foldhash/foldhash-0.2.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

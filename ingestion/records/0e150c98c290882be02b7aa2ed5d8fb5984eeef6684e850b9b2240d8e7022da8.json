@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "zerovec",
+  "version": "0.11.9",
+  "sha256": "f58a2799cfe9a1670c7ea8edbd52ef8edb93cb37a7f83bf31ba9e35d9dae6a40",
+  "filename": "zerovec-0.11.9.crate",
+  "source": "https://static.crates.io/crates/zerovec/zerovec-0.11.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "walkdir",
+  "version": "2.5.0",
+  "sha256": "29790946404f91d9c5d06f9874efddea1dc06c5efe94541a7d6863108e3a5e4b",
+  "filename": "walkdir-2.5.0.crate",
+  "source": "https://static.crates.io/crates/walkdir/walkdir-2.5.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

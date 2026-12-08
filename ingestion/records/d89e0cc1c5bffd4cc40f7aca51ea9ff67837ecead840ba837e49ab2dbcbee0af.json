@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "core_detect",
+  "version": "1.0.0",
+  "sha256": "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48",
+  "filename": "core_detect-1.0.0.crate",
+  "source": "https://static.crates.io/crates/core_detect/core_detect-1.0.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

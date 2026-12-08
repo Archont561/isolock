@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "uncased",
+  "version": "0.9.10",
+  "sha256": "e1b88fcfe09e89d3866a5c11019378088af2d24c3fbd4f0543f96b479ec90697",
+  "filename": "uncased-0.9.10.crate",
+  "source": "https://static.crates.io/crates/uncased/uncased-0.9.10.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

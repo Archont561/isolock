@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "core-foundation-sys",
+  "version": "0.8.7",
+  "sha256": "773648b94d0e5d620f64f280777445740e61fe701025087ec8b57f45c791888b",
+  "filename": "core-foundation-sys-0.8.7.crate",
+  "source": "https://static.crates.io/crates/core-foundation-sys/core-foundation-sys-0.8.7.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

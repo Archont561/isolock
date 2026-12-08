@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rattler_redaction",
+  "version": "0.2.7",
+  "sha256": "67b5ee47d0375643b037205a4fe238b90c518ca3fc83c7c240d82c49ba87d61c",
+  "filename": "rattler_redaction-0.2.7.crate",
+  "source": "https://static.crates.io/crates/rattler_redaction/rattler_redaction-0.2.7.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

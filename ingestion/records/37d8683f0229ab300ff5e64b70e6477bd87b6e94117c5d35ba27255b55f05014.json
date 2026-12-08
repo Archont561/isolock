@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "yoke",
+  "version": "0.8.4",
+  "sha256": "417ef3fcf6c300b7dbd25c85531a746931c02ad536f3cf4786ed1e88223340b3",
+  "filename": "yoke-0.8.4.crate",
+  "source": "https://static.crates.io/crates/yoke/yoke-0.8.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

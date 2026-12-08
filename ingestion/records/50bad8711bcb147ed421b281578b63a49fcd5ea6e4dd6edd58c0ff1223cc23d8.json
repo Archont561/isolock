@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "libredox",
+  "version": "0.1.25",
+  "sha256": "61ff90caf6077a803a240f62fdbe88645a890bbca49ef8174c3cb0404362171d",
+  "filename": "libredox-0.1.25.crate",
+  "source": "https://static.crates.io/crates/libredox/libredox-0.1.25.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "zerofrom",
+  "version": "0.1.8",
+  "sha256": "0ec05a11813ea801ff6d75110ad09cd0824ddba17dfe17128ea0d5f68e6c5272",
+  "filename": "zerofrom-0.1.8.crate",
+  "source": "https://static.crates.io/crates/zerofrom/zerofrom-0.1.8.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

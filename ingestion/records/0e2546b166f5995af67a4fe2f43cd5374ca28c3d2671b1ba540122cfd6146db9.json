@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chrono",
+  "version": "0.4.45",
+  "sha256": "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327",
+  "filename": "chrono-0.4.45.crate",
+  "source": "https://static.crates.io/crates/chrono/chrono-0.4.45.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

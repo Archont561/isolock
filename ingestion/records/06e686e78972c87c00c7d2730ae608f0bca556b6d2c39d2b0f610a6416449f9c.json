@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "darling_core",
+  "version": "0.24.1",
+  "sha256": "6837e2cf7485aaae18f86181d2f0e9a7ed297a025e220aeabf63fdebd3a2ddff",
+  "filename": "darling_core-0.24.1.crate",
+  "source": "https://static.crates.io/crates/darling_core/darling_core-0.24.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

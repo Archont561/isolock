@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unarray",
+  "version": "0.1.4",
+  "sha256": "eaea85b334db583fe3274d12b4cd1880032beab409c0d774be044d4480ab9a94",
+  "filename": "unarray-0.1.4.crate",
+  "source": "https://static.crates.io/crates/unarray/unarray-0.1.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

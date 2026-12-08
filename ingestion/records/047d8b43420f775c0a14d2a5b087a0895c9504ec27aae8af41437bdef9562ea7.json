@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pep440_rs",
+  "version": "0.7.3",
+  "sha256": "31095ca1f396e3de32745f42b20deef7bc09077f918b085307e8eab6ddd8fb9c",
+  "filename": "pep440_rs-0.7.3.crate",
+  "source": "https://static.crates.io/crates/pep440_rs/pep440_rs-0.7.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

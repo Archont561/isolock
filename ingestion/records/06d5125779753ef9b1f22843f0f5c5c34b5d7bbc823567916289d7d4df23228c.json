@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "base64",
+  "version": "0.21.7",
+  "sha256": "9d297deb1925b89f2ccc13d7635fa0714f12c87adce1c75356b39ca9b7178567",
+  "filename": "base64-0.21.7.crate",
+  "source": "https://static.crates.io/crates/base64/base64-0.21.7.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

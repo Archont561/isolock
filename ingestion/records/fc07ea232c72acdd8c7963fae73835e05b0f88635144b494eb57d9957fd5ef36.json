@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pear",
+  "version": "0.2.9",
+  "sha256": "bdeeaa00ce488657faba8ebf44ab9361f9365a97bd39ffb8a60663f57ff4b467",
+  "filename": "pear-0.2.9.crate",
+  "source": "https://static.crates.io/crates/pear/pear-0.2.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

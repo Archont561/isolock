@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "redox_users",
+  "version": "0.5.3",
+  "sha256": "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0",
+  "filename": "redox_users-0.5.3.crate",
+  "source": "https://static.crates.io/crates/redox_users/redox_users-0.5.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

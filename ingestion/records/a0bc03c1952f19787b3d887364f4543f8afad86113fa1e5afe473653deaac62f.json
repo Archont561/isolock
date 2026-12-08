@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rattler_conda_version",
+  "version": "0.2.1",
+  "sha256": "a7f8c034dd32a85f9edcc1aac1434b6ec026c3a67a93de11456c7d81e210201a",
+  "filename": "rattler_conda_version-0.2.1.crate",
+  "source": "https://static.crates.io/crates/rattler_conda_version/rattler_conda_version-0.2.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

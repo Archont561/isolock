@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "alloc-no-stdlib",
+  "version": "3.0.0",
+  "sha256": "c2fb6cfd47bf496ff64095c20eaba0c201404ee38714d4142fcfa1dc334fcc7a",
+  "filename": "alloc-no-stdlib-3.0.0.crate",
+  "source": "https://static.crates.io/crates/alloc-no-stdlib/alloc-no-stdlib-3.0.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

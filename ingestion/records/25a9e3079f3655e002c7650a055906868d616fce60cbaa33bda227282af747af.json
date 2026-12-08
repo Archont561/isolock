@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cap-primitives",
+  "version": "4.0.3",
+  "sha256": "8b5f74729fd2f44701d1a8eb47e906cdb3ccd9ec0f02baad85a744b791940b18",
+  "filename": "cap-primitives-4.0.3.crate",
+  "source": "https://static.crates.io/crates/cap-primitives/cap-primitives-4.0.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

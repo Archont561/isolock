@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "tame-index",
+  "version": "0.27.2",
+  "sha256": "6bd2d99c8a2170be3363cb42324e405dfc0d74b0a1282bbb0d1b91433c20a111",
+  "filename": "tame-index-0.27.2.crate",
+  "source": "https://static.crates.io/crates/tame-index/tame-index-0.27.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

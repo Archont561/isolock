@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "lock_api",
+  "version": "0.4.14",
+  "sha256": "224399e74b87b5f3557511d98dff8b14089b3dadafcab6bb93eab67d3aace965",
+  "filename": "lock_api-0.4.14.crate",
+  "source": "https://static.crates.io/crates/lock_api/lock_api-0.4.14.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

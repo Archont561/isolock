@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows-interface",
+  "version": "0.59.3",
+  "sha256": "3f316c4a2570ba26bbec722032c4099d8c8bc095efccdc15688708623367e358",
+  "filename": "windows-interface-0.59.3.crate",
+  "source": "https://static.crates.io/crates/windows-interface/windows-interface-0.59.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "i18n-embed-impl",
+  "version": "0.8.4",
+  "sha256": "0f2cc0e0523d1fe6fc2c6f66e5038624ea8091b3e7748b5e8e0c84b1698db6c2",
+  "filename": "i18n-embed-impl-0.8.4.crate",
+  "source": "https://static.crates.io/crates/i18n-embed-impl/i18n-embed-impl-0.8.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

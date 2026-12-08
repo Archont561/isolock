@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pear_codegen",
+  "version": "0.2.9",
+  "sha256": "4bab5b985dc082b345f812b7df84e1bef27e7207b39e448439ba8bd69c93f147",
+  "filename": "pear_codegen-0.2.9.crate",
+  "source": "https://static.crates.io/crates/pear_codegen/pear_codegen-0.2.9.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

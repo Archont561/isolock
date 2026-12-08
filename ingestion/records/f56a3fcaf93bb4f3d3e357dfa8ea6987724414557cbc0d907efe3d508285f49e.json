@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "textwrap",
+  "version": "0.16.4",
+  "sha256": "6ecfad6c3abc80a577f2b91c1e412ee57e7a060d430b553c1b0c940974ebcd49",
+  "filename": "textwrap-0.16.4.crate",
+  "source": "https://static.crates.io/crates/textwrap/textwrap-0.16.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

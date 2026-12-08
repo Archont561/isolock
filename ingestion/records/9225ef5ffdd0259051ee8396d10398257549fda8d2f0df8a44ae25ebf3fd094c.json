@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "aho-corasick",
+  "version": "1.1.5",
+  "sha256": "c982642fa9e8606056828ee9a8505737230110bb1099153c79efe865c59d12ba",
+  "filename": "aho-corasick-1.1.5.crate",
+  "source": "https://static.crates.io/crates/aho-corasick/aho-corasick-1.1.5.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

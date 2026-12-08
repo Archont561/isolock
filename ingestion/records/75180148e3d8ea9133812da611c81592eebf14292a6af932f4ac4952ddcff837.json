@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "clap_derive",
+  "version": "4.6.8",
+  "sha256": "895c9d8d2ac2dd8b8a29f3724a14e72aaaa6debcf8c38c82f97305c6a172767a",
+  "filename": "clap_derive-4.6.8.crate",
+  "source": "https://static.crates.io/crates/clap_derive/clap_derive-4.6.8.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

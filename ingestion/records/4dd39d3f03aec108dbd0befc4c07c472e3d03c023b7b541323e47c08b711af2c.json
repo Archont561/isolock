@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chaste-yarn",
+  "version": "0.6.0",
+  "sha256": "2c46666fafba498adec4455f0160e3727f19e2d40e4667eb77316316ca26a5ea",
+  "filename": "chaste-yarn-0.6.0.crate",
+  "source": "https://static.crates.io/crates/chaste-yarn/chaste-yarn-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

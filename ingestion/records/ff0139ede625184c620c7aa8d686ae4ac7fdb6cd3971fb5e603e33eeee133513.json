@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "ucd-trie",
+  "version": "0.1.7",
+  "sha256": "2896d95c02a80c6d6a5d6e953d479f5ddf2dfdb6a244441010e373ac0fb88971",
+  "filename": "ucd-trie-0.1.7.crate",
+  "source": "https://static.crates.io/crates/ucd-trie/ucd-trie-0.1.7.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "proptest",
+  "version": "1.12.0",
+  "sha256": "b8530004ccb15eae51c7e40009fbe317f341f804db54dc033eec1c50be28cfa0",
+  "filename": "proptest-1.12.0.crate",
+  "source": "https://static.crates.io/crates/proptest/proptest-1.12.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

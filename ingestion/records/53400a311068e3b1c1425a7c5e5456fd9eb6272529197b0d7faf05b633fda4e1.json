@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "object",
+  "version": "0.39.1",
+  "sha256": "2e5a6c098c7a3b6547378093f5cc30bc54fd361ce711e05293a5cc589562739b",
+  "filename": "object-0.39.1.crate",
+  "source": "https://static.crates.io/crates/object/object-0.39.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

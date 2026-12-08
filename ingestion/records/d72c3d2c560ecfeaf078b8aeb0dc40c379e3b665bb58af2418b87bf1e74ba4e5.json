@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "tracing",
+  "version": "0.1.44",
+  "sha256": "63e71662fa4b2a2c3a26f570f037eb95bb1f85397f3cd8076caed2f026a6d100",
+  "filename": "tracing-0.1.44.crate",
+  "source": "https://static.crates.io/crates/tracing/tracing-0.1.44.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows-result",
+  "version": "0.4.1",
+  "sha256": "7781fa89eaf60850ac3d2da7af8e5242a5ea78d1a11c49bf2910bb5a73853eb5",
+  "filename": "windows-result-0.4.1.crate",
+  "source": "https://static.crates.io/crates/windows-result/windows-result-0.4.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

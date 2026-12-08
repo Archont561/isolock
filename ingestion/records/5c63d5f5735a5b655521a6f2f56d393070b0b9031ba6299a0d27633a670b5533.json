@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "fancy-regex",
+  "version": "0.20.2",
+  "sha256": "0a2e16b9a584b602f1e0e5e22c30ca0906786088c27500653e432d086def8b53",
+  "filename": "fancy-regex-0.20.2.crate",
+  "source": "https://static.crates.io/crates/fancy-regex/fancy-regex-0.20.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

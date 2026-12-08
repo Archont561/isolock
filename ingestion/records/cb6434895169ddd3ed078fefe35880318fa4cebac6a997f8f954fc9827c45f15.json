@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "portable-atomic-util",
+  "version": "0.2.8",
+  "sha256": "10ab3eb7f3becc3a1cbc4f2c6f20267996cfc1a6467a873763411b136a122715",
+  "filename": "portable-atomic-util-0.2.8.crate",
+  "source": "https://static.crates.io/crates/portable-atomic-util/portable-atomic-util-0.2.8.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

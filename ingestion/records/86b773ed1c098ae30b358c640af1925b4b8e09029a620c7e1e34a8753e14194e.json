@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "fastrand",
+  "version": "2.5.0",
+  "sha256": "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223",
+  "filename": "fastrand-2.5.0.crate",
+  "source": "https://static.crates.io/crates/fastrand/fastrand-2.5.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

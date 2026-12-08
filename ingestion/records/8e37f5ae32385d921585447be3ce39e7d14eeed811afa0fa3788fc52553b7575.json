@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "miette",
+  "version": "7.6.0",
+  "sha256": "5f98efec8807c63c752b5bd61f862c165c115b0a35685bdcfd9238c7aeb592b7",
+  "filename": "miette-7.6.0.crate",
+  "source": "https://static.crates.io/crates/miette/miette-7.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

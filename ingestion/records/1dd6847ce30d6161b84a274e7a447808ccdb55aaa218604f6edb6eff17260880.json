@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "redox_syscall",
+  "version": "0.5.18",
+  "sha256": "ed2bf2547551a7053d6fdfafda3f938979645c44812fbfcda098faae3f1a362d",
+  "filename": "redox_syscall-0.5.18.crate",
+  "source": "https://static.crates.io/crates/redox_syscall/redox_syscall-0.5.18.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

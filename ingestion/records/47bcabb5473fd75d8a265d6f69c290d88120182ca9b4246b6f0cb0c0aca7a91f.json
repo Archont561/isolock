@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "bit-set",
+  "version": "0.8.0",
+  "sha256": "08807e080ed7f9d5433fa9b275196cfc35414f66a0c79d864dc51a0d825231a3",
+  "filename": "bit-set-0.8.0.crate",
+  "source": "https://static.crates.io/crates/bit-set/bit-set-0.8.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

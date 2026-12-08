@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "miette-derive",
+  "version": "5.10.0",
+  "sha256": "49e7bc1560b95a3c4a25d03de42fe76ca718ab92d1a22a55b9b4cf67b3ae635c",
+  "filename": "miette-derive-5.10.0.crate",
+  "source": "https://static.crates.io/crates/miette-derive/miette-derive-5.10.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

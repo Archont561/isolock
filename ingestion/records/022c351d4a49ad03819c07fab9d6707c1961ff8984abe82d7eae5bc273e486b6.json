@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "peg",
+  "version": "0.6.3",
+  "sha256": "9f76678828272f177ac33b7e2ac2e3e73cc6c1cd1e3e387928aa69562fa51367",
+  "filename": "peg-0.6.3.crate",
+  "source": "https://static.crates.io/crates/peg/peg-0.6.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

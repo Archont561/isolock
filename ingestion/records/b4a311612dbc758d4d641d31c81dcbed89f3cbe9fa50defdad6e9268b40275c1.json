@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "value-trait",
+  "version": "0.12.3",
+  "sha256": "545a3d7089f11f1741d12963c057adf9443fc24325110a6a6daf582e825fd51b",
+  "filename": "value-trait-0.12.3.crate",
+  "source": "https://static.crates.io/crates/value-trait/value-trait-0.12.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

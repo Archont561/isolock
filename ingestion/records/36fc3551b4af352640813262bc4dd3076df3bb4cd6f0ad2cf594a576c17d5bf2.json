@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "displaydoc",
+  "version": "0.2.7",
+  "sha256": "c6232dd377dcc64799954cbd3a9bb882e9cdc1308ccd87b1c098f1fb2eaf82a8",
+  "filename": "displaydoc-0.2.7.crate",
+  "source": "https://static.crates.io/crates/displaydoc/displaydoc-0.2.7.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chaste-pnpm",
+  "version": "0.6.0",
+  "sha256": "9f81a663e20395041c4f8ddee9f03867608e0c456fc564cfd909620052880b72",
+  "filename": "chaste-pnpm-0.6.0.crate",
+  "source": "https://static.crates.io/crates/chaste-pnpm/chaste-pnpm-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

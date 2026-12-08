@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "io-lifetimes",
+  "version": "3.0.1",
+  "sha256": "2f0fb0570afe1fed943c5c3d4102d5358592d8625fda6a0007fdbe65a92fba96",
+  "filename": "io-lifetimes-3.0.1.crate",
+  "source": "https://static.crates.io/crates/io-lifetimes/io-lifetimes-3.0.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

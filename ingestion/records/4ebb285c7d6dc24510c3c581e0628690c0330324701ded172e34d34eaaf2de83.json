@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unscanny",
+  "version": "0.1.0",
+  "sha256": "e9df2af067a7953e9c3831320f35c1cc0600c30d44d9f7a12b01db1cd88d6b47",
+  "filename": "unscanny-0.1.0.crate",
+  "source": "https://static.crates.io/crates/unscanny/unscanny-0.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

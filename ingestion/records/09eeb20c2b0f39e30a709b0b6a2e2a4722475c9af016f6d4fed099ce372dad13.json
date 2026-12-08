@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "nodejs-semver",
+  "version": "4.2.0",
+  "sha256": "2a29bc3430baa1e00e10d9aa5f4ed19ce4433eecb40e3926ade5ff2954cc2f3a",
+  "filename": "nodejs-semver-4.2.0.crate",
+  "source": "https://static.crates.io/crates/nodejs-semver/nodejs-semver-4.2.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "writeable",
+  "version": "0.6.4",
+  "sha256": "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc",
+  "filename": "writeable-0.6.4.crate",
+  "source": "https://static.crates.io/crates/writeable/writeable-0.6.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rstest-bdd-policy",
+  "version": "0.6.0",
+  "sha256": "5a763e4ca8dea3871aef38f58ef0a6fa9b8a47dd06e34f1503aa32467db87d70",
+  "filename": "rstest-bdd-policy-0.6.0.crate",
+  "source": "https://static.crates.io/crates/rstest-bdd-policy/rstest-bdd-policy-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

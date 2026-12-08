@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "bytes",
+  "version": "1.12.1",
+  "sha256": "fc652a48c352aef3ea3aed32080501cf3ef6ed5da78602a020c991775b0aff04",
+  "filename": "bytes-1.12.1.crate",
+  "source": "https://static.crates.io/crates/bytes/bytes-1.12.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

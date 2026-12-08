@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_collections",
+  "version": "2.4.0",
+  "sha256": "fe090a42a0d3140fed8c63263ed1fecc02422cb2f4bfe55cd8de2de1b8e105dd",
+  "filename": "icu_collections-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_collections/icu_collections-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

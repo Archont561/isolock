@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "inlinable_string",
+  "version": "0.1.15",
+  "sha256": "c8fae54786f62fb2918dcfae3d568594e50eb9b5c25bf04371af6fe7516452fb",
+  "filename": "inlinable_string-0.1.15.crate",
+  "source": "https://static.crates.io/crates/inlinable_string/inlinable_string-0.1.15.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "windows-strings",
+  "version": "0.5.1",
+  "sha256": "7837d08f69c77cf6b07689544538e017c1bfcf57e34b4c0ff58e6c2cd3b37091",
+  "filename": "windows-strings-0.5.1.crate",
+  "source": "https://static.crates.io/crates/windows-strings/windows-strings-0.5.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

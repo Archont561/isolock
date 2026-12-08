@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "link-section",
+  "version": "0.19.4",
+  "sha256": "4d9aae57673c1a235149777a74d152f3210ebd3e3b13346d2cdb6809e566bd3c",
+  "filename": "link-section-0.19.4.crate",
+  "source": "https://static.crates.io/crates/link-section/link-section-0.19.4.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

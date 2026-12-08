@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "unsafe-libyaml-norway",
+  "version": "0.2.15",
+  "sha256": "b39abd59bf32521c7f2301b52d05a6a2c975b6003521cbd0c6dc1582f0a22104",
+  "filename": "unsafe-libyaml-norway-0.2.15.crate",
+  "source": "https://static.crates.io/crates/unsafe-libyaml-norway/unsafe-libyaml-norway-0.2.15.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

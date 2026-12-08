@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chaste",
+  "version": "0.6.0",
+  "sha256": "3aae1c4987e290bcbe538dc1bc74b346b1784fcb9557f15f689ab32dd9383b13",
+  "filename": "chaste-0.6.0.crate",
+  "source": "https://static.crates.io/crates/chaste/chaste-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

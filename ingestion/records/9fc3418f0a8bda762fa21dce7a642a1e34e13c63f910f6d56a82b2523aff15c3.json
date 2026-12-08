@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "globreeks",
+  "version": "0.1.1",
+  "sha256": "3c6350cb2c1f827f210baaafa679f1f131ee768f7ac9a97983f4b927cb3d0236",
+  "filename": "globreeks-0.1.1.crate",
+  "source": "https://static.crates.io/crates/globreeks/globreeks-0.1.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

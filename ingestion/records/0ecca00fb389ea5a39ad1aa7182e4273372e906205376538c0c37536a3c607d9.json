@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pest_stack_guard",
+  "version": "1.0.1",
+  "sha256": "9ac6154fd4418b8f0b82532c59c26f303f9ca59a64c883e8ce3971fd82733439",
+  "filename": "pest_stack_guard-1.0.1.crate",
+  "source": "https://static.crates.io/crates/pest_stack_guard/pest_stack_guard-1.0.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_provider",
+  "version": "2.4.0",
+  "sha256": "413099315636c588ee8f011190b329b971a09a8fae9d157e01dcae8379468514",
+  "filename": "icu_provider-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_provider/icu_provider-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

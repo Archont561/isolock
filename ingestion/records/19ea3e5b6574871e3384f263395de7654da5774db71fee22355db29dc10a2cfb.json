@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rstest-bdd",
+  "version": "0.6.0",
+  "sha256": "c87745ca9ec914452bb1aabc8f3bf259fbcef9a16e11c36fc331dadac06ad085",
+  "filename": "rstest-bdd-0.6.0.crate",
+  "source": "https://static.crates.io/crates/rstest-bdd/rstest-bdd-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "indexmap",
+  "version": "1.9.3",
+  "sha256": "bd070e393353796e801d209ad339e89596eb4c8d430d18ede6a1cced8fafbd99",
+  "filename": "indexmap-1.9.3.crate",
+  "source": "https://static.crates.io/crates/indexmap/indexmap-1.9.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

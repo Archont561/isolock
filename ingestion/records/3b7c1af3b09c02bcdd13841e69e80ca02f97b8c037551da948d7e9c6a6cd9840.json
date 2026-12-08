@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "idna",
+  "version": "1.1.0",
+  "sha256": "3b0875f23caa03898994f6ddc501886a45c7d3d62d04d2d90788d47be1b1e4de",
+  "filename": "idna-1.1.0.crate",
+  "source": "https://static.crates.io/crates/idna/idna-1.1.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "rstest-bdd-harness",
+  "version": "0.6.0",
+  "sha256": "0ef06c10321ddaeef30b5eec9c1e1109fd5f742e22a16042881418843c42e8ef",
+  "filename": "rstest-bdd-harness-0.6.0.crate",
+  "source": "https://static.crates.io/crates/rstest-bdd-harness/rstest-bdd-harness-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_normalizer_data",
+  "version": "2.4.0",
+  "sha256": "20f0088bfb7441f7a37fa0c9e20cb1e9cba1cac6b9ce8cd2a6dc44294f8e8cbc",
+  "filename": "icu_normalizer_data-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_normalizer_data/icu_normalizer_data-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

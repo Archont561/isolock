@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "proc-macro-error3",
+  "version": "3.1.1",
+  "sha256": "8f0d4471b3436c22106b21913b1dda531558918ae9b7ec55d58aa84b43552233",
+  "filename": "proc-macro-error3-3.1.1.crate",
+  "source": "https://static.crates.io/crates/proc-macro-error3/proc-macro-error3-3.1.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

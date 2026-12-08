@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "litemap",
+  "version": "0.8.3",
+  "sha256": "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae",
+  "filename": "litemap-0.8.3.crate",
+  "source": "https://static.crates.io/crates/litemap/litemap-0.8.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

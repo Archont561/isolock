@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "typed-builder-macro",
+  "version": "0.23.2",
+  "sha256": "076a02dc54dd46795c2e9c8282ed40bcfb1e22747e955de9389a1de28190fb26",
+  "filename": "typed-builder-macro-0.23.2.crate",
+  "source": "https://static.crates.io/crates/typed-builder-macro/typed-builder-macro-0.23.2.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

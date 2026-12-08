@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "relative-path",
+  "version": "1.9.3",
+  "sha256": "ba39f3699c378cd8970968dcbff9c43159ea4cfbd88d43c00b22f2ef10a435d2",
+  "filename": "relative-path-1.9.3.crate",
+  "source": "https://static.crates.io/crates/relative-path/relative-path-1.9.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

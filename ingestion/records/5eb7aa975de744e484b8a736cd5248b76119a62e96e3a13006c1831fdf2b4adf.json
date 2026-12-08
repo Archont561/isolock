@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "wasm-bindgen",
+  "version": "0.2.130",
+  "sha256": "a0181c14ddd6c7b8b0b0132a5f1ea2f32be0d893cd3ea97b6e3b28886b8a3d1c",
+  "filename": "wasm-bindgen-0.2.130.crate",
+  "source": "https://static.crates.io/crates/wasm-bindgen/wasm-bindgen-0.2.130.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

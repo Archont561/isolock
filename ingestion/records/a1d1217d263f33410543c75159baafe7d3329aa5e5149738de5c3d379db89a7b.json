@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "newt-hype",
+  "version": "0.2.0",
+  "sha256": "5c8b7b69b0eafaa88ec8dc9fe7c3860af0a147517e5207cfbd0ecd21cd7cde18",
+  "filename": "newt-hype-0.2.0.crate",
+  "source": "https://static.crates.io/crates/newt-hype/newt-hype-0.2.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

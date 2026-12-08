@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cargo-platform",
+  "version": "0.3.3",
+  "sha256": "dd0061da739915fae12ea00e16397555ed4371a6bb285431aab930f61b0aa4ba",
+  "filename": "cargo-platform-0.3.3.crate",
+  "source": "https://static.crates.io/crates/cargo-platform/cargo-platform-0.3.3.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "pest",
+  "version": "2.9.6",
+  "sha256": "5ec53fd1d256900a9a771bf2720d42cef6f8bc91b4e25065fbd291e3e7222576",
+  "filename": "pest-2.9.6.crate",
+  "source": "https://static.crates.io/crates/pest/pest-2.9.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

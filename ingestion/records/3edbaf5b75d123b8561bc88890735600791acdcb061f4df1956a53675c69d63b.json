@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "psm",
+  "version": "0.1.32",
+  "sha256": "4dcd034599e63b970727f70d79e02d62390a4a84f7c6b827c27c46d5ac3fa622",
+  "filename": "psm-0.1.32.crate",
+  "source": "https://static.crates.io/crates/psm/psm-0.1.32.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

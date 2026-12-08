@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "potential_utf",
+  "version": "0.1.6",
+  "sha256": "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661",
+  "filename": "potential_utf-0.1.6.crate",
+  "source": "https://static.crates.io/crates/potential_utf/potential_utf-0.1.6.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

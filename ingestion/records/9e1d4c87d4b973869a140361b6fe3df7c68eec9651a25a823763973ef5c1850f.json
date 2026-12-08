@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "chaste-types",
+  "version": "0.6.0",
+  "sha256": "385f296ea7d4cfacb2e61331509ef174a4fe61aaacb7d5684cef985c435860f7",
+  "filename": "chaste-types-0.6.0.crate",
+  "source": "https://static.crates.io/crates/chaste-types/chaste-types-0.6.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

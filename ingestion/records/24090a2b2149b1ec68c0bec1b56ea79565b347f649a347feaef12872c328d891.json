@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "cargo_metadata",
+  "version": "0.23.1",
+  "sha256": "ef987d17b0a113becdd19d3d0022d04d7ef41f9efe4f3fb63ac44ba61df3ade9",
+  "filename": "cargo_metadata-0.23.1.crate",
+  "source": "https://static.crates.io/crates/cargo_metadata/cargo_metadata-0.23.1.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "icu_locale_core",
+  "version": "2.4.0",
+  "sha256": "25d29b57c17c6528d0dc4c2141cfa2d08200465acb537a3909c8b9b8a4a984c0",
+  "filename": "icu_locale_core-2.4.0.crate",
+  "source": "https://static.crates.io/crates/icu_locale_core/icu_locale_core-2.4.0.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}
