@@ -765,7 +765,20 @@ impl<'a> Publisher<'a> {
 
 fn checked(output: ProcessOutput, operation: &str) -> Result<Vec<u8>, String> {
     if !output.success {
-        return Err(format!("Git {operation} failed; check repository access, author configuration, and storage history"));
+        // Git's own message is the actionable part: a rejected non-fast-forward, an
+        // unauthenticated remote, and a refusing pre-push hook all fail the same way and
+        // need different fixes. Reporting only the generic clause made a failed publish
+        // indistinguishable from a broken credential without reading a job log.
+        let detail = String::from_utf8_lossy(&output.stderr);
+        let detail = detail.trim();
+        let reason = if detail.is_empty() {
+            ""
+        } else {
+            &format!(": {detail}")
+        };
+        return Err(format!(
+            "Git {operation} failed; check repository access, author configuration, and storage history{reason}"
+        ));
     }
     Ok(output.stdout)
 }
@@ -897,7 +910,8 @@ fn allowed_path(path: &str) -> bool {
 
 #[cfg(test)]
 mod path_tests {
-    use super::{allowed_path, names_shard_set_of_digest};
+    use super::{allowed_path, checked, names_shard_set_of_digest};
+    use crate::application::ports::ProcessOutput;
 
     fn digest_path() -> String {
         let digest = "a".repeat(64);
@@ -929,5 +943,40 @@ mod path_tests {
         assert!(!allowed_path(&format!("cas/{base}.shards")));
         assert!(!allowed_path(&format!("cas/{base}.part000/extra")));
         assert!(!names_shard_set_of_digest(&format!("{base}.part000/extra")));
+    }
+
+    /// A rejected push must say why. Git's reason is on stderr and the exit status alone
+    /// cannot distinguish a non-fast-forward from an unauthenticated remote.
+    #[test]
+    fn a_failed_git_command_reports_gits_own_reason() {
+        let output = ProcessOutput {
+            success: false,
+            code: Some(1),
+            signal: None,
+            stdout: Vec::new(),
+            stderr: b"! [rejected] (non-fast-forward)\n".to_vec(),
+        };
+        let message = checked(output, "publication").expect_err("a failed command is an error");
+        assert!(
+            message.contains("non-fast-forward"),
+            "git's reason is reported: {message}"
+        );
+    }
+
+    /// A silent failure still reports the generic clause rather than a dangling colon.
+    #[test]
+    fn a_silent_git_failure_reports_no_dangling_reason() {
+        let output = ProcessOutput {
+            success: false,
+            code: Some(1),
+            signal: None,
+            stdout: Vec::new(),
+            stderr: b"   \n".to_vec(),
+        };
+        let message = checked(output, "publication").expect_err("a failed command is an error");
+        assert!(
+            message.ends_with("storage history"),
+            "an empty stderr adds no clause: {message}"
+        );
     }
 }

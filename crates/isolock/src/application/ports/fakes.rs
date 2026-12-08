@@ -199,6 +199,7 @@ impl ProcessRunner for FakeProcesses {
                     code,
                     signal: None,
                     stdout,
+                    stderr: Vec::new(),
                 })
             }
             Step::Fail(message) => {
@@ -241,6 +242,7 @@ impl ProcessRunner for FakeProcesses {
                     code: if success { Some(0) } else { Some(1) },
                     signal: None,
                     stdout: Vec::new(),
+                    stderr: Vec::new(),
                 })
             }
             step => {
@@ -251,6 +253,7 @@ impl ProcessRunner for FakeProcesses {
                     code: Some(1),
                     signal: None,
                     stdout: Vec::new(),
+                    stderr: Vec::new(),
                 })
             }
         }

@@ -110,6 +110,12 @@ pub struct ProcessOutput {
     pub signal: Option<i32>,
     /// Everything the program wrote to stdout.
     pub stdout: Vec<u8>,
+    /// Everything the program wrote to stderr.
+    ///
+    /// Captured because a failing command's reason is usually here and nowhere else: a
+    /// rejected Git push reports why on stderr, while its exit status is indistinguishable
+    /// from an unauthenticated remote. Empty when the request directed stderr elsewhere.
+    pub stderr: Vec<u8>,
 }
 
 /// Why a program could not be started or waited on.
