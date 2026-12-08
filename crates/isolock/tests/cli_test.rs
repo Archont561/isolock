@@ -429,7 +429,10 @@ fn assert_reviewed_workflow_inputs(workflow: &serde_yaml::Value) -> Vec<&str> {
         .iter()
         .filter_map(serde_yaml::Value::as_str)
         .collect::<Vec<_>>();
-    assert_eq!(options, ["cargo", "conda", "pypi", "npm"]);
+    // The workflow is the only way an operator can publish, so a provenance the CLI can
+    // derive but the workflow cannot dispatch is a route that exists on paper only. `generic`
+    // is here because a seed's reviewed record carries it.
+    assert_eq!(options, ["cargo", "conda", "pypi", "npm", "generic"]);
 
     let packages_input = &inputs["packages"];
     assert_eq!(packages_input["type"].as_str(), Some("string"));
@@ -490,7 +493,18 @@ fn generated_dispatch_arguments_match_workflow_dispatch_inputs() {
         .lines()
         .filter(|line| line.starts_with("gh workflow run isolock.yml "))
         .collect::<Vec<_>>();
-    assert_eq!(commands.len(), options.len(), "{report}");
+    // One command per ecosystem the plan can name — which is four, not five: `generic` is a
+    // provenance an ingestion record can carry, but a `PlannedArtifact` is a registry package
+    // and the proxy's closed set never includes it. So the workflow may offer more registries
+    // than the drift report can emit, and must never offer fewer.
+    let commands_count = commands.len();
+    assert_eq!(commands_count, 4, "{report}");
+    for registry in ["cargo", "conda", "pypi", "npm"] {
+        assert!(
+            options.contains(&registry),
+            "the workflow must accept `{registry}`, which the drift report emits: {options:?}"
+        );
+    }
     let mut generated_registries = std::collections::BTreeSet::new();
     for command in commands {
         let registry = assert_dispatch_command_matches_inputs(command, &options);
@@ -499,7 +513,13 @@ fn generated_dispatch_arguments_match_workflow_dispatch_inputs() {
             "registry repeated: {registry}"
         );
     }
-    assert_eq!(generated_registries.len(), options.len());
+    assert_eq!(generated_registries.len(), commands_count);
+    // `generic` must be dispatchable even though no planned artifact carries it: a seed's
+    // reviewed ingestion record does, and the workflow is the only way to publish one.
+    assert!(
+        options.contains(&"generic"),
+        "a seed record must be dispatchable: {options:?}"
+    );
 }
 
 #[cfg(unix)]

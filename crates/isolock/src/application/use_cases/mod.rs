@@ -13,8 +13,8 @@ pub mod seed_pins;
 
 pub use bootstrap::{
     export_profile, fetch_profile, garbage_collect, seed_manifest, sync_profile, FetchOutcome,
-    GitPin, IngestPin, IngestPinsOutcome, IngestPinsRequest, SeedOutcome, SeedPinsOutcome,
-    SeedPinsRequest, SyncOutcome,
+    GitPin, IngestPin, IngestPinsOutcome, IngestPinsRequest, Provenance, SeedOutcome,
+    SeedPinsOutcome, SeedPinsRequest, SyncOutcome,
 };
 pub use configuration::{
     check_configuration, explain_configuration, show_configuration, ConfigurationOutcome,

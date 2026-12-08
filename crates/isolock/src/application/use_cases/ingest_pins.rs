@@ -13,12 +13,14 @@
 //! checking that manifest against the contract `ingest` reads, belongs to the adapter
 //! that owns that contract, not to this layer.
 //!
-//! Seeds and runtimes are deliberately excluded. They belong to the profile's
-//! `platform-tools` block and are provisioned by `seed-manifest` and `bootstrap.sh`, not
-//! imported as reviewed originals; emitting them here would publish the same bytes twice
-//! under two different reviews.
+//! A seed is emitted only when a cold consumer could re-fetch it, which is narrower than
+//! "the plan holds it". A seed declared with a local `file://` source is provisioned from
+//! the host that holds it, and `ingest --download` cannot fetch a local URL, so such a seed
+//! stays with `seed-pins` and is reported here. A seed pinned to a public HTTPS source is
+//! different: its bytes are reviewed and published like any other original, and emitting
+//! that record is what lets a profile with seeds reach a published generation at all.
 
-use super::{IngestPin, IngestPinsOutcome, IngestPinsRequest};
+use super::{IngestPin, IngestPinsOutcome, IngestPinsRequest, Provenance};
 use crate::application::ports::{PlanStore, UseCaseResult, WorkspaceSelection};
 use crate::configuration::ConfigurationError;
 use isolock_core::Registry;
@@ -31,18 +33,26 @@ use std::collections::BTreeSet;
 /// the manifest's `registry` is a provenance concept. The mapping lives here, in one
 /// place, so the generator cannot invent a registry its consumer would refuse.
 ///
-/// `None` means the artifact is not an importable original. A seed or runtime is
-/// provisioned from `platform-tools` and has its own derived review (`seed-pins`), so it
-/// is skipped with a note rather than treated as an error: every real profile seeds at
-/// least one tool, and failing on that would make the command unusable on the profiles
-/// it exists to serve.
-fn registry_for(artifact: &Artifact) -> Option<Registry> {
+/// `None` means the kind has no importable provenance at all; every kind currently has
+/// one, and `representable` decides per artifact. A tool is skipped with a note rather
+/// than treated as an error: every real profile seeds at least one, and failing on that
+/// would make the command unusable on the profiles it exists to serve.
+fn registry_for(artifact: &Artifact) -> Option<Provenance> {
     match artifact.kind {
-        ArtifactKind::Conda => Some(Registry::Conda),
-        ArtifactKind::Wheel => Some(Registry::Pypi),
-        ArtifactKind::Cargo => Some(Registry::Cargo),
-        ArtifactKind::Javascript => Some(Registry::Npm),
-        ArtifactKind::Seed | ArtifactKind::Runtime => None,
+        ArtifactKind::Conda => Some(Provenance::Registry(Registry::Conda)),
+        ArtifactKind::Wheel => Some(Provenance::Registry(Registry::Pypi)),
+        ArtifactKind::Cargo => Some(Provenance::Registry(Registry::Cargo)),
+        ArtifactKind::Javascript => Some(Provenance::Registry(Registry::Npm)),
+        // A seed or runtime is obtained from a release URL rather than an ecosystem, so its
+        // provenance is `generic` — but only when that URL is one a cold consumer could
+        // re-fetch. A tool declared with a `file://` source is provisioned from the host
+        // that holds it, and `ingest --download` cannot fetch a local URL; recording it as a
+        // published original would claim a provenance the reviewer cannot verify. Those stay
+        // with `seed-pins`, which is where the rest of this module starts.
+        ArtifactKind::Seed | ArtifactKind::Runtime => artifact
+            .source
+            .starts_with("https://")
+            .then_some(Provenance::Generic),
     }
 }
 
@@ -134,9 +144,9 @@ pub fn derive_manifest<S: PlanStore>(
 /// download URL is a function of fields the plan already pinned; nothing is resolved and
 /// nothing is guessed. Any other registry keeps its planned source, which is already a
 /// download URL and already passes the contract.
-fn download_source(artifact: &Artifact, registry: Registry) -> String {
+fn download_source(artifact: &Artifact, registry: Provenance) -> String {
     const CRATES_IO_INDEX: &str = "registry+https://github.com/rust-lang/crates.io-index";
-    if registry == Registry::Cargo && artifact.source == CRATES_IO_INDEX {
+    if registry == Provenance::Registry(Registry::Cargo) && artifact.source == CRATES_IO_INDEX {
         return format!(
             "https://static.crates.io/crates/{name}/{name}-{version}.crate",
             name = artifact.name,
@@ -146,7 +156,7 @@ fn download_source(artifact: &Artifact, registry: Registry) -> String {
     artifact.source.clone()
 }
 
-fn pin(artifact: &Artifact, registry: Registry) -> UseCaseResult<IngestPin> {
+fn pin(artifact: &Artifact, registry: Provenance) -> UseCaseResult<IngestPin> {
     let git = artifact
         .metadata
         .get("origin")

@@ -361,12 +361,12 @@ fn validate_version(value: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::application::use_cases::IngestPin;
+    use crate::application::use_cases::{IngestPin, Provenance};
     use isolock_core::Registry;
 
     fn pin(name: &str, filename: &str, source: &str) -> IngestPin {
         IngestPin {
-            registry: Registry::Conda,
+            registry: Provenance::Registry(Registry::Conda),
             name: name.into(),
             version: "1.0.0".into(),
             // Keyed by the filename too, so two records are distinguishable by digest

@@ -233,7 +233,7 @@ impl Isolock {
         let registry = options
             .registry
             .as_deref()
-            .map(isolock_core::Registry::parse)
+            .map(crate::application::use_cases::Provenance::parse)
             .transpose()
             .map_err(crate::configuration::ConfigurationError::new)
             .map_err(error::execution)?;
