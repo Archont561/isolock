@@ -121,7 +121,11 @@ def verify_binary(args: argparse.Namespace) -> None:
     # The published seed is executed by consumers, so its host floor is part of acceptance
     # rather than a detail of whichever runner happened to build it.
     if args.platform == "linux-x86_64":
-        assert_portable(artifacts / args.binary)
+        # `--binary` names the member inside the archive; the staged file carries the platform
+        # suffix. Checking the member's name here looked for a path this directory does not
+        # have, and `readelf` failing on it surfaced as a traceback rather than a verdict.
+        staged = artifacts / f"isolock-{args.platform}"
+        assert_portable(staged if staged.is_file() else artifacts / args.binary)
     extracted = artifacts / "extracted"
     extracted.mkdir(parents=True, exist_ok=True)
     extract(artifacts / args.archive_name, extracted)
@@ -255,11 +259,18 @@ def assert_portable(binary_path: Path) -> None:
     Only the undefined version references are inspected: a versioned *definition* is the
     symbol's own label and says nothing about the host that has to resolve it.
     """
-    undefined = [
-        line
-        for line in capture(["readelf", "--dyn-syms", "--wide", str(binary_path)]).splitlines()
-        if " UND " in line
-    ]
+    # `readelf` refuses anything that is not an ELF, and a static musl seed is still ELF, so a
+    # refusal means the file under test is not the released binary. Saying that is more useful
+    # than a traceback from the verification step.
+    symbols = subprocess.run(
+        ["readelf", "--dyn-syms", "--wide", str(binary_path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if symbols.returncode != 0:
+        fail(f"cannot inspect {binary_path.name} for a host floor: not a readable ELF binary")
+    undefined = [line for line in symbols.stdout.splitlines() if " UND " in line]
     # Compared as a tuple, not a string: "GLIBC_2.9" sorts after "GLIBC_2.39" textually,
     # and a floor that reads backwards is exactly how this limit stayed invisible.
     needed = sorted(
