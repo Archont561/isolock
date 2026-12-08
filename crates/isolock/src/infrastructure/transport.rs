@@ -513,3 +513,53 @@ fn git_object(processes: &dyn ProcessRunner, repository: &Path, commit: &str, pa
         )
         .is_ok_and(|output| output.code == Some(0))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::git;
+    use crate::application::ports::fakes::FakeProcesses;
+    use std::path::Path;
+
+    /// A Git failure carries Git's own sentence, not only the generic clause.
+    ///
+    /// A refused shallow fetch, a server that will not serve a commit by id, and a missing
+    /// repository all fail here and need different fixes; without the reason they read
+    /// identically and the operator checks credentials for an unrelated problem.
+    #[test]
+    fn a_failed_git_command_reports_the_reason_git_gave() {
+        let processes = FakeProcesses::new().failing_because(128, "fatal: not a git repository");
+        let error = git(&processes, Path::new("/source"), &["fetch"])
+            .expect_err("a refused command is not success");
+        assert!(
+            error.starts_with(
+                "Git transport failed; check the source, reference and repository access: "
+            ),
+            "{error}"
+        );
+        assert!(
+            error.ends_with("fatal: not a git repository"),
+            "the reason follows the clause: {error}"
+        );
+    }
+
+    /// Silence after a failure does not become a dangling separator.
+    #[test]
+    fn a_silent_git_failure_reports_no_reason() {
+        let processes = FakeProcesses::new().failing_with(1, "");
+        let error = git(&processes, Path::new("/source"), &["fetch"])
+            .expect_err("a refused command is not success");
+        assert!(
+            !error.ends_with(": "),
+            "an empty reason leaves the clause unpunctuated: {error}"
+        );
+    }
+
+    /// A spawn failure names the failure rather than saying the transport would not start.
+    #[test]
+    fn an_unstartable_git_command_reports_the_failure() {
+        let processes = FakeProcesses::new().unavailable("no such program");
+        let error = git(&processes, Path::new("/source"), &["fetch"])
+            .expect_err("a spawn failure is reported");
+        assert!(error.contains("cannot start Git transport"), "{error}");
+    }
+}
