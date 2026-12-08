@@ -241,7 +241,10 @@ impl Isolock {
             &self.context.store(),
             self.settings(),
             self.context.selection(),
-            &IngestPinsRequest { registry },
+            &IngestPinsRequest {
+                registry,
+                inputs: options.inputs,
+            },
         )
         .map_err(error::execution)?;
         // The ingestion contract owns how a reviewed file is written and read back, so

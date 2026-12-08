@@ -37,6 +37,12 @@ pub struct IngestPins {
     /// release URL rather than an ecosystem, and no registry proxy serves them.
     #[clifacet(long)]
     pub(crate) registry: Option<String>,
+    /// Also emit the lockfile inputs the profile closure requires, as `file://` records.
+    ///
+    /// Those records are published by supplying their bytes, not by downloading them, so
+    /// this is for the reviewed-original route. A dispatch that downloads would refuse them.
+    #[clifacet(long)]
+    pub(crate) inputs: bool,
 }
 
 #[clifacet::group]
