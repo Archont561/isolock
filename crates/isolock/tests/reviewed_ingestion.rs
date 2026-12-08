@@ -389,7 +389,7 @@ fn ingestion_problem(world: &World, problem: String) {
             .write(true)
             .open(original)
             .unwrap()
-            .set_len(95 * 1024 * 1024 + 1)
+            .set_len(isolock_core::MAX_ORIGINAL_BYTES + 1)
             .unwrap(),
         "missing review" => fs::remove_file(world.manifest()).unwrap(),
         "oversized encoded review" => {

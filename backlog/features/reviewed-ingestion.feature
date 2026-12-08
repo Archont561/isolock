@@ -50,7 +50,7 @@ Feature: Reviewed artifact ingestion and explicit storage publication
       | mismatched original       | SHA-256 mismatch               |
       | later mismatched original | SHA-256 mismatch               |
       | corrupt existing CAS      | SHA-256 mismatch               |
-      | oversized original        | 95 MiB                         |
+      | oversized original        | ingest ceiling                 |
       | missing review            | cannot read reviewed           |
       | oversized review          | exceeds 4 MiB                  |
       | oversized encoded review  | exceeds 4 MiB                  |

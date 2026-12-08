@@ -51,7 +51,10 @@ The schema rejects unknown fields, duplicate identities/filenames, unsafe basena
 credential-bearing sources. Sources must be HTTPS or `file://` URLs without userinfo, query
 parameters, or fragments. Do not put tokens or signed URLs in manifests. Both the input and
 its encoded audit object must fit 4 MiB; an original must be a regular, non-symlink file, and
-acquisition refuses one larger than 95 MiB.
+acquisition refuses one larger than 512 MiB. That 512 MiB is an *acquisition* ceiling — one
+verified download is held and hashed as a single file — and is deliberately not the 95 MiB
+size at which publication starts splitting an original into parts. The two numbers answer
+different questions, so a producer can acquire an original it will later publish as parts.
 
 `source` records provenance; it is not the transport. A `file://` source is admissible
 because the bytes are supplied from `--artifacts` and digested like any other original, so
@@ -134,7 +137,10 @@ isolock ingest --manifest isolock.ingest.json --download --registry cargo demo==
 
 `--download` requires `curl` and conflicts with an explicit `--artifacts`. Curl configuration
 and URL globbing are not used; transfers and redirects are HTTPS-only, with a 300-second
-per-artifact timeout and a 95 MiB limit. Downloaded bytes still pass the same local batch and
+per-artifact timeout. The transfer is bounded by the reviewed size when the manifest states
+one — Conda repodata records carry a `size` — and by the 512 MiB acquisition ceiling
+otherwise, so a server returning more bytes than the reviewer read is refused mid-transfer
+rather than after the digest check. Downloaded bytes still pass the same local batch and
 SHA-256 checks. A missing downloader, download failure, or digest mismatch fails ingestion.
 It never substitutes a newer version, fetches package metadata, or publishes automatically.
 
@@ -268,10 +274,13 @@ manifest, and rejects live snapshot trees over 1,500 MiB. A payload has one publ
 so the live-tree total counts each blob once rather than once per name it has. Without an
 epoch policy, that total is a **live-tree** limit, not a bound on historical Git objects. Reviewed rollover
 additionally budgets reachable blob history per active epoch, not total archived storage.
-`ingest`'s own acquisition path still refuses an original above 95 MiB, because it holds one
+`ingest`'s own acquisition path refuses an original above 512 MiB, because it holds one
 verified download per original and that is a separate decision from publishing one; the refusal
 names acquisition, not publication, since publication can already split and carry those bytes.
-`init` pins the executable that runs it, so it warns when that executable is above the limit —
+The 512 MiB ceiling is deliberately far above the 95 MiB split point so that no real toolchain
+package hits it: `rust-1.100.0` is 194.8 MiB, and refusing it made this project's own profile
+unpublishable. `init` pins the executable that runs it, so it warns when that executable is
+above the ceiling —
 a debug build is several times a release one, and a manifest the next step must refuse is a bad
 first run rather than a truthful pin. A reviewed policy may budget the
 whole 1,500 MiB ceiling for live bytes; that does not make a rollover cheaper or a successor
