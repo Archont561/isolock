@@ -537,8 +537,15 @@ impl<'a> Publisher<'a> {
 
     pub fn pinned_source(&self, source: &str, commit: &str) -> Result<(), String> {
         let commit = object_id(commit.as_bytes())?;
-        if self.local_or_https(source)?.as_deref() != Some(&self.remote) {
-            return Err("selected profile is locked to another storage source".into());
+        let locked = self.local_or_https(source)?;
+        if locked.as_deref() != Some(&self.remote) {
+            // Both sides are named: the remedy depends on which one is wrong, and "another
+            // source" alone leaves the reader comparing two values it cannot see.
+            return Err(format!(
+                "selected profile is locked to {}, but this publication targets {}",
+                locked.as_deref().unwrap_or(source),
+                self.remote
+            ));
         }
         self.run(
             &["fetch", "--quiet", "--no-tags", "--", &self.remote, &commit],
