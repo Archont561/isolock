@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "original_filename": "f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2",
+  "original_size_bytes": 204257063,
+  "original_sha256": "f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2",
+  "chunk_size_bytes": 99614720,
+  "chunks": [
+    {
+      "index": 0,
+      "part_filename": "f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2.part000",
+      "size_bytes": 99614720,
+      "sha256": "a0f52a8097d3a74ff40e894b7ece8846d8e0614c719dfcb3a383f9c37fbe971f"
+    },
+    {
+      "index": 1,
+      "part_filename": "f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2.part001",
+      "size_bytes": 99614720,
+      "sha256": "41e81aa4f9b7e07499b034511b526f88b6d642826f703c5da4318ac2c0980412"
+    },
+    {
+      "index": 2,
+      "part_filename": "f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2.part002",
+      "size_bytes": 5027623,
+      "sha256": "e0de1b903300dff28f435c4079c74ed000a50e96e9654623b457b2d5fcb0fd4d"
+    }
+  ]
+}

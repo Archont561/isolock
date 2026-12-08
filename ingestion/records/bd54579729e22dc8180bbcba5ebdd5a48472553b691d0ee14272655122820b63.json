@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libexpat",
+  "version": "2.9.0",
+  "sha256": "7b930a8b6bc6553cb754b4977a11f9c862c719a652fc2d128d89270992ce8beb",
+  "filename": "libexpat-2.9.0-hd2095e1_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libexpat-2.9.0-hd2095e1_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

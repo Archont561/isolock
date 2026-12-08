@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "cargo-audit",
+  "version": "0.22.1",
+  "sha256": "dc0d51012c6ef6b1f5e2e41ab38700692493113e37591b71b69c0536e44492a5",
+  "filename": "cargo-audit-0.22.1-hb17b654_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/cargo-audit-0.22.1-hb17b654_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

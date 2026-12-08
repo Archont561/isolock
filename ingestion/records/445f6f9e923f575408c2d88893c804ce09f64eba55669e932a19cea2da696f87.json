@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "kernel-headers_linux-64",
+  "version": "4.18.0",
+  "sha256": "41557eeadf641de6aeae49486cef30d02a6912d8da98585d687894afd65b356a",
+  "filename": "kernel-headers_linux-64-4.18.0-he073ed8_9.conda",
+  "source": "https://conda.anaconda.org/conda-forge/noarch/kernel-headers_linux-64-4.18.0-he073ed8_9.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

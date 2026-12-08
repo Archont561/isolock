@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "convco",
+  "version": "0.7.2",
+  "sha256": "e6b3e61618a1fc545dd2c8401606fbb620aee978b63bcede7a0b8d3baa64b634",
+  "filename": "convco-0.7.2-hf473dc7_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/convco-0.7.2-hf473dc7_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

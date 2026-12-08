@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "rust",
+  "version": "1.100.0",
+  "sha256": "f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2",
+  "filename": "rust-1.100.0-h4b5dc2e_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/rust-1.100.0-h4b5dc2e_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

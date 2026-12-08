@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libwebp-base",
+  "version": "1.6.0",
+  "sha256": "8415001414f488c85b72b9d8cc2071dfb3981a47bc3c8eb56ef91a57d12eae7f",
+  "filename": "libwebp-base-1.6.0-hd42ef1d_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libwebp-base-1.6.0-hd42ef1d_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "openssl",
+  "version": "3.6.5",
+  "sha256": "9c1533f1cf784f0e250919c0c9762d0b0e6bc727a79290ffb7cea1ceca1d038c",
+  "filename": "openssl-3.6.5-h781a0a9_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/openssl-3.6.5-h781a0a9_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

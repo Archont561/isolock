@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "lefthook",
+  "version": "2.2.2",
+  "sha256": "5c3507ee8cd93b679349dd92b3d99068d3b7b9f96d071da7783cbaf4098c5799",
+  "filename": "lefthook-2.2.2-hfc2019e_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/lefthook-2.2.2-hfc2019e_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

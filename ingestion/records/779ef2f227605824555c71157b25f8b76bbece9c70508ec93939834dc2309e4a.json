@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "shellcheck",
+  "version": "0.11.0",
+  "sha256": "0f2a8f55cd54eefdc428cb9699d14725502e4a61d9aecb6f3bc2f22e3bb7ba96",
+  "filename": "shellcheck-0.11.0-hfc2019e_2.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/shellcheck-0.11.0-hfc2019e_2.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

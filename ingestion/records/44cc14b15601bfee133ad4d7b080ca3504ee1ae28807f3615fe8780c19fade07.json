@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libjpeg-turbo",
+  "version": "3.2.1",
+  "sha256": "2f7d092a3212884825c43814575225fde8a9190611bc0e38c55e0dae45e329ac",
+  "filename": "libjpeg-turbo-3.2.1-h7cc23a3_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libjpeg-turbo-3.2.1-h7cc23a3_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

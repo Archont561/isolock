@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "bun",
+  "version": "1.4.2",
+  "sha256": "3587894fab840095ab2509636d85061d63f3478a6baba61aaa6f3abf226cda2b",
+  "filename": "bun-1.4.2-pl5321h3d79828_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/bun-1.4.2-pl5321h3d79828_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

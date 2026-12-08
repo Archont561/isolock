@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "tzdata",
+  "version": "2026e",
+  "sha256": "2b7ca858879f183ce2dcc65b300f48a0133d5430550f35b23d80d405a0788dbf",
+  "filename": "tzdata-2026e-h5d301ff_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/noarch/tzdata-2026e-h5d301ff_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

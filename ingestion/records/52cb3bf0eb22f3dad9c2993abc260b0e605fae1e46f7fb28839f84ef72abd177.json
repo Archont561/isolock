@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "ncurses",
+  "version": "6.6",
+  "sha256": "5d46557214ed184381dafe835b7c94a474a1c3b307a08a250b1ea4779b44ffb3",
+  "filename": "ncurses-6.6-hdb14827_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/ncurses-6.6-hdb14827_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

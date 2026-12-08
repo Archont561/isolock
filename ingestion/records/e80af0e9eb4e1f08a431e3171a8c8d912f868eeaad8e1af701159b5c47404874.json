@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libbrotlicommon",
+  "version": "1.2.1",
+  "sha256": "c8e66e6987a9c604e4677cb044331039296b4824b0bab566d3ad0b6932eb613e",
+  "filename": "libbrotlicommon-1.2.1-h39a168f_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libbrotlicommon-1.2.1-h39a168f_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

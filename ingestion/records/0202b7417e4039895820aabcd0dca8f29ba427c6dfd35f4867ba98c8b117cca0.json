@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libedit",
+  "version": "3.1.20260512",
+  "sha256": "45301f14f4eb66da57cfaf2d265f3eeee73f8b07e99614ee3afc5b26eea91126",
+  "filename": "libedit-3.1.20260512-pl5321h373387f_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libedit-3.1.20260512-pl5321h373387f_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "cargo-deny",
+  "version": "0.20.2",
+  "sha256": "98d4e0adbb07cff3891078d411c7b7871508c03c1830ba9be2e8c835529bc36a",
+  "filename": "cargo-deny-0.20.2-hb17b654_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/cargo-deny-0.20.2-hb17b654_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

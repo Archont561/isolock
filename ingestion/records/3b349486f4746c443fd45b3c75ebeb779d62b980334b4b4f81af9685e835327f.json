@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libhwy",
+  "version": "1.4.0",
+  "sha256": "06ab9eb5db305b29f0f671dced4a43eca4b0c1990351bad963d25341057f74d4",
+  "filename": "libhwy-1.4.0-h57c4cff_2.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libhwy-1.4.0-h57c4cff_2.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

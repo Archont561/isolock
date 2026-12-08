@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "bzip2",
+  "version": "1.0.8",
+  "sha256": "1a0d382c515ebf55f8ee1f38c8b81bc95af5c2acc42ad53b66bc5df932032f96",
+  "filename": "bzip2-1.0.8-hda65f42_10.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/bzip2-1.0.8-hda65f42_10.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

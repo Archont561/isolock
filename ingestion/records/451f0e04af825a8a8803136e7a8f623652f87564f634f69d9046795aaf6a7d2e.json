@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libsqlite",
+  "version": "3.54.1",
+  "sha256": "c294029f893d05286f1061bbab85b820f1eea73dd859af4bcc619197bcc34810",
+  "filename": "libsqlite-3.54.1-h0737f62_101.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libsqlite-3.54.1-h0737f62_101.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

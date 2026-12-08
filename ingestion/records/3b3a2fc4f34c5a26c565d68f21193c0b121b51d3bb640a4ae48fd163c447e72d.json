@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "python",
+  "version": "3.15.2",
+  "sha256": "dd6fdef748df5636029673a834ca3632ce44c86d71e4986d70bcdb2ae5607a25",
+  "filename": "python-3.15.2-h6e52b48_100_cp315.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/python-3.15.2-h6e52b48_100_cp315.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

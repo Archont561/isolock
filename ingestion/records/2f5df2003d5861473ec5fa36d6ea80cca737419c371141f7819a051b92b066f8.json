@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libmpdec",
+  "version": "4.0.0",
+  "sha256": "46820b4a835e175940ae20bec00fdddaff804cda27a1408ab1b95e77a2196437",
+  "filename": "libmpdec-4.0.0-hb03c661_2.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libmpdec-4.0.0-hb03c661_2.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

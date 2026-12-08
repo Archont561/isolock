@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "binutils_impl_linux-64",
+  "version": "2.46.1",
+  "sha256": "98f9ddc6dc5d56a824b7eaea5bab6ad4bb47642288fc70d6b1b4024ac39d5595",
+  "filename": "binutils_impl_linux-64-2.46.1-default_hfdba357_103.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/binutils_impl_linux-64-2.46.1-default_hfdba357_103.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

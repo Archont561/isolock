@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "ld_impl_linux-64",
+  "version": "2.46.1",
+  "sha256": "901649b1edbe841fd4ee7e2d491a05184ed540eb01cdae506872f344babc1d28",
+  "filename": "ld_impl_linux-64-2.46.1-default_hbd61a6d_103.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/ld_impl_linux-64-2.46.1-default_hbd61a6d_103.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

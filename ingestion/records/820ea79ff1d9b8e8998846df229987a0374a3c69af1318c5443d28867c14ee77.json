@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "ls-hpack",
+  "version": "2.3.5",
+  "sha256": "bba8feffbbb72b2a6a76f59652d1a929472a6da669a29170fda378b5214bac37",
+  "filename": "ls-hpack-2.3.5-hebe6cf0_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/ls-hpack-2.3.5-hebe6cf0_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

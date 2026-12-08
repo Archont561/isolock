@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "patchelf",
+  "version": "0.19.3",
+  "sha256": "7da285de77a135989c68f0ecc12ea90532ae93235604f0a8852c64eec018c649",
+  "filename": "patchelf-0.19.3-hee9eb32_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/patchelf-0.19.3-hee9eb32_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

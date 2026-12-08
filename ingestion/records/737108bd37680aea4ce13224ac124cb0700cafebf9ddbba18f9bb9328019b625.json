@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "zstd",
+  "version": "1.5.7",
+  "sha256": "47d682b9f6d6ec9eb1a6e6c3e75ea6273e899e78fb7fc59f81d39745009fbc60",
+  "filename": "zstd-1.5.7-hb78ec9c_7.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/zstd-1.5.7-hb78ec9c_7.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

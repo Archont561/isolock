@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "rattler-build",
+  "version": "0.72.2",
+  "sha256": "ef9a5c754406f7975bae7e0a7a8502006a5c6c10f6e066ce794c629d7b38c00b",
+  "filename": "rattler-build-0.72.2-ha759004_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/rattler-build-0.72.2-ha759004_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

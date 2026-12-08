@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libuuid",
+  "version": "2.42.4",
+  "sha256": "0e2e8f2daa9306e67f046e31092d637431d8cf0a26c407ab22401d108c2d4631",
+  "filename": "libuuid-2.42.4-hcfc3c73_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libuuid-2.42.4-hcfc3c73_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

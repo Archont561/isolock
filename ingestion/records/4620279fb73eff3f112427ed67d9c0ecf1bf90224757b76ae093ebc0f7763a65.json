@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "cargo-nextest",
+  "version": "0.9.152",
+  "sha256": "4d2efbaa8ffdae9b0ca39152dcf44af46d71844e7354ec1acb4fb101350cfc13",
+  "filename": "cargo-nextest-0.9.152-hf19af3b_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/cargo-nextest-0.9.152-hf19af3b_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

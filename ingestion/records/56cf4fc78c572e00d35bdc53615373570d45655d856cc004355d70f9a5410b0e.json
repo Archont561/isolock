@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libbrotlidec",
+  "version": "1.2.1",
+  "sha256": "1c405e036e77b5ebdb5aec61cc3b36741fee0c96fe4d12509df255302d3d5c68",
+  "filename": "libbrotlidec-1.2.1-ha411449_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libbrotlidec-1.2.1-ha411449_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

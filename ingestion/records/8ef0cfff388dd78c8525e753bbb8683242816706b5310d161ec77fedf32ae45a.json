@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "gcc_impl_linux-64",
+  "version": "16.2.0",
+  "sha256": "14acaa661e4c4ef6c65606612b8b08f8f079c6a9e6da3ffcb77056685c675651",
+  "filename": "gcc_impl_linux-64-16.2.0-h9891192_7.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/gcc_impl_linux-64-16.2.0-h9891192_7.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

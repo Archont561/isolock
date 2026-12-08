@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "lychee",
+  "version": "0.24.2",
+  "sha256": "59a5afe396a93269ddc4b67262412f0cb707d1294393944d461b2f29164ab5dc",
+  "filename": "lychee-0.24.2-h39d0f39_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/lychee-0.24.2-h39d0f39_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

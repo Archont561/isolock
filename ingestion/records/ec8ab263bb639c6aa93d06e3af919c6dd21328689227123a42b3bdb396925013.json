@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "cargo-llvm-cov",
+  "version": "0.9.1",
+  "sha256": "e54c8b82d92f5096a24dd6851cd3e3687be1712c4f7797fe06aebb0d17666556",
+  "filename": "cargo-llvm-cov-0.9.1-h8569b68_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/cargo-llvm-cov-0.9.1-h8569b68_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

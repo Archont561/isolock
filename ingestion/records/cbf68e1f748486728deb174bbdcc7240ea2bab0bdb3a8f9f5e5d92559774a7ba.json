@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libdeflate",
+  "version": "1.25",
+  "sha256": "82e134c8a08b1eed9a2ed8ab578b89aa1730dcde3dea8dd87645ed0637878e54",
+  "filename": "libdeflate-1.25-hd45a770_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libdeflate-1.25-hd45a770_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

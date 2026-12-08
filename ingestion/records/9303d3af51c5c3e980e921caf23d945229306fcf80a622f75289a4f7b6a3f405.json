@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "rust-std-x86_64-unknown-linux-gnu",
+  "version": "1.100.0",
+  "sha256": "564849e9cda7ac6f7387b688c70f2d28b03eaf0df5e2ecb81b711c3b6e2234d5",
+  "filename": "rust-std-x86_64-unknown-linux-gnu-1.100.0-h480d76f_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/noarch/rust-std-x86_64-unknown-linux-gnu-1.100.0-h480d76f_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

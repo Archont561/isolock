@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "libffi",
+  "version": "3.7.0",
+  "sha256": "c8c7583ef063bc3c430f1d48298e5ad24f796a35c22ed5b14183325825a61106",
+  "filename": "libffi-3.7.0-h81df57d_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/libffi-3.7.0-h81df57d_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

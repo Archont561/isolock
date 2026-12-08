@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "tk",
+  "version": "8.6.13",
+  "sha256": "a1a241d172c1ccab067ba245206dd048bc3c2d1b84504b53c9468e99adfc16a1",
+  "filename": "tk-8.6.13-noxft_h1df4ec4_4.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/tk-8.6.13-noxft_h1df4ec4_4.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

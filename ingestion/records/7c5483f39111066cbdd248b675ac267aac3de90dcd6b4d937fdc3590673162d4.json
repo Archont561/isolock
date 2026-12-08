@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "actionlint",
+  "version": "1.7.12",
+  "sha256": "1fff5ee0d83045ef90104ca83f52b4c44feb4ab2036fc7903fe9733f50721209",
+  "filename": "actionlint-1.7.12-h8bc977c_0.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/actionlint-1.7.12-h8bc977c_0.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "registry": "conda",
+  "name": "liblzma",
+  "version": "5.8.3",
+  "sha256": "9787df8c22a59c9a70d3e5a10db9ad663485e75e9ccc3f09bd092cb7b95e0dab",
+  "filename": "liblzma-5.8.3-hb03c661_1.conda",
+  "source": "https://conda.anaconda.org/conda-forge/linux-64/liblzma-5.8.3-hb03c661_1.conda",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}
