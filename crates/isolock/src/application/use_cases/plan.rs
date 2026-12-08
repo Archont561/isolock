@@ -261,6 +261,26 @@ pub(crate) fn require_present<S: PlanStore>(
                 )
             })
             .collect::<std::collections::BTreeSet<_>>();
+        // An absent input is named by its path: it belongs to no registry, so no dispatch
+        // publishes it and no package name identifies it. Printing a bare digest left the
+        // reader holding a value with nothing to act on, which is the shape of failure this
+        // report exists to avoid.
+        if labels.is_empty() {
+            let paths = manifests
+                .values()
+                .flat_map(|manifest| manifest.inputs.iter())
+                .filter(|(_, input)| input.as_str() == digest.as_str())
+                .map(|(path, _)| path.clone())
+                .collect::<std::collections::BTreeSet<_>>();
+            if !paths.is_empty() {
+                let _ = writeln!(
+                    report,
+                    "- {digest} {} (locked input)",
+                    paths.into_iter().collect::<Vec<_>>().join(", ")
+                );
+                continue;
+            }
+        }
         let _ = writeln!(
             report,
             "- {digest} {}",

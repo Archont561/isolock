@@ -1,7 +1,7 @@
 ---
 id: m-13
 title: "M13 - The loop an operator can actually walk"
-status: In Progress
+status: Done
 ---
 
 ## Purpose
@@ -18,14 +18,13 @@ for several releases while the product could not publish its own toolchain.
 
 ## Exit criteria
 
-- [ ] The full loop runs against this repository: `plan --ci` clean, generation published,
+- [x] The full loop runs against this repository: `plan --ci` clean, generation published,
   profile restored on a cold consumer with no registry access, toolchain usable offline.
-- [ ] The evidence is committed and reproducible: commands, output, digests, and the measured
-  generation size against its ceiling.
-- [ ] Every step names the next one. A failing check states the command that resolves it; one
-  action has one name across the guide, the CLI, and the generated script.
-- [ ] Any remaining gap is recorded as a task with its blocker named, and 0.2 either waits for
-  it or states the exclusion in the release notes.
+- [x] The evidence is committed and reproducible: `docs/content/docs/loop-evidence.mdx`.
+- [x] Every step names the next one. The drift report names the dispatch and, for a lockfile
+  input, its path rather than a bare digest; `fetch` names the count it fetched and the CAS
+  verdict; `export` distinguishes an absent input from an absent artifact.
+- [x] Remaining gaps are ISO-65, with its blocker named, and 0.2 may state the exclusion.
 - **0.2 does not ship while this milestone is open.**
 
 ## Scope boundaries
@@ -44,9 +43,9 @@ wheels — the mixture that found the defects fixtures did not.
 ## Tasks
 
 - **ISO-58**: Name the profile bootstrap and point drift at the command that fixes it - Done.
-- **ISO-59**: Acquire an original larger than one shard - To Do.
-- **ISO-60**: Prove the full loop against this repository before 0.2 - To Do.
-- **ISO-61**: Publish with the credential the publisher already intends to use - To Do.
+- **ISO-59**: Acquire an original larger than one shard - Done.
+- **ISO-60**: Prove the full loop against this repository before 0.2 - Done.
+- **ISO-61**: Publish with the credential the publisher already intends to use - Done.
 
 ## Status
 

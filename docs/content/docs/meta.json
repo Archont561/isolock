@@ -11,6 +11,7 @@
     "proxy",
     "quality",
     "architecture",
-    "architecture-layers"
+    "architecture-layers",
+    "loop-evidence"
   ]
 }

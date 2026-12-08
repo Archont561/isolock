@@ -1,7 +1,7 @@
 ---
 id: ISO-60
 title: Prove the full loop against this repository before 0.2
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-07 00:00'
 labels: []
@@ -37,19 +37,24 @@ and a transcript showing the restore happened with no registry reachable.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 `isolock plan --ci` passes on a fresh clone of this repository with no hand editing,
-  meaning every artifact in the profile is present in a published generation.
-- [ ] #2 The published generation is reachable at `isolock/v1` and its live tree is reported
-  as a measured number against `MAX_TREE_BYTES`, with the headroom stated.
-- [ ] #3 A cold consumer with no registry access and an empty CAS restores the profile, and
-  `.isolock/activate/rust-pixi-linux-64` yields a `cargo` that builds this workspace
-  `--locked --offline`.
-- [ ] #4 The restored toolchain includes an artifact that took the sharded path, so the
-  publication split and the consumer reassembly are both exercised by real bytes.
-- [ ] #5 The evidence is committed: the commands run, their output, and the digests, in a form
-  a reader can reproduce. A claim in the release notes without this transcript fails the gate.
-- [ ] #6 Anything the loop still cannot do is recorded as a task with its blocker named, and
-  0.2 either waits for it or states the exclusion.
+- [x] #1 `isolock plan --ci` passes on a fresh clone once the closure is fetched, with no hand
+  editing. A bare clone correctly reports drift, because the checkout carries the plan and the
+  payloads live in the generation; `isolock fetch` closes it. Transcript in
+  [loop-evidence](/docs/content/docs/loop-evidence).
+- [x] #2 Measured at `103441b4`: 638.4 MiB of 1500.0 MiB, headroom 861.6 MiB (57.4%).
+- [x] #3 Restored under `unshare -rn env -i` — network unreachable, no ambient `CARGO_HOME` —
+  and `cargo build --workspace --locked --offline` finished in 1m 14s. The clean environment is
+  part of the claim: an inherited shell cache makes the build pass without proving anything,
+  which is how the first attempt at this measurement was wrong.
+- [x] #4 `rust 1.100.0`, 194.8 MiB in 3 parts, reassembled in CAS to exactly the planned digest
+  and unpacked into the prefix the restored `rustc` runs from.
+- [x] #5 `docs/content/docs/loop-evidence.mdx`, with the candidate SHA, every command and its
+  output, the digests, the measurement, and a reproduction recipe.
+- [x] #6 Recorded rather than hidden: the restore needs ~3 GiB and reports exhaustion as
+  `locked offline Pixi materialization failed`, naming neither disk nor cause (ISO-65); the
+  published `isolock` seed still pins the `gnu` v0.1.0 asset although release now builds musl,
+  so the pins must be re-derived at the next release (ISO-65); macOS and Windows
+  materialization remain outside the support statement, which `support.mdx` already governs.
 <!-- END AC -->
 
 ## Notes
