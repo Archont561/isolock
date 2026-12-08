@@ -55,6 +55,33 @@ candidate.
 - [ ] A maintainer records an explicit GO/NO-GO decision, date, candidate SHA, and links to
   the CI and non-publishing release workflow runs below.
 
+### Rehearsal recorded
+
+Dispatched on `c7bead58bb749fac7ffc4f823229cea7986be350` with `publish=false`
+(run [48179013779](https://github.com/Archont561/isolock/actions/runs/48179013779)):
+
+```text
+success  Required release acceptance
+success  Required release profile rust-pixi / linux-64
+success  Required release profile rust-standalone / linux-64
+success  Build (linux-x86_64) · Build (macos-arm64) · Build (windows-x86_64)
+success  Verify standalone artifact / linux-x86_64 · macos-arm64 · windows-x86_64
+success  Verify Conda packages and assemble release candidate
+skipped  Publish Conda Packages to prefix.dev
+skipped  Publish GitHub Release
+```
+
+Both publication jobs skipped, no tag pushed (`git ls-remote --tags` lists only `v0.1.0`), and no
+release created. The first three attempts failed on the release tooling rather than on the
+product, and each failure is described in the checks below because they are the kind that recur:
+
+- `verify-binary` was invoked with `--platform` but the flag was never registered, so argparse
+  exited 2 before running anything, on every platform.
+- Making the flag required then broke a caller that omits it, which broke this workflow's own
+  acceptance job.
+- The host-floor guard inspected the archive member's name instead of the staged file, so
+  `readelf` was pointed at a path that does not exist and the step died as a traceback.
+
 Only after a GO, create and push the annotated `v0.1.0` tag at the reviewed commit. A `v*`
 tag push intentionally starts the publishing workflow: it publishes the Conda packages to
 Prefix.dev and creates the GitHub Release with standalone archives, Conda packages, and
