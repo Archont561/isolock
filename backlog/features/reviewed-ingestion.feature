@@ -20,6 +20,19 @@ Feature: Reviewed artifact ingestion and explicit storage publication
     Then a cold consumer fetches only its selected verified closure
     And the selected runtime runs offline after the storage remote disappears
 
+  Scenario: A profile whose seeds are reviewed originals reaches a published generation
+    Given a profile whose seeds are pinned to public release URLs
+    And a reviewed ingestion manifest naming those seeds
+    When the seeds are ingested and published, and the locked profile is published with them
+    Then the published generation carries the seed payloads beside the locked profile
+    And a cold consumer restores and executes a seed from that generation
+
+  Scenario: A locally supplied seed is reported rather than recorded
+    Given a profile whose seeds are pinned to local disk
+    When its reviewed ingestion manifest is derived from the locked plan
+    Then the derivation names the seeds as not importable
+    And no ingestion record claims a provenance that cannot be re-fetched
+
   Scenario Outline: Rejected reviews never publish a partial batch
     Given a reviewed artifact manifest and its original archive
     And the ingestion input has "<problem>"

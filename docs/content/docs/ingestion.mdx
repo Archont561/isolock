@@ -79,8 +79,20 @@ isolock ingest-pins --profile rust-pixi --platform linux-64 > isolock.ingest.jso
 artifact it holds, with the digest the plan pinned. It is offline: it reads no lockfile over
 the network, downloads nothing, and trusts nothing. The output is then checked against the
 same validation `ingest` applies on read, so a derived manifest cannot be more permissive
-than a hand-written one. A plan record that cannot be imported, such as a seed or runtime,
-is named in the report rather than dropped without a word.
+than a hand-written one.
+
+A seed or runtime is recorded only when a consumer could re-fetch it: when its pin names a
+public `https://` source, it becomes a `generic` record and is published like any other
+reviewed original. That is what lets a profile whose seeds come from release URLs reach a
+published generation, instead of waiting for a dispatch route that could never carry them.
+A tool supplied from local disk is different — `ingest --download` cannot fetch a `file://`
+source — so it stays with `seed-pins` and is named in the report rather than dropped without
+a word.
+
+`generic` is a provenance, not an ecosystem: the registry proxy serves `cargo`, `conda`,
+`pypi`, and `npm` only, so a `generic` record never appears in the published `plan.json`.
+Its payload and its review record are published, and its digest is pinned by the profile
+manifest, which is what a restore verifies.
 
 Derivation replaces transcription, not review. Every record is still a claim someone has to
 look at, and the plan is the thing being trusted: `ingest-pins` will pin whatever `plan`
