@@ -50,7 +50,9 @@ def _run_reporting(argv: list[str]) -> None:
         sys.stderr.write(completed.stderr)
     if completed.returncode != 0:
         lines = [line for line in completed.stderr.splitlines() if line.strip()]
-        detail = " | ".join(lines[-3:]) or "no stderr"
+        # A diagnostic dump is the point of some failures, so keep what the command said
+        # rather than a fixed tail of it; only genuinely noisy output is trimmed.
+        detail = " | ".join(lines[-40:]) or "no stderr"
         print(
             f"::error title=isolock {argv[1]} failed::exit {completed.returncode}: {detail}",
             flush=True,
