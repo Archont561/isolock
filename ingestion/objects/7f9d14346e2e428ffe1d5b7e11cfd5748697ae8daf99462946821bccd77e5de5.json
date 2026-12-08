@@ -1,0 +1,47 @@
+{
+  "schema-version": 1,
+  "artifacts": [
+    {
+      "registry": "generic",
+      "name": "cargo-lock",
+      "version": "a512b961ed06",
+      "sha256": "a512b961ed0633b28cdff6d0e8f1576b597de16f7405fa81d2fcdffed81fc751",
+      "filename": "Cargo.lock",
+      "source": "file://Cargo.lock",
+      "metadata": {
+        "filename": null,
+        "subdir": null,
+        "registry_metadata": null,
+        "requires_python": null
+      }
+    },
+    {
+      "registry": "generic",
+      "name": "pixi-lock",
+      "version": "aaf0861333ce",
+      "sha256": "aaf0861333ce9157c19a65dce5476a4d3b2149c4d1e2b51349654f2a118ad82f",
+      "filename": "pixi.lock",
+      "source": "file://pixi.lock",
+      "metadata": {
+        "filename": null,
+        "subdir": null,
+        "registry_metadata": null,
+        "requires_python": null
+      }
+    },
+    {
+      "registry": "generic",
+      "name": "pixi-toml",
+      "version": "25b8808b2852",
+      "sha256": "25b8808b28520a77190bfbeb0d5a7b5faede269f9638f6fa96f5f69f24b2f03f",
+      "filename": "pixi.toml",
+      "source": "file://pixi.toml",
+      "metadata": {
+        "filename": null,
+        "subdir": null,
+        "registry_metadata": null,
+        "requires_python": null
+      }
+    }
+  ]
+}
