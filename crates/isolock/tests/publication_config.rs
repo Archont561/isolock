@@ -273,8 +273,15 @@ fn an_uninspectable_storage_remote_reports_gits_reason() {
         stderr.contains("cannot inspect storage remote"),
         "the generic clause is still there: {stderr}"
     );
+    // A reason follows only when there was one, and it names what could not be read. Asserting
+    // the remote's own path rather than Git's wording keeps this from depending on the Git
+    // version that produced the message.
     assert!(
-        stderr.contains("does not appear to be a git repository"),
-        "and Git's own reason follows it: {stderr}"
+        stderr.contains("is not an empty branch:"),
+        "a reason follows the clause, or nothing did: {stderr}"
+    );
+    assert!(
+        stderr.contains("not-a-repository"),
+        "and the reason names the remote: {stderr}"
     );
 }
