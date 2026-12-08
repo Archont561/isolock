@@ -6,6 +6,20 @@ use isolock_plan::AirlockPlan;
 use std::fs;
 
 pub fn load(config: &SessionSettings) -> Result<(AirlockPlan, InMemoryCas), String> {
+    let plan = plan(config)?;
+    let cas = cas_from(config, &plan)?;
+    Ok((plan, cas))
+}
+
+/// Reads the plan without reading a byte of payload.
+///
+/// A caller that only needs the artifact list — a drift audit asks whether each payload is
+/// present, not what it contains — should not pay to load hundreds of megabytes into memory
+/// to find out.
+///
+/// # Errors
+/// Returns the same messages [`load`] does for a missing (when required) or invalid plan.
+pub fn plan(config: &SessionSettings) -> Result<AirlockPlan, String> {
     let plan: AirlockPlan = match fs::read(&config.plan) {
         Ok(contents) => serde_json::from_slice(&contents)
             .map_err(|error| format!("invalid plan {}: {error}", config.plan.display()))?,
@@ -19,8 +33,7 @@ pub fn load(config: &SessionSettings) -> Result<(AirlockPlan, InMemoryCas), Stri
             ))
         }
     };
-    let cas = cas_from(config, &plan)?;
-    Ok((plan, cas))
+    Ok(plan)
 }
 
 /// Loads every blob the given plan names, skipping the ones this CAS does not hold.

@@ -3,10 +3,10 @@
 use crate::application::ports::{DriftState, LegacyPlan, SessionSettings, UseCaseResult};
 use crate::configuration::ConfigurationError;
 use crate::infrastructure::execution;
-use isolock_cas::InMemoryCas;
 use isolock_plan::{
     check_plan_drift, format_dispatch_commands, missing_artifacts, AirlockPlan, PlanDrift,
 };
+use std::path::Path;
 
 /// The reviewed legacy plan and the CAS directory it is checked against.
 pub struct WorkspacePlan {
@@ -31,9 +31,9 @@ impl LegacyPlan for WorkspacePlan {
     }
 
     fn drift(&self) -> UseCaseResult<DriftState> {
-        let (expected, cas) =
-            execution::inputs::load(&self.session).map_err(ConfigurationError::new)?;
-        let current = available_in_cas(&expected, &cas);
+        let expected: AirlockPlan =
+            execution::inputs::plan(&self.session).map_err(ConfigurationError::new)?;
+        let current = available_in_cas(&expected, &self.session.cas_dir)?;
         match check_plan_drift(&expected, &current) {
             PlanDrift::InSync => Ok(DriftState::InSync),
             PlanDrift::DriftDetected {
@@ -67,12 +67,22 @@ impl LegacyPlan for WorkspacePlan {
     }
 }
 
-fn available_in_cas(expected: &AirlockPlan, cas: &InMemoryCas) -> AirlockPlan {
+/// The artifacts whose bytes this CAS directory actually holds, verified.
+///
+/// Presence is asked of the directory rather than of an in-memory map, for two reasons. The
+/// map was only ever used to answer `contains`, and building it read every payload into RAM —
+/// which for one published generation was hundreds of megabytes spent to learn nothing. More
+/// importantly, a payload above the Git blob ceiling is stored as parts plus a manifest, and a
+/// whole-blob lookup reports it missing: `rust-1.100.0` was published correctly as three parts
+/// and the audit called it absent, failing a healthy generation.
+fn available_in_cas(expected: &AirlockPlan, directory: &Path) -> UseCaseResult<AirlockPlan> {
     let mut current = AirlockPlan::new();
     for (artifact, metadata) in expected.artifacts_with_metadata() {
-        if cas.contains(&artifact.digest) {
+        if isolock_cas::verified_payload(directory, &artifact.digest)
+            .map_err(|error| ConfigurationError::new(error.to_string()))?
+        {
             current.add_with_metadata(artifact.clone(), metadata.clone());
         }
     }
-    current
+    Ok(current)
 }

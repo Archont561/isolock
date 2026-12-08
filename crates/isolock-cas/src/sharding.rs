@@ -4,7 +4,7 @@ use crate::{CasError, Sha256Digest};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
-use std::io::{BufReader, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 /// Maximum size of a single stored blob shard: 95 MiB.
@@ -442,6 +442,61 @@ pub fn read_shard_manifest(path: impl AsRef<Path>) -> Result<ShardManifest, CasE
     Ok(manifest)
 }
 
+/// Whether a payload directory holds these bytes, as one blob or as a complete shard set.
+///
+/// A payload larger than one Git blob is stored as parts plus a manifest, so a consumer that
+/// only knows how to read a whole blob reports a correctly stored artifact as absent. That
+/// is what made a published generation look incomplete to an audit: `rust-1.100.0` was split
+/// into three parts and every other artifact — 471 of 472 — verified fine.
+///
+/// The whole-blob form is tried first, because that is what every payload below the ceiling
+/// looks like and it must keep working exactly as before. A shard set is verified with
+/// [`verify_shards`], which streams every part and checks the digest of their ordered
+/// concatenation, so a truncated or reordered set is a failure rather than a pass.
+///
+/// # Errors
+/// Returns I/O or integrity errors for a payload that is present but wrong. A payload that is
+/// absent in both forms is `Ok(false)`.
+pub fn verified_payload(directory: &Path, digest: &Sha256Digest) -> Result<bool, CasError> {
+    let blob = directory.join(digest.sharded_path());
+    match crate::digest_file(&blob) {
+        Ok(actual) if &actual == digest => return Ok(true),
+        Ok(actual) => {
+            return Err(CasError::DigestMismatch {
+                artifact: blob.display().to_string(),
+                expected: digest.clone(),
+                actual,
+            })
+        }
+        Err(CasError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
+    }
+    // The parts and their manifest sit beside the whole blob's path, in the same sharded
+    // directory: the payload basename is the digest, so the shard set is the digest plus a
+    // suffix rather than a tree of its own.
+    let shards = blob
+        .parent()
+        .ok_or_else(|| CasError::InvalidSource(blob.clone()))?;
+    let manifest_path = shards.join(format!("{}{}", digest.as_str(), SHARD_MANIFEST_SUFFIX));
+    match read_shard_manifest(&manifest_path) {
+        Ok(manifest) => {
+            if manifest.original_sha256 != *digest {
+                return Err(CasError::InvalidManifest(format!(
+                    "shard manifest for {} describes {}",
+                    digest.as_str(),
+                    manifest.original_sha256.as_str()
+                )));
+            }
+            verify_shards(shards, &manifest).map(|()| true)
+        }
+        Err(CasError::Io(error)) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// The manifest suffix for a payload stored as a shard set.
+pub const SHARD_MANIFEST_SUFFIX: &str = ".shards.json";
+
 /// Verifies every part and the digest of their ordered concatenation.
 ///
 /// Consumers can reassemble the payload with POSIX `cat` over the part filenames
@@ -461,7 +516,14 @@ pub fn verify_shards(
 
     for part in &manifest.chunks {
         let path = shards_directory.join(&part.part_filename);
-        let mut file = File::open(&path)?;
+        // Name the part. A bare I/O error says only "No such file or directory", which does
+        // not say whether a part, the manifest, or a whole generation is missing.
+        let mut file = File::open(&path).map_err(|error| {
+            CasError::Io(io::Error::new(
+                error.kind(),
+                format!("{}: {error}", path.display()),
+            ))
+        })?;
         let actual_file_size = file.metadata()?.len();
         if actual_file_size != part.size_bytes {
             return Err(CasError::SizeMismatch {
@@ -573,6 +635,108 @@ fn validate_filename(filename: &str) -> Result<(), CasError> {
 mod tests {
     use super::*;
     use std::io::Cursor;
+
+    /// A real sharded payload, built by the same function production uses.
+    ///
+    /// The ceiling is 95 MiB and a manifest is only valid above it, so a meaningful fixture
+    /// has to be that big. It is built once per test rather than committed, and the payload
+    /// is one byte over the chunk size so there are exactly two parts.
+    fn sharded_payload() -> (tempfile::TempDir, Sha256Digest) {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let mut bytes = vec![0_u8; usize::try_from(SHARD_SIZE_BYTES).expect("fits in memory")];
+        bytes.push(b'!');
+        let digest = Sha256Digest::from_bytes(&bytes);
+        // A CAS tree names a payload by its digest, and the shard set inherits that name, so
+        // the source is written as `<digest>` rather than as a filename a human chose. That is
+        // the layout `verified_payload` reads, and the one a published generation has.
+        let source = directory.path().join(digest.as_str());
+        std::fs::write(&source, &bytes).expect("write the payload");
+        // The parts and their manifest go in the payload's own sharded directory, beside
+        // where the whole blob would be: that is the layout a published CAS tree has.
+        let shards = directory
+            .path()
+            .join(digest.sharded_path())
+            .parent()
+            .expect("sharded path has a parent")
+            .to_path_buf();
+        std::fs::create_dir_all(&shards).expect("create the shard directory");
+        shard_file(&source, &shards)
+            .expect("sharding succeeds")
+            .expect("a payload above the ceiling is sharded");
+        (directory, digest)
+    }
+
+    /// The directory a payload's shard set lives in.
+    fn shard_directory(directory: &tempfile::TempDir, digest: &Sha256Digest) -> std::path::PathBuf {
+        directory
+            .path()
+            .join(digest.sharded_path())
+            .parent()
+            .expect("sharded path has a parent")
+            .to_path_buf()
+    }
+
+    /// A payload stored as parts is present, not missing — and a damaged set is not.
+    ///
+    /// This is the defect the audit hit: `rust-1.100.0` was published correctly as three
+    /// parts and every whole-blob lookup reported it absent, so a healthy generation failed
+    /// its own guard. The negative cases share one fixture because a shard set has to exceed
+    /// the 95 MiB ceiling to exist at all, and building it once per assertion would spend
+    /// hundreds of megabytes to prove the same reading.
+    #[test]
+    fn a_shard_set_is_present_only_when_it_is_complete_and_intact() {
+        let (directory, digest) = sharded_payload();
+        let root = directory.path();
+        let shards = shard_directory(&directory, &digest);
+        assert!(
+            !root.join(digest.sharded_path()).exists(),
+            "the fixture is a shard set, not a whole blob"
+        );
+        assert!(
+            verified_payload(root, &digest).expect("a complete set verifies"),
+            "a payload stored as parts is present"
+        );
+
+        // A missing part is named, so an operator knows which one to restore.
+        let second = shards.join(format!("{}.part001", digest.as_str()));
+        std::fs::rename(&second, root.join("part001.offline")).expect("set the part aside");
+        let error = verified_payload(root, &digest).expect_err("an incomplete set is refused");
+        assert!(error.to_string().contains("part001"), "{error}");
+        std::fs::rename(root.join("part001.offline"), &second).expect("restore the part");
+        assert!(verified_payload(root, &digest).expect("the restored set verifies again"));
+
+        // A truncated part is a failure, never a pass.
+        let first = shards.join(format!("{}.part000", digest.as_str()));
+        let length = std::fs::metadata(&first).expect("part metadata").len();
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&first)
+            .expect("open the part")
+            .set_len(length / 2)
+            .expect("truncate the part");
+        let error = verified_payload(root, &digest).expect_err("a short part is refused");
+        assert!(error.to_string().contains("part000"), "{error}");
+    }
+
+    /// Absence in both forms is absence, not an error.
+    #[test]
+    fn a_payload_that_was_never_stored_is_reported_missing() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let digest = Sha256Digest::from_bytes(b"never stored");
+        assert!(!verified_payload(directory.path(), &digest).expect("absent"));
+    }
+
+    /// A whole blob keeps working, because every payload below the ceiling looks like that.
+    #[test]
+    fn a_whole_blob_still_counts_as_a_present_payload() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let digest = Sha256Digest::from_bytes(b"a small payload");
+        let path = directory.path().join(digest.sharded_path());
+        std::fs::create_dir_all(path.parent().expect("sharded path has a parent"))
+            .expect("create the tree");
+        std::fs::write(&path, b"a small payload").expect("write the blob");
+        assert!(verified_payload(directory.path(), &digest).expect("verified"));
+    }
 
     #[test]
     fn read_lengths_and_counters_do_not_narrow_large_sizes() {
