@@ -99,6 +99,12 @@ impl<'a> Publisher<'a> {
             )
             .map_err(|_| "cannot configure private Git repository")?;
         checked(output, "private repository configuration")?;
+        carried_conditional_includes(
+            processes,
+            &publisher.staging.path().join("git/config"),
+            &publisher.hooks,
+            Path::new(text(&common)?),
+        )?;
         publisher.remote = publisher.remote(remote)?;
         publisher.parent = publisher.fetch_ref(&publisher.reference)?;
         if let Some(parent) = publisher.parent.as_deref() {
@@ -207,9 +213,19 @@ impl<'a> Publisher<'a> {
             return Ok(None);
         }
         if !output.success {
-            return Err(
-                "cannot inspect storage remote; a failed lookup is not an empty branch".into(),
-            );
+            // Git's own reason, for the same purpose as `checked`: a failed lookup during
+            // publication must say whether the remote refused, the network failed, or the
+            // repository could not read its own configuration.
+            let detail = String::from_utf8_lossy(&output.stderr);
+            let detail = detail.trim();
+            let reason = if detail.is_empty() {
+                String::new()
+            } else {
+                format!(": {detail}")
+            };
+            return Err(format!(
+                "cannot inspect storage remote; a failed lookup is not an empty branch{reason}"
+            ));
         }
         self.run(
             &[
@@ -761,6 +777,69 @@ impl<'a> Publisher<'a> {
         )?;
         Ok(format!("Published {commit} to {}", self.reference))
     }
+}
+
+/// Copies the code repository's `includeIf.gitdir:` includes into the private repository.
+///
+/// `actions/checkout` writes its token to a separate file and names it with
+/// `includeIf.gitdir:<checkout>/.git.path`, not a plain include. The private repository lives
+/// in a staging directory, so that condition is false there and the credential is silently
+/// absent: a publish then fails with "could not read Username" on a runner while passing
+/// anywhere the host authenticates out of band. The condition is dropped so the file applies,
+/// because for a credential the private repository stands in for the code repository.
+fn carried_conditional_includes(
+    processes: &dyn ProcessRunner,
+    private: &Path,
+    hooks: &Path,
+    common: &Path,
+) -> Result<(), String> {
+    let isolation = |arguments: &[&str]| {
+        ProcessRequest::new("git")
+            .without_variables(CLEAN_GIT)
+            .with_variable("GIT_TERMINAL_PROMPT", "0")
+            .argument("-C")
+            .argument(common.to_string_lossy())
+            .argument("-c")
+            .argument(format!("core.hooksPath={}", hooks.display()))
+            .arguments(arguments.iter().copied())
+    };
+    let source = common.join("config");
+    let output = processes
+        .run(
+            &isolation(&["config", "--file"])
+                .argument(source.to_string_lossy())
+                .arguments(["--get-regexp", "^includeif\\.gitdir"]),
+        )
+        .map_err(|_| "cannot read the code repository configuration")?;
+    if !output.success {
+        // Nothing conditional to carry; an absent setting is not an error.
+        return Ok(());
+    }
+    // The action writes several conditions (the checkout, the workspace, and each worktree)
+    // that name the same file. Carrying a file twice duplicates its settings, and a duplicated
+    // `http.<url>.extraheader` is a duplicate Authorization header, which the remote rejects
+    // with 400 rather than honouring.
+    let mut carried = std::collections::BTreeSet::new();
+    for setting in String::from_utf8_lossy(&output.stdout).lines() {
+        // `--get-regexp` prints "<key> <value>". The key cannot contain a space and the value
+        // can, so the first space is the boundary.
+        let Some((_, included)) = setting.split_once(' ') else {
+            continue;
+        };
+        if included.trim().is_empty() || !carried.insert(included.trim().to_owned()) {
+            continue;
+        }
+        let copied = processes
+            .run(
+                &isolation(&["config", "--file"])
+                    .argument(private.to_string_lossy())
+                    .arguments(["--add", "include.path"])
+                    .argument(included.trim().to_owned()),
+            )
+            .map_err(|_| "cannot configure private Git repository")?;
+        checked(copied, "private repository configuration")?;
+    }
+    Ok(())
 }
 
 fn checked(output: ProcessOutput, operation: &str) -> Result<Vec<u8>, String> {
