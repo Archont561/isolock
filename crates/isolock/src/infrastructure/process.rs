@@ -77,6 +77,7 @@ impl ProcessRunner for SystemProcesses {
                     code: status.code(),
                     signal: signal(&status),
                     stdout: Vec::new(),
+                    stderr: Vec::new(),
                 })
             }
             None => {
@@ -88,6 +89,7 @@ impl ProcessRunner for SystemProcesses {
                     code: output.status.code(),
                     signal: signal(&output.status),
                     stdout: output.stdout,
+                    stderr: output.stderr,
                 })
             }
         }
@@ -107,6 +109,7 @@ impl ProcessRunner for SystemProcesses {
             code: status.code(),
             signal: signal(&status),
             stdout: Vec::new(),
+            stderr: Vec::new(),
         })
     }
 
@@ -122,6 +125,7 @@ impl ProcessRunner for SystemProcesses {
             code: status.code(),
             signal: signal(&status),
             stdout: Vec::new(),
+            stderr: Vec::new(),
         })
     }
 
@@ -150,6 +154,7 @@ impl ProcessRunner for SystemProcesses {
             code: status.code(),
             signal: signal(&status),
             stdout: Vec::new(),
+            stderr: Vec::new(),
         })
     }
 }
