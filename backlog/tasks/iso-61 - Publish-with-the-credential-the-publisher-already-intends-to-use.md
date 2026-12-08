@@ -46,15 +46,34 @@ The credential half of that sentence is simply not true at this moment, and noth
 loudly to say so: `GIT_TERMINAL_PROMPT=0` turns the missing credential into an instant error,
 which is correct behaviour and is how the defect became visible at all.
 
-Unproven, and the first thing this task must settle: **why** the include does not carry the
-credential. `actions/checkout` persists its token as `http.https://github.com/.extraheader` in
-the checkout's `.git/config`. Git does not treat that key as included by `include.path`, so
-the include plausibly reproduces every other setting and silently omits the only one that
-matters. That is a hypothesis, not a measurement, and the fix depends on which case is true:
+**Measured 2026-12-08, and the hypothesis above was wrong.** The first guess was that Git
+does not carry `http.<url>.extraheader` through `include.path`. It does: built by hand, the
+same private-repository setup reads the header back without complaint. So the include is not
+the mechanism at fault, and that explanation must not be reused.
 
-- If the token is absent from the included config, the include is the defect.
-- If the token is present, something else drops it, and an explicit credential path is
-  needed regardless.
+What is measured, by running the publisher's own setup on a runner (`tools airlock
+credential-probe`, run 48049970923):
+
+```text
+notice  credential probe :: extraheader ABSENT; push exit 128
+error   credential probe :: the private GIT_DIR cannot publish;
+                          fatal: could not read Username for 'https://github.com'; terminal prompts disabled
+```
+
+So on a runner the header is **absent through the private `GIT_DIR`** while the checkout's push
+works. The same probe run in the development sandbox also reports ABSENT but pushes successfully
+with exit 0 — the sandbox's GitHub traffic is proxy-authenticated out of band, which is why this
+question cannot be settled there and must be answered on a runner.
+
+Still unexplained, and the thing to settle next: which configuration file actually holds the
+checkout's credential on a runner, and why the private repository does not reach it. The
+candidate explanations need different fixes, so the probe must name the keys it sees before a
+fix is chosen:
+
+- the credential lives in a file the include does not name (not the checkout's `.git/config`);
+- the include is applied but the header is added to the config *after* the private repository
+  copies it;
+- `actions/checkout` no longer persists the header into `.git/config` at all.
 
 Either resolution must stay inside `Publisher`. No new secret, no credential held outside the
 existing repository configuration, and no widening of what the publisher can reach.
@@ -63,7 +82,7 @@ existing repository configuration, and no widening of what the publisher can rea
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 The unproven hypothesis is settled rather than assumed: the task records whether the
+- [x] #1 The unproven hypothesis is settled rather than assumed: the task records whether the
   checkout's credential is reachable through the private repository's `include.path`, with the
   command and its output that shows it, before a fix is chosen.
 - [ ] #2 `push` to an HTTPS remote that requires a credential authenticates using the
@@ -95,3 +114,13 @@ existing repository configuration, and no widening of what the publisher can rea
   locked plan, and `.isolock/plans/` is permitted by `.gitignore` but carries no tracked file,
   so a first run may fail at the profile step even once payload publication works. Record what
   follows rather than fixing it here.
+- 2026-12-08: AC#1 measured. `tools airlock credential-probe` reproduces the publisher's
+  private bare repository and `include.path` setup, reports whether the header is reachable,
+  and attempts a push so the answer is observed rather than inferred. On a runner the header
+  is ABSENT and the push exits 128 with "could not read Username"; in the sandbox the header
+  is also ABSENT yet the push succeeds, proving the sandbox authenticates out of band and
+  cannot model this. The probe is diagnostic and was removed after use; the workflow it ran
+  from is not on `main`.
+- The include mechanism itself was cleared, not assumed: a hand-built reproduction reads
+  `http.<url>.extraheader` back through `include.path` normally, so the original hypothesis
+  ("Git does not carry that key through an include") is disproved and is not the cause.
