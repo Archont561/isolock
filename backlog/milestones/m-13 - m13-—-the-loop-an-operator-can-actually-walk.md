@@ -46,6 +46,7 @@ wheels — the mixture that found the defects fixtures did not.
 - **ISO-58**: Name the profile bootstrap and point drift at the command that fixes it - Done.
 - **ISO-59**: Acquire an original larger than one shard - To Do.
 - **ISO-60**: Prove the full loop against this repository before 0.2 - To Do.
+- **ISO-61**: Publish with the credential the publisher already intends to use - To Do.
 
 ## Status
 
