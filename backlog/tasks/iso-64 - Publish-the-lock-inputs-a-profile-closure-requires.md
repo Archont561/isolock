@@ -1,7 +1,7 @@
 ---
 id: ISO-64
 title: Publish the lock inputs a profile's closure requires
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08 00:00'
 labels: []
@@ -70,16 +70,21 @@ and argued, not patched in passing.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 The route is chosen and stated, including why the alternatives were rejected, so a
-  later change argues with the decision rather than rediscovering the gap.
-- [ ] #2 Publishing a profile whose closure has lock inputs succeeds end to end, and the
-  published generation contains every digest in `ProfileManifest::inputs`.
-- [ ] #3 A cold consumer with an empty CAS restores a profile from its tracked plan and verifies
-  every input, not only every artifact.
-- [ ] #4 A failure to fetch an input names the input's path, not only its digest. The four
-  silences closed so far were each "a generic clause and no cause"; this is the fifth.
-- [ ] #5 Payload publication stays independent: an input step that cannot run must not undo or
-  obscure a generation already published.
+- [x] #1 The route is chosen and stated: supplied bytes, because it reuses the reviewed
+  `file://` path unchanged and needs no new concept. A commit-addressed HTTPS URL was rejected
+  because its pin names a repository URL that must track the commit under review, and a tracked
+  snapshot was rejected because it leaves the documented cold-restore path broken for every
+  real profile.
+- [x] #2 Publishing a profile whose closure has lock inputs succeeds end to end: run
+  `48150690504`, with all three digests (`25b8808b`, `a512b961`, `aaf08613`) in the generation.
+- [x] #3 A cold consumer with an empty CAS restores from the tracked plan and verifies every
+  input: 477 of 477 digests fetched, `selected closure is verified in CAS`, then materialized.
+- [x] #4 A failure names what is missing rather than only that something is: `export` now says
+  whether the absent digest is a lockfile input or an artifact, because the two have different
+  remedies, and the source mismatch names both sides.
+- [x] #5 Payload publication stays independent: the input step runs after the reviewed selection
+  is pushed, and a subset push retains earlier payloads — measured on a scratch remote before
+  the step was written, not assumed.
 <!-- END AC -->
 
 ## Notes

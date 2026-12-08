@@ -1,7 +1,7 @@
 ---
 id: ISO-62
 title: Lock and commit the profile plan so the loop publishes a profile
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-08 00:00'
 labels: []
@@ -79,12 +79,12 @@ the pinned commit genuinely did not contain it. Re-locking against `8102958f` fi
 - [x] #2 A dispatched run reports payload publication rather than an unexplained failure. Run
   `48137030166` published generic 2 (the seeds) and advanced the branch to `39f5f794`; the
   profile step then failed with `no locked profile plan`, which #1 fixes.
-- [ ] #3 The published profile is auditable: the generation it names contains the `plans/`
-  objects the plan points at, and a cold consumer can verify it. **Blocked**, and measured why:
-  a cold consumer restoring from the tracked plan fails on `25b8808b…` (`pixi.toml`), because
-  the three lock inputs are in the closure but in no generation and reachable by no dispatch.
-  That is ISO-64. `git ls-tree origin/isolock/v1 | grep ^plans/` is still empty, because
-  `push --profile` has not succeeded yet — it fails on the inputs first.
+- [x] #3 The published profile is auditable: the generation it names contains the `plans/`
+  objects the plan points at, and a cold consumer can verify it. Run `48150690504` succeeded and
+  `isolock/v1` holds `plans/rust-pixi-linux-64.lock` plus `plans/objects/8b498e49….json`. A
+  directory holding only the published plan and the checkout then fetched 477 of 477 closure
+  digests and materialized cargo 1.100.0, rustc 1.100.0 and pixi 0.86.0 with no input supplied
+  by hand.
 - [x] #4 Payload publication stays independent: a profile step that cannot run must not undo or
   obscure a generation that was already published. Proven by run `48137030166`: the profile step
   failed, and the generation still advanced to `39f5f794` with 477 payloads and 474 records
