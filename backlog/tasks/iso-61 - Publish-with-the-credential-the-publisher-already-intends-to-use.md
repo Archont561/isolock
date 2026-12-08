@@ -65,15 +65,32 @@ works. The same probe run in the development sandbox also reports ABSENT but pus
 with exit 0 — the sandbox's GitHub traffic is proxy-authenticated out of band, which is why this
 question cannot be settled there and must be answered on a runner.
 
-Still unexplained, and the thing to settle next: which configuration file actually holds the
-checkout's credential on a runner, and why the private repository does not reach it. The
-candidate explanations need different fixes, so the probe must name the keys it sees before a
-fix is chosen:
+**Where it lives is now measured** (run 48053347872, `tools airlock credential-probe`):
 
-- the credential lives in a file the include does not name (not the checkout's `.git/config`);
-- the include is applied but the header is added to the config *after* the private repository
-  copies it;
-- `actions/checkout` no longer persists the header into `.git/config` at all.
+```text
+notice  credential lost through isolation ::
+        http.https://github.com/.extraheader
+        (local:file:/home/runner/work/_temp/git-credentials-976ee79d-c1e7-4b58-bc71-b940ddc96bc2.config)
+notice  credential present :: <none>
+```
+
+The credential is **not** in the checkout's `.git/config`. `actions/checkout` writes it to a
+separate temporary file and points Git at that file with `include.path`. The publisher copies
+the checkout's config, which names the temporary file and reproduces no credential, while the
+file itself never travels. Nothing in this repository references `git-credentials-*`; the file
+is the action's.
+
+That establishes **where** the credential is, not **why** the copied include fails to reach it.
+Reproductions of the same shape — absolute include, include naming a file beside the
+repository, two-level chain — all resolve the credential correctly through a private `GIT_DIR`
+here, so the difference is specific to the runner and is still unexplained. A fix was written
+and withdrawn: it carried the included files explicitly, but it changed no observable behaviour
+in reproduction, and a test written for it passed with the fix removed, so it discriminated
+nothing. Guessing on the credential path is worse than leaving the defect open.
+
+The next step is to observe the private repository *inside* a failing publish on a runner:
+`git config --list --show-origin --show-scope` read through `GIT_DIR`, at the moment `push`
+fails, rather than reconstructed afterwards.
 
 Either resolution must stay inside `Publisher`. No new secret, no credential held outside the
 existing repository configuration, and no widening of what the publisher can reach.
@@ -124,3 +141,9 @@ existing repository configuration, and no widening of what the publisher can rea
 - The include mechanism itself was cleared, not assumed: a hand-built reproduction reads
   `http.<url>.extraheader` back through `include.path` normally, so the original hypothesis
   ("Git does not carry that key through an include") is disproved and is not the cause.
+- 2026-12-08: AC#1 additionally measured the credential's origin on a runner (run 48053347872):
+  it sits in the checkout action's own temporary config file, named by `include.path` from the
+  checkout's `.git/config`, and is absent through the publisher's private `GIT_DIR`. A
+  speculative fix and its test were written and withdrawn — the test passed with the fix
+  removed, so it proved nothing. What remains is to observe the private repository's config
+  from inside a real failing publish.
