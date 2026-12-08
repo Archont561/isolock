@@ -473,6 +473,27 @@ pub fn public_source(value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether two HTTPS sources name the same repository.
+///
+/// A trailing `.git` and a trailing slash are two spellings of one address: `git clone` accepts
+/// both and `git remote get-url` returns whichever the checkout was made with. Comparing the
+/// strings rejected a publication whose plan and remote named the same repository, because
+/// `actions/checkout` records the remote without the suffix the configuration was written with.
+///
+/// Only the suffix is ignored. Host, owner and repository stay significant, so two different
+/// repositories never compare equal.
+#[must_use]
+pub fn same_repository(left: &str, right: &str) -> bool {
+    fn canonical(source: &str) -> &str {
+        let trimmed = source.trim_end_matches('/');
+        trimmed
+            .strip_suffix(".git")
+            .unwrap_or(trimmed)
+            .trim_end_matches('/')
+    }
+    canonical(left) == canonical(right)
+}
+
 impl Profile {
     /// Resolve only the requested platform policy before normalizing/locking intent.
     ///
