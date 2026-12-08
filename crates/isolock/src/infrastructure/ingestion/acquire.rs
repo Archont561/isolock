@@ -3,7 +3,8 @@
 use super::git_dependency;
 use super::manifest::Manifest;
 use crate::application::ports::{ProcessRequest, ProcessRunner};
-use isolock_cas::{digest_file, FileStore, SHARD_SIZE_BYTES};
+use isolock_cas::{digest_file, FileStore};
+use isolock_core::MAX_ORIGINAL_BYTES;
 use std::fs;
 use std::path::Path;
 
@@ -66,12 +67,18 @@ pub fn stage(
         if !metadata.file_type().is_file() {
             return Err("reviewed original artifact must be a regular file, not a symlink".into());
         }
-        if metadata.len() > SHARD_SIZE_BYTES {
+        if metadata.len() > MAX_ORIGINAL_BYTES {
             // Not a publication limit: publication splits a large artifact into parts and
             // always could. This is an acquisition limit, because one verified download is
-            // held and hashed as a single file. Saying publication could not do it sent the
-            // reader looking for a missing feature that shipped.
-            return Err("reviewed ingestion holds one original per verified download, so it accepts originals up to 95 MiB; a larger artifact can be published as parts once its bytes are in CAS, which ingest itself will not do".into());
+            // held and hashed as a single file, so the ceiling states what one acquisition
+            // may hold rather than what one blob may be.
+            return Err(format!(
+                "reviewed ingestion holds one original per verified download, so its ingest \
+                 ceiling is {}; this one is {}, which publication would split into parts once \
+                 its bytes were in CAS",
+                super::budget::bytes(MAX_ORIGINAL_BYTES),
+                super::budget::exact_bytes(metadata.len())
+            ));
         }
         // Check each supplied original, even when two review records intentionally
         // share a digest. FileStore deduplication otherwise skips its reader.
@@ -151,6 +158,21 @@ fn blame(error: git_dependency::ValidationError) -> String {
     }
 }
 
+/// The size the reviewer stated for this artifact, when the manifest states one.
+///
+/// Conda repodata states a size for every package, and it reaches the manifest inside
+/// `registry_metadata` — as the record itself, or wrapped as `package_record`. Both shapes
+/// are read because both occur in manifests already written; absent metadata means no
+/// reviewed size, which is not an error.
+fn reviewed_size(artifact: &super::manifest::Artifact) -> Option<u64> {
+    let metadata = &artifact.metadata.registry_metadata;
+    let record = metadata
+        .as_ref()
+        .and_then(|value| value.get("package_record"))
+        .unwrap_or(metadata.as_ref()?);
+    record.get("size")?.as_u64()
+}
+
 /// Acquires one reviewed HTTPS source into `downloads`.
 ///
 /// Explicitly connected acquisition; the source was already validated as a
@@ -160,6 +182,7 @@ fn download_one(
     downloads: &Path,
     artifact: &super::manifest::Artifact,
 ) -> Result<std::path::PathBuf, String> {
+    let reviewed = reviewed_size(artifact);
     let path = downloads.join(&artifact.filename);
     let success = processes
         .run_discarding_output(
@@ -179,7 +202,14 @@ fn download_one(
                     "300",
                     "--max-filesize",
                 ])
-                .argument(SHARD_SIZE_BYTES.to_string())
+                // A reviewed size is a tighter bound than the ceiling and, more to the
+                // point, is the bytes the reviewer actually read: curl refuses a longer
+                // transfer instead of letting the digest check refuse the whole batch
+                // after the bytes have already been transferred.
+                .argument(reviewed.map_or_else(
+                    || MAX_ORIGINAL_BYTES.to_string(),
+                    |size| size.min(MAX_ORIGINAL_BYTES).to_string(),
+                ))
                 .argument("--output")
                 .argument(path.to_string_lossy())
                 .argument("--")
@@ -190,4 +220,89 @@ fn download_one(
         return Err("reviewed artifact download failed; no CAS batch was accepted".into());
     }
     Ok(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::application::ports::fakes::FakeProcesses;
+    use isolock_cas::Sha256Digest;
+
+    fn artifact(metadata: serde_json::Value) -> super::super::manifest::Artifact {
+        serde_json::from_value(serde_json::json!({
+            "registry": "generic",
+            "name": "big",
+            "version": "1",
+            "sha256": Sha256Digest::from_bytes(b"reviewed").as_str(),
+            "filename": "big.bin",
+            "source": "https://example.test/big.bin",
+            "metadata": { "registry_metadata": metadata },
+        }))
+        .unwrap()
+    }
+
+    /// The transfer is bounded by the reviewed size, which is tighter than the ceiling.
+    #[test]
+    fn a_reviewed_size_bounds_the_download() {
+        let processes = FakeProcesses::new().succeeding();
+        let downloads = tempfile::tempdir().unwrap();
+        download_one(
+            &processes,
+            downloads.path(),
+            &artifact(serde_json::json!({ "size": 8 })),
+        )
+        .unwrap();
+        let calls = processes.invocations();
+        let arguments = calls[0].arguments();
+        assert!(
+            arguments.contains("--max-filesize 8 "),
+            "the reviewed size is the bound: {arguments}"
+        );
+    }
+
+    /// Without a reviewed size the ceiling still applies, so curl is bounded either way.
+    #[test]
+    fn an_unstated_size_falls_back_to_the_ceiling() {
+        let processes = FakeProcesses::new().succeeding();
+        let downloads = tempfile::tempdir().unwrap();
+        download_one(
+            &processes,
+            downloads.path(),
+            &artifact(serde_json::Value::Null),
+        )
+        .unwrap();
+        let arguments = processes.invocations()[0].arguments();
+        assert!(
+            arguments.contains(&format!("--max-filesize {MAX_ORIGINAL_BYTES} ")),
+            "the ceiling is the fallback bound: {arguments}"
+        );
+    }
+
+    /// A size above the ceiling cannot raise the bound above what one acquisition holds.
+    #[test]
+    fn a_reviewed_size_cannot_exceed_the_ceiling() {
+        let processes = FakeProcesses::new().succeeding();
+        let downloads = tempfile::tempdir().unwrap();
+        download_one(
+            &processes,
+            downloads.path(),
+            &artifact(serde_json::json!({ "size": MAX_ORIGINAL_BYTES + 1 })),
+        )
+        .unwrap();
+        let arguments = processes.invocations()[0].arguments();
+        assert!(
+            arguments.contains(&format!("--max-filesize {MAX_ORIGINAL_BYTES} ")),
+            "the ceiling wins over a larger reviewed size: {arguments}"
+        );
+    }
+
+    /// Conda records reach the manifest wrapped, so both shapes state a size.
+    #[test]
+    fn a_wrapped_package_record_states_its_size() {
+        let wrapped = artifact(serde_json::json!({ "package_record": { "size": 7 } }));
+        let flat = artifact(serde_json::json!({ "size": 7 }));
+        assert_eq!(reviewed_size(&wrapped), Some(7));
+        assert_eq!(reviewed_size(&flat), Some(7));
+        assert_eq!(reviewed_size(&artifact(serde_json::Value::Null)), None);
+    }
 }

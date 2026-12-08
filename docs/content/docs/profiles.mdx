@@ -325,7 +325,8 @@ fetching transfers a **broader snapshot**, not a blob-selective Git transfer.
 `export` itself remains local. `push` is an explicit, non-force, linear storage publication,
 with a reviewed-artifact marker required on an existing destination. An original over 95 MiB
 is published as `.partNNN` parts plus a `.shards.json` manifest, and a live tree over
-1,500 MiB is refused. Reviewed
+1,500 MiB is refused. The 95 MiB figure is where publication splits; acquisition has its own
+higher ceiling, so an original between the two is acquired whole and published as parts. Reviewed
 [epoch rollover](./storage-epochs.mdx) retains published profile graphs, original inputs,
 provenance, and old refs/locked payload commits without changing immutable storage
 identities. Successor adoption requires an explicit replan and separate profile publication.

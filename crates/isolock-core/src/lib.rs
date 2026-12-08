@@ -3,6 +3,19 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The largest original `ingest` will acquire, per artifact.
+///
+/// Separate from `isolock_cas::SHARD_SIZE_BYTES` on purpose. That constant answers "when
+/// does publication split this blob into parts"; this one answers "how large a download is
+/// one process willing to hold and hash". They were the same number, and the consequence
+/// was that a producer could publish bytes it could not acquire: `rust-1.100.0` is
+/// 194.8 MiB and is the toolchain this project's own profile exists to provide.
+///
+/// The ceiling is returned rather than removed because one download is held and hashed as a
+/// single file, so there is a real limit — it just has to be above any real toolchain
+/// package rather than accidentally equal to a Git blob's practical size.
+pub const MAX_ORIGINAL_BYTES: u64 = 512 * 1024 * 1024;
+
 /// Exported version constant synchronized with Cargo package version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

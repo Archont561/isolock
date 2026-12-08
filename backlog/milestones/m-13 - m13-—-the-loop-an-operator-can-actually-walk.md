@@ -59,7 +59,12 @@ never a profile, and an acquisition cap that refuses the single largest package 
 Each was invisible to fixtures because a fixture names the artifact it wants, and every one of
 them was found by a real lockfile naming 472 artifacts nobody had chosen.
 
-Two are fixed (ISO-58 for the naming and the missing dispatch, and the underscore rule with
-ISO-51's fixes). ISO-59 is the remaining blocker: `rust-1.100.0` is 194.8 MiB against a 95 MiB
-acquisition cap, so the conda half of the closure cannot be acquired, and a profile selecting it
-cannot be published. ISO-60 is the gate that would have caught all four.
+Three are fixed (ISO-58 for the naming and the missing dispatch, the underscore rule with
+ISO-51's fixes, and ISO-59 for the acquisition cap). ISO-59 mattered most here: `rust-1.100.0`
+is 194.8 MiB against what was a 95 MiB acquisition cap, so the conda half of the closure could
+not be acquired and a profile selecting it could not be published — this project's own toolchain
+was the one package it could not carry. Acquisition now has its own 512 MiB ceiling, separate
+from the 95 MiB point at which publication starts splitting, so the asymmetry is gone. What
+remains is not a defect but the proof: ISO-60 must run the loop on a runner, because none of
+these four were visible to fixtures, and the sandbox that found them still cannot reach
+`static.crates.io` or `conda.anaconda.org`.

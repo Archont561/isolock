@@ -51,7 +51,7 @@ impl SeedPin {
     /// cannot complete its first loop is a bad first run, so the caller is told.
     #[must_use]
     pub fn exceeds_acquisition_limit(&self) -> bool {
-        self.size > isolock_cas::SHARD_SIZE_BYTES
+        self.size > isolock_core::MAX_ORIGINAL_BYTES
     }
 }
 

@@ -109,9 +109,10 @@ pub fn init(outcome: &InitOutcome, seed: &SeedPin) -> String {
         // next step is guaranteed to refuse, so say so now rather than after an ingest
         // that fails on bytes this command chose.
         lines.push(format!(
-            "Warning: this executable is {}, above the 95 MiB ingest limit; the pin is \n\
+            "Warning: this executable is {}, above the {} ingest ceiling; the pin is \n\
              truthful but `isolock ingest` will refuse it. Re-run init from a release build.",
-            size(seed.size)
+            size(seed.size),
+            size(isolock_core::MAX_ORIGINAL_BYTES)
         ));
     }
     lines.join("\n")

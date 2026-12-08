@@ -216,3 +216,24 @@ pub(super) fn bytes(count: u64) -> String {
         format!("{count} B")
     }
 }
+
+/// Formats a byte count exactly, for messages that compare two sizes.
+///
+/// [`bytes`] rounds to tenths of a MiB, which is right for a budget readout and wrong for a
+/// refusal: a file one byte over a 512 MiB ceiling then reads "up to 512.0 MiB; this one is
+/// 512.0 MiB", which contradicts itself and does not say how far over the file is.
+pub(super) fn exact_bytes(count: u64) -> String {
+    const MIB: u64 = 1024 * 1024;
+    let (whole, remainder) = (count / MIB, count % MIB);
+    if whole == 0 {
+        return format!("{count} B");
+    }
+    let tenths = remainder.saturating_mul(10) / MIB;
+    let fraction = remainder - tenths * MIB / 10;
+    if fraction == 0 {
+        format!("{whole}.{tenths} MiB")
+    } else {
+        // Name the remainder in bytes so two sizes cannot render identically.
+        format!("{whole}.{tenths} MiB ({count} bytes)")
+    }
+}

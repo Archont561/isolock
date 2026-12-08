@@ -231,40 +231,33 @@ fn prepare_remote(project: &Project, artifact: &[u8]) -> PathBuf {
 /// A published generation is two commits: the payloads, then the manifest describing
 /// them. Locking the plan between the two is what lets the manifest name the commit a
 /// consumer verifies the parts against.
-fn publish(project: &Project, artifact: &[u8], digest: &Sha256Digest) {
+fn publish(project: &Project, artifact: &[u8]) {
     let originals = project.root().join("originals");
     fs::create_dir_all(&originals).unwrap();
     fs::write(originals.join("rust-prefix.tar"), artifact).unwrap();
     let lock_bytes = fs::read(project.root().join("Cargo.lock")).unwrap();
     fs::write(originals.join("Cargo.lock"), &lock_bytes).unwrap();
 
-    // `ingest` still refuses an original this large, because acquisition is a separate
-    // decision from publication; publication is what must carry the bytes.
-    let refused = project.run(&[
+    // Acquisition and publication answer different questions, so an original above the
+    // publication split is still a legal acquisition: the split is not an acquisition cap.
+    // This is the case ISO-59 exists for — `rust-1.100.0` is 194.8 MiB and is the toolchain
+    // the project's own profile provides.
+    let accepted = project.run(&[
         "ingest",
         "--manifest",
         "reviewed.json",
         "--artifacts",
         "originals",
     ]);
-    let refused_text = text(&refused);
     assert!(
-        refused_text.contains("95 MiB") || refused_text.contains("sharded"),
-        "acquisition should still say what its limit is: {refused_text}"
+        accepted.status.success(),
+        "an original above the shard split must still be acquirable: {}",
+        text(&accepted)
     );
 
-    // Publish directly from a CAS the caller populated, which is the state `ingest`
-    // reaches for a smaller artifact.
-    let store = isolock_cas::FileStore::new(project.root().join(".isolock/cas"));
-    store
-        .put_file(digest, &originals.join("rust-prefix.tar"))
-        .unwrap();
-    store
-        .put_file(
-            &Sha256Digest::from_bytes(&lock_bytes),
-            &originals.join("Cargo.lock"),
-        )
-        .unwrap();
+    // No further CAS loading is needed: `ingest` verified and stored both originals, so
+    // publication reads the state acquisition actually leaves behind. Staging them again
+    // here would be a no-op that hides whether the acquiring path populated the store.
     let pushed = project.ok(&["push", "--manifest", "reviewed.json"]);
     assert!(!text(&pushed).is_empty());
 
@@ -384,7 +377,7 @@ fn an_artifact_above_one_git_blob_is_published_as_parts_and_restored() {
     let digest = project.configure(&artifact);
 
     let remote = prepare_remote(&project, &artifact);
-    publish(&project, &artifact, &digest);
+    publish(&project, &artifact);
     assert_published(&project, &remote, &digest);
     restore(&project, &artifact, &digest);
 }
