@@ -2819,6 +2819,18 @@
       "version": "1.5.7",
       "registry": "Conda",
       "digest": "47d682b9f6d6ec9eb1a6e6c3e75ea6273e899e78fb7fc59f81d39745009fbc60"
+    },
+    {
+      "name": "alint",
+      "version": "0.22.1",
+      "registry": "Pypi",
+      "digest": "2300a034de8bf56a6385e70aac1724b696b79d835dce4d5f23bf619522e55194"
+    },
+    {
+      "name": "rumdl",
+      "version": "0.3.4",
+      "registry": "Pypi",
+      "digest": "506f3bf60a5cf7b659cfb1c97f86103b0fe671d40a8ca499114f3486a9bd6530"
     }
   ],
   "artifact_metadata": [
@@ -5638,6 +5650,18 @@
     },
     {
       "filename": "zstd-1.5.7-hb78ec9c_7.conda",
+      "subdir": null,
+      "registry_metadata": null,
+      "requires_python": null
+    },
+    {
+      "filename": "alint-0.22.1-py3-none-manylinux_2_17_x86_64.musllinux_1_2_x86_64.whl",
+      "subdir": null,
+      "registry_metadata": null,
+      "requires_python": null
+    },
+    {
+      "filename": "rumdl-0.3.4-py3-none-manylinux_2_28_x86_64.whl",
       "subdir": null,
       "registry_metadata": null,
       "requires_python": null

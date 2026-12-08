@@ -1,0 +1,14 @@
+{
+  "registry": "pypi",
+  "name": "rumdl",
+  "version": "0.3.4",
+  "sha256": "506f3bf60a5cf7b659cfb1c97f86103b0fe671d40a8ca499114f3486a9bd6530",
+  "filename": "rumdl-0.3.4-py3-none-manylinux_2_28_x86_64.whl",
+  "source": "https://files.pythonhosted.org/packages/28/4b/d7df58d81a8b623ed8b97adefcb8bb4ae27d71602eac4c39e83ce4e4f30d/rumdl-0.3.4-py3-none-manylinux_2_28_x86_64.whl",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}
