@@ -9,8 +9,8 @@ pub use store::{digest_file, FileStore};
 
 pub use error::CasError;
 pub use sharding::{
-    read_shard_manifest, reassemble, shard_file, verify_shards, ShardManifest, ShardPart,
-    SHARD_MANIFEST_SCHEMA_VERSION, SHARD_SIZE_BYTES,
+    read_shard_manifest, reassemble, shard_file, verified_payload, verify_shards, ShardManifest,
+    ShardPart, SHARD_MANIFEST_SCHEMA_VERSION, SHARD_MANIFEST_SUFFIX, SHARD_SIZE_BYTES,
 };
 
 use serde::{Deserialize, Serialize};
