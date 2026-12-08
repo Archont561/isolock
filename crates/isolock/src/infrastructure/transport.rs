@@ -388,10 +388,29 @@ pub fn export(
     // Each digest is written into the channel that owns it, so the exported tree
     // already has the layout a published generation has: reviewed artifacts under
     // cas/ and executables under cas/tools/.
+    // The closure has two halves and a caller can only act if it is told which one is short:
+    // an artifact is fetched from its registry, while an input is a project file published by
+    // supplying it. Reporting both as "missing artifacts" sent the reader to the wrong remedy.
+    let inputs: std::collections::BTreeSet<&str> = manifests
+        .values()
+        .flat_map(|manifest| manifest.inputs.values())
+        .map(isolock_cas::Sha256Digest::as_str)
+        .collect();
     for (digest, channel) in profile_store::reachable_channels(manifests) {
         let digest = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
         if !workspace.holds(&digest).map_err(String::from)? {
-            return Err("cannot export a profile with missing artifacts".into());
+            let missing = if inputs.contains(digest.as_str()) {
+                format!(
+                    "cannot export a profile without its lockfile input {}; publish it by supplying its bytes",
+                    digest.as_str()
+                )
+            } else {
+                format!(
+                    "cannot export a profile: the artifact {} is not in CAS",
+                    digest.as_str()
+                )
+            };
+            return Err(missing);
         }
         let store = FileStore::new(output.join("cas").join(channel.directory()));
         store
