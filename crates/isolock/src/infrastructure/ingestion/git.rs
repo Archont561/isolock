@@ -989,12 +989,89 @@ fn allowed_path(path: &str) -> bool {
 
 #[cfg(test)]
 mod path_tests {
-    use super::{allowed_path, checked, names_shard_set_of_digest};
+    use super::{allowed_path, carried_conditional_includes, checked, names_shard_set_of_digest};
+    use crate::application::ports::fakes::FakeProcesses;
     use crate::application::ports::ProcessOutput;
+    use std::path::Path;
 
     fn digest_path() -> String {
         let digest = "a".repeat(64);
         format!("sha256/{}/{}/{}", &digest[0..2], &digest[2..4], digest)
+    }
+
+    /// A configuration that cannot be read or spawned still carries nothing, and says why.
+    #[test]
+    fn an_unreadable_configuration_carries_no_includes() {
+        let unspawnable = FakeProcesses::new().unavailable("git is not installed");
+        let refused = carried_conditional_includes(
+            &unspawnable,
+            Path::new("/private/config"),
+            Path::new("/hooks"),
+            Path::new("/code"),
+        );
+        assert_eq!(
+            refused,
+            Err("cannot read the code repository configuration".to_owned()),
+            "a spawn failure is reported, not silently treated as absent"
+        );
+        assert_eq!(
+            unspawnable.invocations().len(),
+            1,
+            "nothing is written when the configuration cannot be read"
+        );
+        // A configuration with no conditional includes is not an error.
+        let unconditional = FakeProcesses::new().failing_with(1, "");
+        assert!(
+            carried_conditional_includes(
+                &unconditional,
+                Path::new("/private/config"),
+                Path::new("/hooks"),
+                Path::new("/code")
+            )
+            .is_ok(),
+            "an absent setting is not a failure"
+        );
+    }
+
+    /// Only real settings are carried: a valueless line, an empty value and a repeated file
+    /// are all skipped.
+    #[test]
+    fn only_distinct_non_empty_conditional_includes_are_carried() {
+        let processes = FakeProcesses::new()
+            .printing(concat!(
+                "includeif.gitdir:no-value.path\n",
+                "includeif.gitdir:blank.path \n",
+                "includeif.gitdir:one.path /one\n",
+                "includeif.gitdir:same.path /one\n",
+                "includeif.gitdir:two.path /two\n",
+            ))
+            .succeeding()
+            .succeeding();
+        assert!(carried_conditional_includes(
+            &processes,
+            Path::new("/private/config"),
+            Path::new("/hooks"),
+            Path::new("/code")
+        )
+        .is_ok());
+        let carried: Vec<String> = processes
+            .invocations()
+            .iter()
+            .filter(|invocation| invocation.arguments().contains("include.path"))
+            .map(|invocation| {
+                invocation
+                    .arguments()
+                    .split_whitespace()
+                    .last()
+                    .unwrap_or_default()
+                    .to_owned()
+            })
+            .collect();
+        assert_eq!(
+            carried,
+            ["/one", "/two"],
+            "a valueless line and an empty value are skipped, and /one is carried once"
+        );
     }
 
     #[test]
