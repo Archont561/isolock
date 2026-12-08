@@ -346,9 +346,11 @@ def register(groups: argparse._SubParsersAction) -> None:
 
     verify = commands.add_parser("verify-binary", help="Verify and smoke-test a standalone archive.")
     verify.add_argument("--directory", default="dist/binaries", help="Directory holding the artifacts.")
+    # Optional so a caller that only wants checksum and smoke verification still works; the
+    # host floor is checked for the one label that has a published seed.
     verify.add_argument(
         "--platform",
-        required=True,
+        default="",
         help="Release platform label, which decides whether the host floor is checked.",
     )
     verify.add_argument("--archive-name", required=True, help="Archive file name to extract.")
