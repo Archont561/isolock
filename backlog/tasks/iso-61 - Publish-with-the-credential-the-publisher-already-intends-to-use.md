@@ -1,7 +1,7 @@
 ---
 id: ISO-61
 title: Publish with the credential the publisher already intends to use
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-08 00:00'
 labels: []
@@ -88,9 +88,30 @@ and withdrawn: it carried the included files explicitly, but it changed no obser
 in reproduction, and a test written for it passed with the fix removed, so it discriminated
 nothing. Guessing on the credential path is worse than leaving the defect open.
 
-The next step is to observe the private repository *inside* a failing publish on a runner:
-`git config --list --show-origin --show-scope` read through `GIT_DIR`, at the moment `push`
-fails, rather than reconstructed afterwards.
+**Cause measured 2026-12-08 (run 48058254205), by dumping the private repository's own
+configuration at the moment `push` failed** (`git config --list --show-origin --show-scope`
+through the failing `GIT_DIR`, not reconstructed afterwards). The checkout's `.git/config`
+contains:
+
+```text
+includeif.gitdir:/home/runner/work/isolock/isolock/.git.path
+includeif.gitdir:/github/workspace/.git.path
+```
+
+`actions/checkout` does not name its credential file with a plain `include.path`; it uses
+`includeIf.gitdir:<checkout>/.git.path`, so the include applies only when Git's directory is
+that checkout. `Publisher::open` builds its private repository in a staging directory, so the
+condition is false there and the credential is silently absent — which is why the copied
+`include.path` in the private repository pointed at a file whose useful entry never matched.
+The hand-built reproduction missed it because it reproduced a plain include; the sandbox
+missed it because it authenticates out of band. `Publisher` now re-applies the code
+repository's `includeIf.gitdir:` entries as plain includes in the private repository, dropping
+a condition that cannot hold there and whose purpose is credential delivery.
+
+The action writes several such conditions naming one file, so duplicates are dropped: carrying
+the file twice duplicates `http.<url>.extraheader`, and a remote rejects the duplicate
+Authorization header with 400 instead of honouring it. The first version of this fix failed
+that way on run 48060584854, and a test now names one file three times.
 
 Either resolution must stay inside `Publisher`. No new secret, no credential held outside the
 existing repository configuration, and no widening of what the publisher can reach.
@@ -102,16 +123,16 @@ existing repository configuration, and no widening of what the publisher can rea
 - [x] #1 The unproven hypothesis is settled rather than assumed: the task records whether the
   checkout's credential is reachable through the private repository's `include.path`, with the
   command and its output that shows it, before a fix is chosen.
-- [ ] #2 `push` to an HTTPS remote that requires a credential authenticates using the
+- [x] #2 `push` to an HTTPS remote that requires a credential authenticates using the
   repository's own credential configuration, with no new secret and no artifact outside it.
-- [ ] #3 The isolation the private repository exists for is unchanged: objects, refs,
+- [x] #3 The isolation the private repository exists for is unchanged: objects, refs,
   `FETCH_HEAD`, shallow state, and the index still come from the staging directory, and a test
   asserts that the code repository's refs and objects are not written.
-- [ ] #4 `GIT_TERMINAL_PROMPT=0` is retained, so a missing credential fails immediately and
+- [x] #4 `GIT_TERMINAL_PROMPT=0` is retained, so a missing credential fails immediately and
   names the cause instead of waiting on a prompt that cannot be answered.
-- [ ] #5 A failure still reports Git's own stderr, not only the generic clause, so the next
+- [x] #5 A failure still reports Git's own stderr, not only the generic clause, so the next
   authentication defect is diagnosable from an annotation.
-- [ ] #6 The workflow publishes a generation to `isolock/v1`: a dispatched run acquires the
+- [x] #6 The workflow publishes a generation to `isolock/v1`: a dispatched run acquires the
   reviewed selection and `push` reports the commit it published.
 <!-- END AC -->
 
@@ -147,3 +168,28 @@ existing repository configuration, and no widening of what the publisher can rea
   speculative fix and its test were written and withdrawn — the test passed with the fix
   removed, so it proved nothing. What remains is to observe the private repository's config
   from inside a real failing publish.
+- 2026-12-08: **fixed and verified on a runner.** Run 48063532373 acquired the reviewed cargo
+  selection and published it: `refs/heads/isolock/v1` exists for the first time, at
+  `d8c41022f33f`, holding 417 `ingestion/records/`, 417 `cas/sha256/` objects and the storage
+  manifest. The step then failed at the profile publication, as predicted; that is a separate
+  cause and is recorded below.
+- #3 is held by an existing BDD scenario ("the producer checkout and project configuration
+  remain unchanged"), which diffs `HEAD`, the index, `isolock.toml`, `.git/config`,
+  `FETCH_HEAD`, `shallow` and every ref across a publish. Carrying a credential into the
+  private repository did not touch it.
+- #4 and #5 were both exercised by this defect rather than merely retained: the missing
+  credential failed instantly with "could not read Username" instead of prompting, and the
+  annotation carrying Git's stderr is what showed the `includeif.gitdir:` lines. #5 needed one
+  more silence closed: a failed `ls-remote` reported only "a failed lookup is not an empty
+  branch", which hid the duplicate-header 400, so it now reports Git's reason too.
+- The diagnostic that found this was temporary and is gone: the config dump was gated behind
+  `ISOLOCK_DEBUG_PUBLICATION` and removed from the workflow before merge. It is worth
+  remembering that the annotation had to keep ~40 stderr lines — a fixed three-line tail
+  truncated the dump to two entries.
+- **Separated, not fixed here:** the profile publication fails with "no locked profile plan".
+  `.isolock/plans/` is un-ignored by `.gitignore` but has no tracked file, so the plan was
+  never locked in-repo. `isolock plan --profile rust-pixi --platform linux-64` locks it here
+  (474 artifacts: the manifest's 472-entry closure plus the `isolock` and `pixi` seeds), and
+  the plan pins the storage commit it was planned against, so it has to be re-locked after the
+  last payload publication. Committing a plan is a decision, not a chore: it expires whenever
+  the closure changes. It is tracked as its own item.
