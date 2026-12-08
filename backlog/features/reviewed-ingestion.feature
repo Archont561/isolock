@@ -152,7 +152,7 @@ Feature: Reviewed artifact ingestion and explicit storage publication
       | mixed package flags   | cannot select registry          |
       | mixed epoch policy    | requires a reviewed artifact batch |
       | directory plan        | locked to Git                   |
-      | different destination | another storage source          |
+      | different destination | is locked to                    |
       | unpublished input     | locked payload lookup           |
       | corrupt pinned blob   | selected verified payload bytes |
       | input drift           | locked input changed            |
