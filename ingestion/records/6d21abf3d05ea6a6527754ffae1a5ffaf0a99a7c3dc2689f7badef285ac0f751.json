@@ -1,0 +1,14 @@
+{
+  "registry": "generic",
+  "name": "isolock",
+  "version": "0.1.0",
+  "sha256": "bee21cfe53ece027a9f4896a23c08cbfad28166b1bbb2c5ff2d543e4ee0efa92",
+  "filename": "isolock-linux-x86_64",
+  "source": "https://github.com/Archont561/isolock/releases/download/v0.1.0/isolock-linux-x86_64",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}

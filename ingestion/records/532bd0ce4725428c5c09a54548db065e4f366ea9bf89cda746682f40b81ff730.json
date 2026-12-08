@@ -1,0 +1,14 @@
+{
+  "registry": "generic",
+  "name": "pixi",
+  "version": "0.86.0",
+  "sha256": "2cc953162d7e5d2023d2063743c7c7a1a1f3230d603e25203943246309803479",
+  "filename": "pixi-x86_64-unknown-linux-musl.tar.gz",
+  "source": "https://github.com/prefix-dev/pixi/releases/download/v0.86.0/pixi-x86_64-unknown-linux-musl.tar.gz",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}
