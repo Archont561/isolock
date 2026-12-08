@@ -1,7 +1,7 @@
 ---
 id: ISO-62
 title: Lock and commit the profile plan so the loop publishes a profile
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-08 00:00'
 labels: []
@@ -71,14 +71,24 @@ the pinned commit genuinely did not contain it. Re-locking against `8102958f` fi
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 The plan is tracked — it does not drift when storage advances — and the procedure
+- [x] #1 The plan is tracked — it does not drift when storage advances — and the procedure
   states that it must be locked after the last payload publication it is meant to describe.
-- [ ] #2 Whichever way it goes, a dispatched run either publishes a profile or reports that it
-  published payloads only — not a failure.
-- [ ] #3 If the plan is tracked, the published profile is auditable: the generation it names
-  contains the `plans/` objects the plan points at, and a cold consumer can verify it.
-- [ ] #4 Payload publication stays independent: a profile step that cannot run must not undo or
-  obscure a generation that was already published.
+  Committed at `d20c22a2…`, pinned to generation `39f5f794`, which is the head after the seed
+  publication. Re-verified 2026-12-08: `ingest-pins` derives 474 records identical to the
+  committed `isolock.ingest.json`, so the plan and the reviewed manifest agree.
+- [x] #2 A dispatched run reports payload publication rather than an unexplained failure. Run
+  `48137030166` published generic 2 (the seeds) and advanced the branch to `39f5f794`; the
+  profile step then failed with `no locked profile plan`, which #1 fixes.
+- [ ] #3 The published profile is auditable: the generation it names contains the `plans/`
+  objects the plan points at, and a cold consumer can verify it. **Blocked**, and measured why:
+  a cold consumer restoring from the tracked plan fails on `25b8808b…` (`pixi.toml`), because
+  the three lock inputs are in the closure but in no generation and reachable by no dispatch.
+  That is ISO-64. `git ls-tree origin/isolock/v1 | grep ^plans/` is still empty, because
+  `push --profile` has not succeeded yet — it fails on the inputs first.
+- [x] #4 Payload publication stays independent: a profile step that cannot run must not undo or
+  obscure a generation that was already published. Proven by run `48137030166`: the profile step
+  failed, and the generation still advanced to `39f5f794` with 477 payloads and 474 records
+  intact.
 <!-- END AC -->
 
 ## Notes
@@ -93,6 +103,10 @@ the pinned commit genuinely did not contain it. Re-locking against `8102958f` fi
   the plan is locked.
 - `.isolock/plans/objects/` holds the constituent manifests by digest; the alias is a copy.
   Both are written by `isolock plan`, and an audit needs the objects, not only the alias.
+- 2026-12-08 (later): the seed blocker is gone — ISO-63 closed and run `48137030166` published
+  both seeds as `generic` records, which also verified the pixi tarball digest `2cc95316…` by a
+  real download on a runner rather than trusting `isolock.toml`. The plan is now tracked. AC#3
+  remains open on a different, newly measured gap: lock inputs. See ISO-64.
 - 2026-12-08: the refresh-rule framing was withdrawn after measurement, and replaced with the
   ordering rule above. The blocker for publishing a profile is not this task at all: it is
   ISO-63, because the profile's closure contains two seeds that no dispatch can publish.
