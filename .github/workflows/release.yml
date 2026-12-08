@@ -73,6 +73,7 @@ jobs:
           - os: ubuntu-latest
             platform: linux-x86_64
             target: x86_64-unknown-linux-gnu
+            seed_target: x86_64-unknown-linux-musl
             binary_name: isolock
             archive_name: isolock-linux-x86_64.tar.gz
             conda_arch: linux-64
@@ -99,7 +100,13 @@ jobs:
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: stable
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.seed_target || matrix.target }}
+
+      - name: Install the static musl toolchain
+        if: matrix.seed_target
+        shell: bash
+        # `-musl` needs a musl-targeting linker; without it the build fails at link time, not review time.
+        run: sh tools/run release install-musl
 
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
@@ -122,11 +129,12 @@ jobs:
 
       - name: Build standalone Rust binary
         shell: bash
-        run: sh tools/run release build-binary --target ${{ matrix.target }}
+        # The Linux seed links statically against musl: a seed needing its builder's glibc is unloadable elsewhere.
+        run: sh tools/run release build-binary --target ${{ matrix.seed_target || matrix.target }}
 
       - name: Stage standalone binary artifacts
         shell: bash
-        run: sh tools/run release stage-binaries --platform ${{ matrix.platform }} --binary ${{ matrix.binary_name }} --archive-name ${{ matrix.archive_name }} --target ${{ matrix.target }}
+        run: sh tools/run release stage-binaries --platform ${{ matrix.platform }} --binary ${{ matrix.binary_name }} --archive-name ${{ matrix.archive_name }} --target ${{ matrix.seed_target || matrix.target }}
 
       - name: Build Conda package
         shell: bash
@@ -191,7 +199,7 @@ jobs:
           path: dist/binaries
       - name: Verify checksums and smoke-test extracted release binary
         shell: bash
-        run: sh tools/run release verify-binary --archive-name ${{ matrix.archive_name }} --binary ${{ matrix.binary_name }}
+        run: sh tools/run release verify-binary --platform ${{ matrix.platform }} --archive-name ${{ matrix.archive_name }} --binary ${{ matrix.binary_name }}
 
   verify-release-assets:
     name: Verify Conda packages and assemble release candidate

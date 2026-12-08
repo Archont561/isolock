@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -44,6 +45,12 @@ def build_binary(args: argparse.Namespace) -> None:
             args.target,
         ]
     )
+
+
+def install_musl(_: argparse.Namespace) -> None:
+    """Install the static musl linker a `-musl` seed target needs."""
+    run(["sudo", "apt-get", "update", "-qq"])
+    run(["sudo", "apt-get", "install", "-y", "-qq", "musl-tools"])
 
 
 def install_rattler_build(_: argparse.Namespace) -> None:
@@ -111,10 +118,14 @@ def verify_binary(args: argparse.Namespace) -> None:
     """Verify the standalone artifact checksums and smoke-test the extraction."""
     artifacts = Path(args.directory).resolve()
     verify_sums(artifacts)
+    # The published seed is executed by consumers, so its host floor is part of acceptance
+    # rather than a detail of whichever runner happened to build it.
+    if args.platform == "linux-x86_64":
+        assert_portable(artifacts / args.binary)
     extracted = artifacts / "extracted"
     extracted.mkdir(parents=True, exist_ok=True)
     extract(artifacts / args.archive_name, extracted)
-    smoke(None, extracted / args.binary)
+    smoke(binary_path=extracted / args.binary)
 
 
 def assemble_candidate(_: argparse.Namespace) -> None:
@@ -186,7 +197,7 @@ def publish_conda(args: argparse.Namespace) -> None:
     )
 
 
-def smoke(_: argparse.Namespace, binary_path: Path | None = None, args: argparse.Namespace | None = None) -> None:
+def smoke(args: argparse.Namespace | None = None, binary_path: Path | None = None) -> None:
     """Assert the standalone binary behaves like a released install."""
     if binary_path is None:
         if args is None:
@@ -227,7 +238,49 @@ def smoke(_: argparse.Namespace, binary_path: Path | None = None, args: argparse
         )
         if "Verdict: ALL DEPENDENCIES SATISFIED" not in verdict.stdout:
             fail("release binary did not pass a clean CI plan")
+    if args is not None and getattr(args, "portable", False):
+        assert_portable(binary_path)
     log(f"release smoke passed: {version}")
+
+
+def assert_portable(binary_path: Path) -> None:
+    """Refuse a published seed that a stock Linux runner cannot load.
+
+    The seed is the one artifact a cold consumer executes before anything else, so it has to
+    run on the oldest glibc a supported runner ships, not on the glibc of the host that built
+    it. `ubuntu-latest` is now 24.04 and its glibc is 2.39; a `gnu` build there needs 2.39 and
+    every older host prints a loader warning — the warning goes to stderr of every invocation,
+    so a caller that reads stderr sees an error where there is none.
+
+    Only the undefined version references are inspected: a versioned *definition* is the
+    symbol's own label and says nothing about the host that has to resolve it.
+    """
+    undefined = [
+        line
+        for line in capture(["readelf", "--dyn-syms", "--wide", str(binary_path)]).splitlines()
+        if " UND " in line
+    ]
+    # Compared as a tuple, not a string: "GLIBC_2.9" sorts after "GLIBC_2.39" textually,
+    # and a floor that reads backwards is exactly how this limit stayed invisible.
+    needed = sorted(
+        {
+            tuple(int(part) for part in match.group(1).split("."))
+            for line in undefined
+            for match in [re.search(r"@GLIBC_(\d+(?:\.\d+)+)", line)]
+            if match
+        }
+    )
+    if not needed:
+        return
+    ceiling = (2, 39)
+    floor = ".".join(str(part) for part in needed[-1])
+    if needed[-1] >= ceiling:
+        fail(
+            "release binary needs GLIBC_2.39, which only a 24.04-or-newer host provides; "
+            "build the published seed for a static musl target instead "
+            f"(floor: {floor}, needs: {len(needed)} versions)"
+        )
+    log(f"release binary glibc floor: GLIBC_{floor}")
 
 
 def host_smoke(args: argparse.Namespace) -> None:
@@ -251,7 +304,7 @@ def host_smoke(args: argparse.Namespace) -> None:
         write_sums([archive], root / "SHA256SUMS")
         verify_sums(root)
         extract(archive, extracted)
-        smoke(None, extracted / args.binary)
+        smoke(binary_path=extracted / args.binary)
 
 
 def register(groups: argparse._SubParsersAction) -> None:
@@ -262,6 +315,11 @@ def register(groups: argparse._SubParsersAction) -> None:
     build = commands.add_parser("build-binary", help="Build the standalone CLI for a target.")
     build.add_argument("--target", required=True, help="Cargo target triple to build.")
     build.set_defaults(handler=build_binary)
+
+    commands.add_parser(
+        "install-musl",
+        help="Install the static musl toolchain used by a portable seed target.",
+    ).set_defaults(handler=install_musl)
 
     commands.add_parser(
         "install-rattler-build",
@@ -307,7 +365,7 @@ def register(groups: argparse._SubParsersAction) -> None:
 
     smoke_command = commands.add_parser("smoke", help="Smoke-test a standalone binary.")
     smoke_command.add_argument("--binary", required=True, help="Path to the binary under test.")
-    smoke_command.set_defaults(handler=lambda args: smoke(None, args=args))
+    smoke_command.set_defaults(handler=lambda args: smoke(args))
 
     host = commands.add_parser(
         "host-smoke",
