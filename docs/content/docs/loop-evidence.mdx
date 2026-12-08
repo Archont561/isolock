@@ -1,0 +1,153 @@
+---
+title: The loop, run against this repository
+description: The evidence ISO-60 requires before a v0.2.0 tag — commands, output, digests, and measurement.
+---
+
+## What this is
+
+The gate on `0.2` is evidence, not assurance. This page records the full loop run against this
+repository's own `isolock.toml`, on the candidate commit, with the commands and their output as
+they printed.
+
+A fixture names the artifact it wants. A real lockfile names 477 nobody chose, and that
+difference is what found seven defects in sequence while this evidence was being produced. A
+claim in a release note without this transcript does not satisfy the gate.
+
+## The candidate
+
+| | |
+| --- | --- |
+| Commit | `aa1d84db2f62fae98d2dc6f1fd84792fd5ca8b3a` |
+| Storage generation | `103441b49542f1f6e0e8f6dc4f01b027ef7e0ed9` at `isolock/v1` |
+| Tracked plan | `.isolock/plans/rust-pixi-linux-64.lock`, digest `8b498e49c82edca21efe1bc76d4e1550cc9c6029bbc6020503e4ebb7d65486fe` |
+| Closure | 474 artifacts (417 Cargo, 53 Conda, 2 wheel, 2 seed) plus 3 lockfile inputs |
+
+## The transcript
+
+Run in a fresh clone of the candidate. Nothing was hand-edited and no input was supplied
+manually; the only pre-existing state is this repository's checkout.
+
+### 1. A fresh clone reports drift, and names the remedy
+
+```text
+$ isolock plan --ci
+isolock: Profile rust-pixi: missing artifacts
+- 009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a toml_writer==1.2.0+spec-1.1.0 (Cargo)
+- 00d174d5400e5e8fd687ad1049e2f578285fa914201b1af7e8b112a4546bd826 equivalent==1.0.3 (Cargo)
+  … 477 absent digests, then the dispatch commands that would publish them
+[exit 1]
+```
+
+This is correct, not a defect. The checkout carries the plan; the payloads live in the storage
+generation. The three lockfile inputs appear among the 477 as `(locked input)` with their path:
+
+```text
+- 25b8808b28520a77190bfbeb0d5a7b5faede269f9638f6fa96f5f69f24b2f03f pixi.toml (locked input)
+- a512b961ed0633b28cdff6d0e8f1576b597de16f7405fa81d2fcdffed81fc751 Cargo.lock (locked input)
+- aaf0861333ce9157c19a65dce5476a4d3b2149c4d1e2b51349654f2a118ad82f pixi.lock (locked input)
+```
+
+Before this run they printed as a bare digest with no name, which told the reader something was
+absent but not what to do — the seventh silence closed while producing this page.
+
+### 2. Fetch the closure from the generation the plan pins
+
+```text
+$ isolock fetch
+isolock transport: Git fallback fetches a broader storage snapshot; profile selection is local, not blob-selective transfer
+Fetched 477 selected blob(s); unrelated profiles were not copied into CAS
+Profile rust-pixi/linux-64: selected closure is verified in CAS
+[exit 0]
+```
+
+477 of 477 — every artifact and every input, by the digest the plan locked rather than by
+whatever the branch holds now.
+
+### 3. The clean verdict
+
+```text
+$ isolock plan --ci
+Profile rust-pixi/linux-64: locked inputs match; ALL DEPENDENCIES SATISFIED
+[exit 0]
+```
+
+### 4. Restore
+
+```text
+$ isolock sync
+Profile rust-pixi/linux-64 ready: …/.isolock/profiles/rust-pixi/linux-64/8b498e49c82edca21efe1bc76d4e1550cc9c6029bbc6020503e4ebb7d65486fe
+Activate: . .isolock/activate/rust-pixi-linux-64
+[exit 0]
+```
+
+### 5. Build with no network and no ambient cache
+
+An empty `HOME` and `env -i` matter here: the restore's `cargo` wrapper sets `CARGO_HOME` to the
+verified vendor tree, so an inherited shell cache would make this pass without proving anything.
+`unshare -rn` removes the network as well, rather than trusting `--offline` to be honoured.
+
+```text
+$ unshare -rn env -i HOME=/tmp/proof/home PATH=/usr/bin:/bin bash -c \
+    ". .isolock/activate/rust-pixi-linux-64 && cargo build --workspace --locked --offline"
+network: unreachable
+cargo: cargo 1.100.0 (3acc79c0c 2026-11-05)
+rustc: rustc 1.100.0 (0ef1bc386 2026-11-09)
+   Compiling isolock-proxy v0.1.0
+   Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 14s
+[exit 0]
+```
+
+## Measurement against the ceiling
+
+```text
+$ git ls-tree -r -l origin/isolock/v1
+  live tree         638.4 MiB of 1500.0 MiB  (42.6% used)
+  headroom          861.6 MiB  (57.4%)
+  cas/ payloads     637.4 MiB  (480 files)
+  ingestion/        0.393 MiB  (482 files)
+  plans/            0.442 MiB  (2 files)
+  records           477
+```
+
+`MAX_TREE_BYTES` is 1500 MiB. One publication of this closure uses 42.6% of it, so the next
+release has room for a revised toolchain without an epoch rollover.
+
+## The sharded path, exercised by real bytes
+
+`rust 1.100.0` is 194.8 MiB, above the 95 MiB single-blob limit, so publication split it and the
+consumer reassembled it. Both directions are verified by the digest the plan locked:
+
+```text
+  planned digest : f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2
+  after reassembly: f8cec49d4932b1a87d6442230c0a1963232f3e7738556fb2ef1dd40582e4abc2
+  size           : 194.8 MiB  (3 parts)
+  match          : True
+  produced       : …/envs/ci/bin/rustc (647568 bytes)
+```
+
+## Reproducing it
+
+On a Linux x86_64 host with ~10 GiB free for the restore:
+
+```sh
+git clone https://github.com/Archont561/isolock.git && cd isolock
+git checkout aa1d84db2f62fae98d2dc6f1fd84792fd5ca8b3a
+isolock fetch                      # 477 blobs from isolock/v1
+isolock plan --ci                  # ALL DEPENDENCIES SATISFIED
+isolock sync                       # materialize the toolchain
+unshare -rn env -i HOME=/tmp/empty PATH=/usr/bin:/bin \
+  bash -c '. .isolock/activate/rust-pixi-linux-64 && cargo build --workspace --locked --offline'
+```
+
+The restore needs roughly 3 GiB of disk: 519 MiB of conda channel archives, 401 MiB of Cargo
+vendor tree, and 2.0 GiB of unpacked prefix. Running out of disk surfaces as
+`locked offline Pixi materialization failed`, which names neither disk nor the cause — it cost
+three attempts while producing this page.
+
+## What this evidence does and does not claim
+
+It claims the loop completes for this repository's real closure: 53 conda packages, 417 crates,
+2 wheels and 2 seeds, restored on a consumer with no registry reachable.
+
+It does not claim every registry works, and it does not claim macOS or Windows
+materialization — the support statement in the [0.1 support matrix](./support.mdx) still governs.

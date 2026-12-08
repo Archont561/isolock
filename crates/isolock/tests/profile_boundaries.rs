@@ -517,6 +517,23 @@ fn a_drift_report_emits_a_dispatch_command_the_workflow_accepts() {
     );
     let printed = text(&output);
     assert!(printed.contains("missing artifacts"), "{printed}");
+    // A locked input is not an artifact: it belongs to no registry, so no dispatch publishes
+    // it and no package name identifies it. Reporting a bare digest left the reader with a
+    // value and no remedy, which is what this report exists to prevent.
+    let inputs = printed
+        .lines()
+        .filter(|line| line.contains("(locked input)"))
+        .collect::<Vec<_>>();
+    assert!(
+        !inputs.is_empty(),
+        "an absent lock input is named by its path: {printed}"
+    );
+    for line in &inputs {
+        assert!(
+            line.contains("pixi.toml") || line.contains("pixi.lock") || line.contains("Cargo.lock"),
+            "a locked input is named by its path, not only its digest: {line}"
+        );
+    }
     let commands = printed
         .lines()
         .filter(|line| line.starts_with("gh workflow run "))
