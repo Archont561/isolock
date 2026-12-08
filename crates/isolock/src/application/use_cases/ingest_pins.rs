@@ -19,10 +19,16 @@
 //! stays with `seed-pins` and is reported here. A seed pinned to a public HTTPS source is
 //! different: its bytes are reviewed and published like any other original, and emitting
 //! that record is what lets a profile with seeds reach a published generation at all.
+//!
+//! Lockfile inputs are the other half of that closure and are emitted only on request. An
+//! input is a project file with no URL, so its record names a `file://` source and the
+//! dispatch that publishes it must supply the bytes; emitting one into a manifest a
+//! `--download` run reads unchanged would make that run fail at acquisition.
 
 use super::{IngestPin, IngestPinsOutcome, IngestPinsRequest, Provenance};
 use crate::application::ports::{PlanStore, UseCaseResult, WorkspaceSelection};
 use crate::configuration::ConfigurationError;
+use isolock_cas::Sha256Digest;
 use isolock_core::Registry;
 use isolock_plan::profile::{Artifact, ArtifactKind};
 use std::collections::BTreeSet;
@@ -111,6 +117,18 @@ pub fn derive_manifest<S: PlanStore>(
         }
         pins.push(pin(artifact, registry)?);
     }
+    if request.inputs {
+        // A lockfile input is in the closure and in no registry: `profile::build` digests it
+        // while reading the lock, and `reachable_channels` expects it under `cas/`. Nothing
+        // else emits it, so a generation published without these records cannot satisfy the
+        // plan it is audited against — the restore fails on the first input, by digest.
+        for (path, digest) in &manifest.inputs {
+            if request.registry.is_some() {
+                continue;
+            }
+            pins.push(input_pin(path, digest));
+        }
+    }
     if pins.is_empty() {
         return Err(ConfigurationError::new(match request.registry {
             Some(registry) => format!(
@@ -154,6 +172,32 @@ fn download_source(artifact: &Artifact, registry: Provenance) -> String {
         );
     }
     artifact.source.clone()
+}
+
+/// The reviewed record for one lockfile input.
+///
+/// An input has no ecosystem, no version and no URL, so its provenance is `file://<basename>`:
+/// a statement that the bytes are supplied beside the manifest rather than fetched. That is
+/// the only source shape the ingestion contract admits for a project-local file, and it is
+/// why `ingest --download` refuses these records — the route publishes them by supplying them.
+///
+/// The version is the digest prefix so two revisions of one lockfile stay two identities: a
+/// fixed version would make the second publication look like a re-review of the first.
+/// The name is derived from the whole relative path rather than its basename, and kept
+/// distinct from a seed's: `pixi.toml` is an input while `pixi` is also a seed, and one
+/// identity holding both kinds of provenance would make the two indistinguishable to a
+/// reviewer. Slashes and dots become dashes so a nested lockfile stays one identifier.
+fn input_pin(path: &str, digest: &Sha256Digest) -> IngestPin {
+    let basename = path.rsplit('/').next().unwrap_or(path);
+    IngestPin {
+        registry: Provenance::Generic,
+        name: path.to_ascii_lowercase().replace(['/', '.'], "-"),
+        version: digest.as_str()[..12].to_owned(),
+        digest: digest.clone(),
+        filename: basename.to_owned(),
+        source: format!("file://{basename}"),
+        git: None,
+    }
 }
 
 fn pin(artifact: &Artifact, registry: Provenance) -> UseCaseResult<IngestPin> {

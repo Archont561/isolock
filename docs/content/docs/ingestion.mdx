@@ -220,9 +220,22 @@ live-tree limit and does not apply a cumulative-history policy automatically.
 ### Publish a locked profile in two phases
 
 Profile manifests must pin a commit that **already contains every reachable original**,
-including each byte-pinned input file in `manifest.inputs`. Include those inputs in the
-review manifest as `generic` records with reviewed provenance. Planning may capture local
+including each byte-pinned input file in `manifest.inputs`. Planning may capture local
 input bytes into CAS, but it cannot retroactively put them into an earlier storage commit.
+
+An input is a project file, so it has no URL to download: `ingest-pins --inputs` emits one
+`generic` record per input with a `file://` source, and those records are published by
+supplying their bytes rather than fetching them:
+
+```sh
+isolock ingest-pins --profile rust-pixi --platform linux-64 --inputs > inputs.json
+isolock ingest --manifest inputs.json --artifacts .        # note: no --download
+isolock push --manifest inputs.json
+```
+
+`ingest --download` refuses a `file://` record by design, because it cannot fetch one, so
+keep these records out of the manifest a downloading dispatch reads. The flag exists for
+exactly that separation.
 
 With `storage.transport = "git"` and a matching local/public `storage.source`:
 

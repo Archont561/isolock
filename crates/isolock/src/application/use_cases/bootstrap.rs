@@ -101,6 +101,12 @@ impl Provenance {
 pub struct IngestPinsRequest {
     /// One provenance to restrict the manifest to; `None` emits every importable artifact.
     pub registry: Option<Provenance>,
+    /// Also emit the lockfile inputs the locked profile closure requires.
+    ///
+    /// Off by default: an input record is a `file://` source, which `ingest --download`
+    /// refuses by design, so emitting one into a manifest a dispatch would use unchanged
+    /// makes that dispatch fail. The flag is what says the caller holds the bytes.
+    pub inputs: bool,
 }
 
 /// One reviewed artifact, as the ingestion contract records it.

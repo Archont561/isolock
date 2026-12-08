@@ -236,6 +236,101 @@ fn text(output: &Output) -> String {
 }
 
 #[test]
+fn lockfile_inputs_are_emitted_only_when_the_bytes_are_supplied() {
+    let project = Project::new();
+    project.ok(&["plan"]);
+    // The default manifest is the one a `--download` dispatch reads, and a `file://` record
+    // there would make that dispatch fail at acquisition. So the flag is what opts in.
+    let default = project.manifest();
+    assert!(
+        !default["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|artifact| artifact["source"]
+                .as_str()
+                .is_some_and(|source| source.starts_with("file://"))),
+        "an input record reached a manifest that is downloaded"
+    );
+    let output = project.ok(&["ingest-pins", "--inputs"]);
+    let start = output.find('{').expect("the report contains a manifest");
+    let end = output.rfind('}').expect("the manifest is closed");
+    let manifest: serde_json::Value = serde_json::from_str(&output[start..=end]).unwrap();
+    let inputs: Vec<&serde_json::Value> = manifest["artifacts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|artifact| {
+            artifact["source"]
+                .as_str()
+                .is_some_and(|source| source.starts_with("file://"))
+        })
+        .collect();
+    // The fixture locks a pixi manifest and a pixi lock; both are in the closure and neither
+    // is an artifact, so both must appear once the bytes are declared as supplied.
+    let names: Vec<&str> = inputs
+        .iter()
+        .map(|artifact| artifact["filename"].as_str().unwrap())
+        .collect();
+    assert!(names.contains(&"pixi.toml"), "pixi.toml missing: {names:?}");
+    assert!(names.contains(&"pixi.lock"), "pixi.lock missing: {names:?}");
+    // The digest is the one the plan locked: an input published under another digest would
+    // leave the closure exactly as unsatisfied as leaving it out.
+    let locked = fs::read(project.root().join("pixi.toml")).unwrap();
+    let expected = Sha256Digest::from_bytes(&locked);
+    let record = inputs
+        .iter()
+        .find(|artifact| artifact["filename"] == "pixi.toml")
+        .unwrap();
+    assert_eq!(record["sha256"], expected.as_str());
+    // Two revisions of one lockfile are two identities; a fixed version would make the
+    // second publication look like a re-review of the first.
+    assert_eq!(record["version"], &expected.as_str()[..12]);
+    // And it does not borrow the seed's identity: `pixi` is a seed and `pixi-toml` is an
+    // input, so a reviewer can tell which kind of provenance each record claims.
+    assert_eq!(record["name"], "pixi-toml");
+}
+
+#[test]
+fn an_input_record_cannot_be_downloaded() {
+    let project = Project::new();
+    project.ok(&["plan"]);
+    let output = project.ok(&["ingest-pins", "--inputs"]);
+    let start = output.find('{').expect("the report contains a manifest");
+    let end = output.rfind('}').expect("the manifest is closed");
+    let manifest: serde_json::Value = serde_json::from_str(&output[start..=end]).unwrap();
+    let inputs = serde_json::json!({
+        "schema-version": manifest["schema-version"],
+        "artifacts": manifest["artifacts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|artifact| artifact["source"]
+                .as_str()
+                .is_some_and(|source| source.starts_with("file://")))
+            .cloned()
+            .collect::<Vec<_>>(),
+    });
+    fs::write(project.root().join("inputs.json"), inputs.to_string()).unwrap();
+    // Refusing is the point: the dispatch publishes these by supplying them, so a run that
+    // tried to download one would fail later with an error that never named the mistake.
+    let refused = project.run(&[
+        "ingest",
+        "--manifest",
+        "inputs.json",
+        "--download",
+        "--registry",
+        "generic",
+    ]);
+    assert!(!refused.status.success());
+    assert!(
+        text(&refused).contains("a local file:// source cannot be downloaded"),
+        "{}",
+        text(&refused)
+    );
+}
+
+#[test]
 fn derived_digests_are_the_digests_of_the_pinned_bytes() {
     let project = Project::new();
     project.ok(&["plan"]);

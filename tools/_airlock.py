@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import os
+import json
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -151,6 +153,12 @@ def ingest(_: argparse.Namespace) -> None:
     # publishes nothing, so a digest mismatch leaves the storage branch untouched.
     _run_reporting([binary, "ingest", *selection, "--download", "--", *packages])
     _run_reporting([binary, "push", *selection, "--remote", REMOTE, "--", *packages])
+    # The closure has a second half no registry serves: the lockfiles `profile::build` digests
+    # while reading the lock. They are project files with no URL, so they publish by being
+    # supplied. This runs as its own step, after the reviewed selection is already pushed, so
+    # a failure here cannot undo or obscure a generation those payloads published.
+    if profile and platform:
+        publish_inputs(binary, profile, platform)
     # Payloads alone are not a published profile: the plan guard extracts the storage snapshot
     # and plans against it, so a generation with no `plans/` in it cannot be audited. The
     # profile is published only when asked for, because it is only sound when the reviewed
@@ -178,6 +186,66 @@ def ingest(_: argparse.Namespace) -> None:
             "Published payloads only. Set the profile and platform inputs to publish the "
             "already-locked profile with them."
         )
+
+
+def publish_inputs(binary: str, profile: str, platform: str) -> None:
+    """Publish the lockfile inputs the profile closure requires.
+
+    An input record names a `file://` source, which `ingest --download` refuses by design, so
+    these are emitted and published separately from the reviewed selection: the manifest is
+    derived with `--inputs` into a temporary file, the lockfiles are copied beside it under
+    their basenames, and `ingest` verifies those exact bytes into CAS before `push` records
+    them. Nothing is downloaded and nothing is inferred — a digest that does not name the
+    supplied file is refused by `ingest` before the branch moves.
+
+    The temporary manifest is deliberately not the tracked one: `isolock.ingest.json` is the
+    reviewed selection a `--download` dispatch reads, and adding a local-provenance record to
+    it would break every such dispatch.
+    """
+    with tempfile.TemporaryDirectory() as staging:
+        directory = Path(staging)
+        manifest = directory / "inputs.json"
+        derived = subprocess.run(
+            [
+                binary,
+                "ingest-pins",
+                "--profile",
+                profile,
+                "--platform",
+                platform,
+                "--inputs",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+        manifest.write_text(derived.stdout[derived.stdout.index("{") :], encoding="utf-8")
+        for name in _declared_inputs(profile, platform):
+            source = Path.cwd() / name
+            if not source.is_file():
+                fail(f"the locked plan names the input {name}, which this checkout does not have")
+            shutil.copy2(source, directory / Path(name).name)
+        selection = ["--manifest", str(manifest), "--registry", "generic"]
+        _run_reporting([binary, "ingest", *selection, "--artifacts", str(directory)])
+        _run_reporting([binary, "push", *selection, "--remote", REMOTE])
+    _notice("Published the lockfile inputs the profile closure requires.")
+
+
+def _declared_inputs(profile: str, platform: str) -> list[str]:
+    """The project-relative paths the tracked plan holds as inputs.
+
+    Read from the committed plan rather than recomputed: the plan was locked against one
+    generation, and resolving the inputs again could name a different file than the closure
+    the publication is audited against.
+    """
+    locked = Path(".isolock") / "plans" / f"{profile}-{platform}.lock"
+    if not locked.is_file():
+        fail(f"no tracked plan at {locked}; the plan must be committed before it can be published")
+    manifest = json.loads(locked.read_text(encoding="utf-8"))
+    inputs = sorted(manifest.get("inputs", {}))
+    if not inputs:
+        fail(f"{locked} holds no lockfile input, so there is nothing to publish")
+    return inputs
 
 
 def git_author(_: argparse.Namespace) -> None:
