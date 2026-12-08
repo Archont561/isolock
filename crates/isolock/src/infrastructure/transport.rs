@@ -146,11 +146,22 @@ fn git(
                 .argument(repository.to_string_lossy())
                 .arguments(arguments.iter().copied()),
         )
-        .map_err(|_| "cannot start Git transport")?;
+        .map_err(|failure| format!("cannot start Git transport: {failure}"))?;
     if !output.success {
-        return Err(
-            "Git transport failed; check the source, reference and repository access".into(),
-        );
+        // Git's own message is the actionable part, for the same reason publication reports it:
+        // a refused shallow fetch, a server that will not serve a commit by id, and a missing
+        // repository all fail here and need different fixes. Without it the operator learns
+        // only that a transport that works by hand failed inside the tool.
+        let detail = String::from_utf8_lossy(&output.stderr);
+        let detail = detail.trim();
+        let reason = if detail.is_empty() {
+            String::new()
+        } else {
+            format!(": {detail}")
+        };
+        return Err(format!(
+            "Git transport failed; check the source, reference and repository access{reason}"
+        ));
     }
     Ok(output.stdout)
 }

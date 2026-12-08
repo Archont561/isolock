@@ -240,6 +240,44 @@ pub fn seed_manifest<S: PlanStore, M: Materializer>(
     })
 }
 
+/// Saves a locked plan's manifests when the store lacks them.
+///
+/// A profile can be locked here before its own manifest object exists in storage: locking plans
+/// against a generation, and publishing the profile into that same generation, is the ordinary
+/// order — the object only appears once the profile is published. Fetching the graph from the
+/// source would then fail on the very object publication is about to create, and the payloads
+/// that need verifying would never be fetched. The graph is already assembled from the lock, so
+/// it is written locally instead; every blob it names is still verified against the pinned
+/// commit before it enters CAS, which is what the fetch exists to establish.
+fn hydrate_locked_graph<S: PlanStore>(store: &S, graph: &ProfileGraph) -> UseCaseResult<()> {
+    // The same consistency `fetch_graph` checks on the source's copy: a constituent is the
+    // manifest its digest names, on this platform. Reusing the local graph must not be a way
+    // to skip that, so it is checked here instead of being dropped with the remote read.
+    for manifest in graph.values() {
+        for (name, digest) in &manifest.constituents {
+            let child = graph
+                .get(name)
+                .ok_or_else(|| ConfigurationError::new("locked plan is missing a constituent"))?;
+            if child.digest()? != *digest || child.platform != manifest.platform {
+                return Err(ConfigurationError::new(
+                    "constituent manifest identity mismatch",
+                ));
+            }
+        }
+        if !holds_manifest(store, manifest)? {
+            store.save_object(manifest)?;
+        }
+    }
+    Ok(())
+}
+
+fn holds_manifest<S: PlanStore>(
+    store: &S,
+    manifest: &isolock_plan::profile::ProfileManifest,
+) -> UseCaseResult<bool> {
+    Ok(store.load_object(&manifest.digest()?).is_ok())
+}
+
 fn retrieve<S: PlanStore, T: ArtifactTransport>(
     workspace: &mut Workspace<'_, S, T>,
     profile: &str,
@@ -298,17 +336,24 @@ fn retrieve<S: PlanStore, T: ArtifactTransport>(
         .get(profile)
         .ok_or_else(|| ConfigurationError::new("selected profile is missing"))?;
     if !store.missing(&graph)?.is_empty() {
+        // A source must supply the reviewed manifest before it supplies any blob. A directory
+        // snapshot is expected to be complete, so a missing manifest there still stops the
+        // fetch before a byte is copied.
+        //
+        // A Git generation is different, and cannot be read here yet: a profile is locked
+        // against a generation and published into that generation, so the manifest object does
+        // not exist in the source until that publication runs. Reading it first fails on the
+        // very object publication creates, and the payloads are never fetched. The locked graph
+        // is used instead, checked the way the source read checks it, and every blob is still
+        // verified against the pinned commit as it enters CAS.
         let source = transport.snapshot(Some(&selected.storage))?;
-        // A source snapshot must supply the reviewed manifest before supplying any blob.
-        // Git stores may publish manifests after the pinned payload commit; use the named
-        // ref for manifest lookup and the locked commit exclusively for payload reads.
-        let manifest_source = if settings.storage.transport == Transport::Git {
-            transport.snapshot(None)?
-        } else {
-            transport.snapshot(Some(&selected.storage))?
-        };
         let mut blobs = StoreBlobs { store };
-        let fetched = transport.fetch_graph(&mut blobs, &manifest_source, &selected.digest()?)?;
+        let fetched = if settings.storage.transport == Transport::Git {
+            hydrate_locked_graph(store, &graph)?;
+            graph.clone()
+        } else {
+            transport.fetch_graph(&mut blobs, &transport.snapshot(None)?, &selected.digest()?)?
+        };
         transferred = transport.fetch_blobs(&mut blobs, &source, &fetched)?;
         workspace.progress.line(&format!(
             "Fetched {transferred} selected blob(s); unrelated profiles were not copied into CAS"
