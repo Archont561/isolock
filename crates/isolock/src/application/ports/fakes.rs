@@ -57,6 +57,13 @@ enum Step {
         code: Option<i32>,
         stdout: Vec<u8>,
     },
+    /// Exit with this status, writing these bytes to each stream.
+    ExitWithStderr {
+        success: bool,
+        code: Option<i32>,
+        stdout: Vec<u8>,
+        stderr: Vec<u8>,
+    },
     /// Fail to start.
     Fail(&'static str),
     /// Exit successfully after streaming `bytes` to the consumer.
@@ -115,6 +122,24 @@ impl FakeProcesses {
                 success: false,
                 code: Some(code),
                 stdout: stdout.into(),
+            });
+        self
+    }
+
+    /// Queues one failure that wrote `stderr`, so the caller can be asked what it reports.
+    ///
+    /// A fake that can only answer stdout cannot drive a caller whose whole job is to repeat
+    /// the process's own reason.
+    #[must_use]
+    pub fn failing_because(self, code: i32, stderr: impl Into<Vec<u8>>) -> Self {
+        self.script
+            .lock()
+            .expect("fake script lock")
+            .push_back(Step::ExitWithStderr {
+                success: false,
+                code: Some(code),
+                stdout: Vec::new(),
+                stderr: stderr.into(),
             });
         self
     }
@@ -200,6 +225,21 @@ impl ProcessRunner for FakeProcesses {
                     signal: None,
                     stdout,
                     stderr: Vec::new(),
+                })
+            }
+            Step::ExitWithStderr {
+                success,
+                code,
+                stdout,
+                stderr,
+            } => {
+                self.record(request, stdout.clone(), success);
+                Ok(ProcessOutput {
+                    success,
+                    code,
+                    signal: None,
+                    stdout,
+                    stderr,
                 })
             }
             Step::Fail(message) => {
