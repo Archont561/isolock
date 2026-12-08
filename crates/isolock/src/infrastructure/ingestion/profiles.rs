@@ -135,17 +135,19 @@ fn verify_pinned_payloads(
         // as a seed, and the review is what published it — so finding it anywhere is what
         // matters. Each candidate is tried as one blob or as the shard set that replaces a
         // blob too large to publish, in one expression so no candidate is probed twice.
+        // Every tree these bytes could legitimately be in, in both directions. A digest is
+        // published where its *review* put it, and the export groups it by the channel its
+        // kind belongs to, so the two disagree whenever one payload is both a reviewed
+        // original and a seed: publication stores it under `cas/` because a review record
+        // published it, and the export asks for `cas/tools/` because a seed is executable.
+        // Looking only one way round made that legitimate generation unmigratable.
         let mut candidates = [
             relative.clone(),
             Channel::Artifacts.path(&digest),
             Channel::Tools.path(&digest),
         ]
         .into_iter()
-        .chain(
-            relative
-                .starts_with("cas/tools/")
-                .then(|| legacy_path(relative.as_str())),
-        )
+        .chain(other_channels(relative.as_str()))
         .collect::<Vec<_>>();
         candidates.dedup();
         match candidates
@@ -161,7 +163,12 @@ fn verify_pinned_payloads(
     // Report the whole-blob check for the first payload that is nowhere: it names the
     // path it looked for, which is the error an operator sees when nothing was published.
     if let Some((relative, path)) = missing.first() {
-        publisher.verify_pinned_blob(commit, relative.as_str(), path)?;
+        // Name the payload. The underlying `rev-parse` failure says "Needed a single
+        // revision" and nothing about which of several hundred payloads it could not find,
+        // which is the difference between a one-line fix and an afternoon.
+        publisher
+            .verify_pinned_blob(commit, relative.as_str(), path)
+            .map_err(|error| format!("{relative}: {error}"))?;
     }
     Ok(published)
 }
@@ -185,10 +192,22 @@ fn verify_pinned(
     }
 }
 
-/// The pre-split path for an executable: the same sharded path without `tools/`.
-fn legacy_path(relative: &str) -> String {
-    match relative.strip_prefix("cas/tools/") {
-        Some(rest) => format!("cas/{rest}"),
-        None => relative.to_owned(),
+/// The same payload's paths in the other channel, plus the pre-split executable path.
+///
+/// Three shapes matter, and each is a real tree rather than a guess: the executable tree a
+/// seed is exported into (`cas/tools/`), the reviewed-artifact tree its review published it
+/// into (`cas/`), and the pre-split tree older generations wrote every executable to.
+fn other_channels(relative: &str) -> Vec<String> {
+    if let Some(rest) = relative.strip_prefix("cas/tools/") {
+        vec![format!("cas/{rest}")]
+    } else if let Some(rest) = relative.strip_prefix("cas/") {
+        // A seed published as a reviewed original is under `cas/`, but the export placed it
+        // under `cas/tools/`; both name the same verified bytes.
+        vec![
+            format!("cas/tools/{rest}"),
+            format!("cas/tools/sha256/{rest}"),
+        ]
+    } else {
+        Vec::new()
     }
 }
