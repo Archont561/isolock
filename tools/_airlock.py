@@ -219,14 +219,33 @@ def publish_inputs(binary: str, profile: str, platform: str) -> None:
             capture_output=True,
             text=True,
         )
-        manifest.write_text(derived.stdout[derived.stdout.index("{") :], encoding="utf-8")
+        # The command prints a report before and after the manifest, so the document is read
+        # as JSON rather than sliced: taking everything after the first brace also takes the
+        # closing prose, and the parser then rejects its own report as extra data.
+        decoded = json.JSONDecoder().raw_decode(derived.stdout[derived.stdout.index("{") :])
+        # Only the supplied records. The derived manifest is the whole closure, and `ingest`
+        # reads every record it is given from the artifacts directory: the seeds in it are
+        # fetched from release URLs by the step that already ran, not staged here.
+        supplied = {
+            "schema-version": decoded[0]["schema-version"],
+            "artifacts": [
+                record
+                for record in decoded[0]["artifacts"]
+                if record["source"].startswith("file://")
+            ],
+        }
+        manifest.write_text(json.dumps(supplied, indent=2) + "\n", encoding="utf-8")
         for name in _declared_inputs(profile, platform):
             source = Path.cwd() / name
             if not source.is_file():
-                fail(f"the locked plan names the input {name}, which this checkout does not have")
-            shutil.copy2(source, directory / Path(name).name)
+                fail(f"the locked plan names the input {name}, which this checkout lacks")
+            shutil.copy2(source, directory / source.name)
+        staged = sorted(path.name for path in directory.iterdir() if path.name != manifest.name)
+        declared = sorted(Path(name).name for name in _declared_inputs(profile, platform))
+        if staged != declared:
+            fail(f"staged inputs {staged} are not the declared inputs {declared}")
         selection = ["--manifest", str(manifest), "--registry", "generic"]
-        _run_reporting([binary, "ingest", *selection, "--artifacts", str(directory)])
+        _run_reporting([binary, "ingest", *selection, "--artifacts", str(directory), "--"])
         _run_reporting([binary, "push", *selection, "--remote", REMOTE])
     _notice("Published the lockfile inputs the profile closure requires.")
 
