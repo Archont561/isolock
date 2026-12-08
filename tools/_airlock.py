@@ -31,6 +31,33 @@ def _notice(message: str) -> None:
     print(f"::notice::{message}", flush=True)
 
 
+def _run_reporting(argv: list[str]) -> None:
+    """Run a command whose failure must be readable without the raw job log.
+
+    The CLI reports a refused download as one line on stderr, and GitHub's job logs are
+    not always reachable (they are served from a separate blob host). An annotation is
+    part of the checks API, so a failed command states its exit status and its last
+    stderr lines where they can always be read.
+    """
+    printable = " ".join(str(part) for part in argv)
+    log(f"+ {printable}")
+    completed = subprocess.run(
+        argv, check=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    if completed.stdout:
+        sys.stderr.write(completed.stdout)
+    if completed.stderr:
+        sys.stderr.write(completed.stderr)
+    if completed.returncode != 0:
+        lines = [line for line in completed.stderr.splitlines() if line.strip()]
+        detail = " | ".join(lines[-3:]) or "no stderr"
+        print(
+            f"::error title=isolock {argv[1]} failed::exit {completed.returncode}: {detail}",
+            flush=True,
+        )
+        raise SystemExit(completed.returncode)
+
+
 def _remote_refs(kind: str) -> str:
     result = subprocess.run(
         ["git", "ls-remote", f"--{kind}", "origin", f"refs/{kind}/{STORAGE_REF}"],
@@ -120,8 +147,8 @@ def ingest(_: argparse.Namespace) -> None:
     selection = ["--manifest", manifest, "--registry", registry]
     # Acquisition first: `--download` verifies every pinned HTTPS source into the CAS and
     # publishes nothing, so a digest mismatch leaves the storage branch untouched.
-    run([binary, "ingest", *selection, "--download", "--", *packages])
-    run([binary, "push", *selection, "--remote", REMOTE, "--", *packages])
+    _run_reporting([binary, "ingest", *selection, "--download", "--", *packages])
+    _run_reporting([binary, "push", *selection, "--remote", REMOTE, "--", *packages])
     # Payloads alone are not a published profile: the plan guard extracts the storage snapshot
     # and plans against it, so a generation with no `plans/` in it cannot be audited. The
     # profile is published only when asked for, because it is only sound when the reviewed
@@ -132,7 +159,7 @@ def ingest(_: argparse.Namespace) -> None:
         # the reviewed selection just published is this generation's closure only when the
         # plan was already locked against it. Replanning here would solve against whatever
         # commit the push created, which is a decision review never saw.
-        run(
+        _run_reporting(
             [
                 binary,
                 "push",
