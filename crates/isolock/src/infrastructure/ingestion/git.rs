@@ -538,7 +538,17 @@ impl<'a> Publisher<'a> {
     pub fn pinned_source(&self, source: &str, commit: &str) -> Result<(), String> {
         let commit = object_id(commit.as_bytes())?;
         let locked = self.local_or_https(source)?;
-        if locked.as_deref() != Some(&self.remote) {
+        // Two spellings of one repository compare equal: the plan records the source as it was
+        // written into configuration, and a checkout records the remote it was cloned with.
+        let same = match locked.as_deref() {
+            Some(locked)
+                if self.remote.starts_with("https://") && locked.starts_with("https://") =>
+            {
+                isolock_plan::profile::same_repository(locked, &self.remote)
+            }
+            other => other == Some(self.remote.as_str()),
+        };
+        if !same {
             // Both sides are named: the remedy depends on which one is wrong, and "another
             // source" alone leaves the reader comparing two values it cannot see.
             return Err(format!(

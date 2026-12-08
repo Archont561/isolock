@@ -3,8 +3,9 @@
 
 use isolock_cas::Sha256Digest;
 use isolock_plan::profile::{
-    build_profiles, canonical_digest, verify_integrity, ArchiveFormat, CargoDerivation,
-    PlanRequest, PlatformTools, Profile, ProfileManifest, Provider, StorageIdentity, ToolArtifact,
+    build_profiles, canonical_digest, same_repository, verify_integrity, ArchiveFormat,
+    CargoDerivation, PlanRequest, PlatformTools, Profile, ProfileManifest, Provider,
+    StorageIdentity, ToolArtifact,
 };
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -256,4 +257,52 @@ fn canonical_hashing_propagates_serialization_failure_instead_of_hashing_partial
     assert!(canonical_digest(&Unserializable)
         .unwrap_err()
         .contains("fixture cannot serialize"));
+}
+
+#[test]
+fn one_repository_has_one_identity_however_it_is_spelled() {
+    // `actions/checkout` records the remote without the suffix the configuration carries, so
+    // a publication compared these two strings and refused a remote that was the same repo.
+    assert!(same_repository(
+        "https://github.com/Archont561/isolock.git",
+        "https://github.com/Archont561/isolock"
+    ));
+    assert!(same_repository(
+        "https://github.com/Archont561/isolock",
+        "https://github.com/Archont561/isolock.git"
+    ));
+    // A trailing slash is the third spelling of the same address.
+    assert!(same_repository(
+        "https://github.com/Archont561/isolock/",
+        "https://github.com/Archont561/isolock.git"
+    ));
+    // Only the suffix is ignored: a different repository, owner, or host is a different repo,
+    // and treating those as equal would publish to somewhere review never saw.
+    assert!(!same_repository(
+        "https://github.com/Archont561/isolock.git",
+        "https://github.com/Archont561/other.git"
+    ));
+    assert!(!same_repository(
+        "https://github.com/Archont561/isolock.git",
+        "https://github.com/Someone/isolock.git"
+    ));
+    assert!(!same_repository(
+        "https://github.com/Archont561/isolock.git",
+        "https://gitlab.com/Archont561/isolock.git"
+    ));
+    // A name that merely ends in the letters is not a suffix.
+    assert!(!same_repository(
+        "https://github.com/Archont561/isolock.git",
+        "https://github.com/Archont561/isolock.gitfoo"
+    ));
+}
+
+#[test]
+fn a_local_source_is_never_equal_to_a_remote_one() {
+    // Paths are resolved before they are compared, so this function is not the place paths
+    // meet; an https source must not accidentally match a filesystem path with the same tail.
+    assert!(!same_repository(
+        "/tmp/storage.git",
+        "https://github.com/Archont561/isolock.git"
+    ));
 }
