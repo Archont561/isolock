@@ -346,6 +346,11 @@ def register(groups: argparse._SubParsersAction) -> None:
 
     verify = commands.add_parser("verify-binary", help="Verify and smoke-test a standalone archive.")
     verify.add_argument("--directory", default="dist/binaries", help="Directory holding the artifacts.")
+    verify.add_argument(
+        "--platform",
+        required=True,
+        help="Release platform label, which decides whether the host floor is checked.",
+    )
     verify.add_argument("--archive-name", required=True, help="Archive file name to extract.")
     verify.add_argument("--binary", required=True, help="Binary file name inside the archive.")
     verify.set_defaults(handler=verify_binary)
