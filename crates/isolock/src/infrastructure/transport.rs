@@ -322,12 +322,58 @@ pub fn fetch_blobs(
 ) -> Result<usize, String> {
     let mut count = 0;
     for (digest, channel) in profile_store::reachable_channels(manifests) {
-        let digest = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
-        if source.copy_blob(processes, workspace, &digest, channel)? {
+        let sha = Sha256Digest::parse(&digest).map_err(str::to_owned)?;
+        if source
+            .copy_blob(processes, workspace, &sha, channel)
+            .map_err(|error| name_missing(&error, &sha, manifests))?
+        {
             count += 1;
         }
     }
     Ok(count)
+}
+
+/// Names the artifacts an unnamed payload failure is about.
+///
+/// A seed and a runtime are provisioned from `platform-tools` and are the two artifacts a
+/// reviewer is most likely to have never seen published, so "cannot read artifact <digest>"
+/// leaves them with nothing to act on: a digest identifies bytes, not the tool whose absence
+/// stopped the restore. The transport knows only digests, so the names come from the
+/// manifests it was already handed. A payload that names no artifact is reported unchanged,
+/// because inventing a name would be worse than the digest.
+fn name_missing(
+    error: &str,
+    digest: &Sha256Digest,
+    manifests: &BTreeMap<String, ProfileManifest>,
+) -> String {
+    if !error.contains("missing") && !error.contains("cannot read") {
+        return error.to_owned();
+    }
+    let names: BTreeSet<String> = manifests
+        .values()
+        .flat_map(|manifest| manifest.artifacts.iter())
+        .filter(|artifact| &artifact.digest == digest)
+        .map(|artifact| {
+            let kind = match artifact.kind {
+                isolock_plan::profile::ArtifactKind::Seed => "seed ",
+                isolock_plan::profile::ArtifactKind::Runtime => "runtime ",
+                _ => "",
+            };
+            format!("{kind}{} {}", artifact.name, artifact.version)
+        })
+        .collect();
+    if names.is_empty() {
+        return error.to_owned();
+    }
+    format!(
+        "{error} ({}: {})",
+        if names.len() == 1 {
+            "artifact"
+        } else {
+            "artifacts"
+        },
+        names.into_iter().collect::<Vec<_>>().join(", ")
+    )
 }
 
 /// Writes the selected graph as an offline directory snapshot.
@@ -516,8 +562,11 @@ fn git_object(processes: &dyn ProcessRunner, repository: &Path, commit: &str, pa
 
 #[cfg(test)]
 mod tests {
-    use super::git;
+    use super::{git, name_missing};
     use crate::application::ports::fakes::FakeProcesses;
+    use isolock_cas::Sha256Digest;
+    use isolock_plan::profile::ProfileManifest;
+    use std::collections::BTreeMap;
     use std::path::Path;
 
     /// A Git failure carries Git's own sentence, not only the generic clause.
@@ -561,5 +610,77 @@ mod tests {
         let error = git(&processes, Path::new("/source"), &["fetch"])
             .expect_err("a spawn failure is reported");
         assert!(error.contains("cannot start Git transport"), "{error}");
+    }
+
+    /// A missing seed is named, because a digest is not something a reviewer can act on.
+    ///
+    /// A seed is the artifact an operator is most likely never to have seen published, and
+    /// the transport knows only digests. The manifest is already in hand at that point, so
+    /// the failure can say *which* tool the restore could not find.
+    #[test]
+    fn a_missing_seed_is_named_not_only_its_digest() {
+        let digest = Sha256Digest::from_bytes(b"a seed that was never published");
+        let manifests = profile_manifest(
+            digest.clone(),
+            "pixi",
+            isolock_plan::profile::ArtifactKind::Seed,
+        );
+        let named = name_missing(
+            &format!(
+                "Git source is missing or cannot read artifact {}",
+                digest.as_str()
+            ),
+            &digest,
+            &manifests,
+        );
+        assert!(named.contains("seed pixi 0.86.0"), "{named}");
+        assert!(
+            named.contains(digest.as_str()),
+            "the digest is kept: {named}"
+        );
+    }
+
+    /// A failure that names no artifact is left alone rather than guessed at.
+    #[test]
+    fn an_unrelated_failure_is_not_annotated() {
+        let digest = Sha256Digest::from_bytes(b"x");
+        assert_eq!(
+            name_missing("cannot start Git blob retrieval", &digest, &BTreeMap::new()),
+            "cannot start Git blob retrieval"
+        );
+    }
+
+    /// One manifest holding one artifact, so `name_missing` has a name to find.
+    fn profile_manifest(
+        digest: Sha256Digest,
+        name: &str,
+        kind: isolock_plan::profile::ArtifactKind,
+    ) -> BTreeMap<String, ProfileManifest> {
+        let artifact = isolock_plan::profile::Artifact {
+            kind,
+            name: name.into(),
+            version: "0.86.0".into(),
+            platform: "linux-64".into(),
+            digest,
+            filename: "pixi.tar.gz".into(),
+            source: "https://example.invalid/pixi.tar.gz".into(),
+            metadata: serde_json::Value::Null,
+            integrity: None,
+            destinations: Vec::new(),
+        };
+        let manifest = ProfileManifest {
+            schema_version: 1,
+            profile: "default".into(),
+            platform: "linux-64".into(),
+            configuration_digest: Sha256Digest::from_bytes(b"configuration"),
+            specification: isolock_plan::profile::Profile::default(),
+            storage: isolock_plan::profile::StorageIdentity::default(),
+            inputs: BTreeMap::new(),
+            artifacts: vec![artifact],
+            cargo_payloads: BTreeMap::new(),
+            constituents: BTreeMap::new(),
+            materializers: BTreeMap::new(),
+        };
+        BTreeMap::from([("default".to_owned(), manifest)])
     }
 }
