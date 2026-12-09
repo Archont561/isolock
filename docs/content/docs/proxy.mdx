@@ -19,6 +19,32 @@ The profile must already be materialized. If it is not, `exec` fails closed and 
 prefixes, not packages, so the proxy serves only registry artifacts (Conda, Cargo registry,
 wheels, npm).
 
+### Restore first, in one command
+
+`--restore` fetches the reviewed profile, verifies it, materializes it, and only then runs
+the child, so a single invocation stands on its own:
+
+```sh
+isolock exec --profile rust-pixi --platform linux-64 --restore --offline -- cargo --version
+```
+
+`--offline` performs the restore without contacting configured storage. When the local
+closure is incomplete it fails with exit 1 and names every missing artifact, rather than
+attempting a transfer — so it is the right flag for a host that must not reach the network.
+Without `--offline` the missing artifacts are fetched from the storage the configuration
+names; there is no registry fallback, and an absent or unreachable source is a failure rather
+than a reason to look elsewhere.
+
+`--offline` requires `--restore`. The parser rejects the combination otherwise, because the
+flag would otherwise promise a guarantee about a fetch that never happens.
+
+Every failure — corrupt bytes, plan drift, a missing profile, a contradictory flag — happens
+before the child starts. A child launched against a half-restored profile would report the
+profile's absence as its own error, which is the confusion this flag exists to remove.
+
+The restore's own report goes to **stderr**, so the child's stdout stays clean for
+redirection.
+
 ### Package managers resolve from the reviewed snapshot
 
 `cargo add` and `pixi add` work inside a profile session, and both resolve only from
