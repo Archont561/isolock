@@ -535,9 +535,12 @@ mod tests {
         )
     }
 
-    /// A process runner that answers `pixi install` with silence and `df` with a fixed room.
+    /// A process runner whose first call answers `df` with a fixed room.
+    ///
+    /// These tests drive `materialization_failure` directly, so `df` is the only process
+    /// they start; the queue's head is its answer, not a `pixi install` exit.
     fn processes_reporting(blocks: u64) -> FakeProcesses {
-        FakeProcesses::new().succeeding().printing(df_with(blocks))
+        FakeProcesses::new().printing(df_with(blocks))
     }
 
     #[test]
@@ -592,7 +595,7 @@ mod tests {
     fn an_unmeasurable_volume_never_blames_the_disk() {
         let root = tempfile::tempdir().expect("temp dir");
         // `df` cannot start: the host is not measurable, so the reason stays the child's.
-        let processes = FakeProcesses::new().succeeding().unavailable("no df");
+        let processes = FakeProcesses::new().unavailable("no df");
         let message =
             materialization_failure(&processes, &workspace_at(root.path()), &failed_with("boom"));
         assert_eq!(message, "locked offline Pixi materialization failed: boom");
@@ -601,7 +604,7 @@ mod tests {
     #[test]
     fn a_failing_df_is_treated_as_unmeasured() {
         let root = tempfile::tempdir().expect("temp dir");
-        let processes = FakeProcesses::new().succeeding().failing_with(1, "");
+        let processes = FakeProcesses::new().failing_with(1, "");
         let message =
             materialization_failure(&processes, &workspace_at(root.path()), &failed_with("boom"));
         assert_eq!(message, "locked offline Pixi materialization failed: boom");
