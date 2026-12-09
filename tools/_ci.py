@@ -1,0 +1,99 @@
+"""Workflow gates that decide whether an expensive job should run at all."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import subprocess
+from pathlib import Path
+
+from _shared import fail, log
+
+# Paths whose contents the standalone smoke actually exercises: it builds a release binary
+# from this workspace and runs it. Documentation, backlog notes, and workflow wiring cannot
+# change what that binary does, so a pull request touching only those does not need three
+# native hosts to answer a question whose answer is already known.
+CODE_PATHS = (
+    "Cargo.toml",
+    "Cargo.lock",
+    "crates/",
+    "tools/",
+    "pixi.toml",
+    "pixi.lock",
+    "build.rs",
+)
+
+
+def _output(entries: dict[str, str]) -> None:
+    target = os.environ.get("GITHUB_OUTPUT")
+    if not target:
+        fail("missing required environment variable: GITHUB_OUTPUT")
+    with Path(target).open("a", encoding="utf-8") as handle:
+        for key, value in entries.items():
+            handle.write(f"{key}={value}\n")
+
+
+def _changed(base: str, head: str) -> list[str] | None:
+    """Return the paths that differ, or None when git cannot answer.
+
+    A plain `git diff` would also report committed files that have since been deleted, so
+    the comparison is between two explicit commits rather than between a commit and the
+    working tree.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "diff", "--name-only", f"{base}...{head}"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+    except OSError as error:
+        log(f"cannot run git: {error}")
+        return None
+    if result.returncode != 0:
+        log(result.stderr.strip() or "git diff failed")
+        return None
+    return [line for line in result.stdout.splitlines() if line]
+
+
+def smoke_scope(_: argparse.Namespace) -> None:
+    """Decide whether the native standalone smoke has anything new to prove.
+
+    The smoke exists to catch a release binary that builds but does not run. Only the
+    workspace that builds it can change that answer, so a pull request confined to prose
+    skips it. Every other event runs it, and so does any case git cannot resolve: a skipped
+    release gate has to be a decision the diff supports, not a default that a broken
+    comparison falls into.
+    """
+    event = os.environ.get("EVENT_NAME", "")
+    if event != "pull_request":
+        log(f"running the native smoke: event is {event or 'unknown'}, not a pull request")
+        _output({"required": "true"})
+        return
+    base = os.environ.get("BASE_SHA", "")
+    head = os.environ.get("HEAD_SHA", "")
+    if not base or not head:
+        log("running the native smoke: the pull request SHAs are not available")
+        _output({"required": "true"})
+        return
+    paths = _changed(base, head)
+    if paths is None:
+        log("running the native smoke: the changed paths could not be read")
+        _output({"required": "true"})
+        return
+    relevant = [path for path in paths if path.startswith(CODE_PATHS)]
+    if relevant:
+        log(f"running the native smoke: {len(relevant)} changed path(s) build this binary")
+        _output({"required": "true"})
+        return
+    log(f"skipping the native smoke: none of {len(paths)} changed path(s) build this binary")
+    _output({"required": "false"})
+
+
+def register(groups: argparse._SubParsersAction) -> None:
+    """Attach the CI gating commands to the root parser."""
+    group = groups.add_parser("ci", help="Workflow gating decisions.")
+    commands = group.add_subparsers(dest="command", required=True, metavar="COMMAND")
+    commands.add_parser(
+        "smoke-scope", help="Decide whether the native standalone smoke is required."
+    ).set_defaults(handler=smoke_scope)
