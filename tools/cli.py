@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _airlock  # noqa: E402 - path bootstrap above
+import _diagnostic  # noqa: E402 - path bootstrap above
 import _docs  # noqa: E402 - path bootstrap above
 import _quality  # noqa: E402 - path bootstrap above
 import _release  # noqa: E402 - path bootstrap above
@@ -26,7 +27,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Repository verification, release, and automation commands.",
     )
     groups = parser.add_subparsers(dest="group", required=True, metavar="GROUP")
-    for module in (_quality, _release, _sandbox, _airlock, _docs):
+    for module in (_quality, _release, _sandbox, _airlock, _docs, _diagnostic):
         module.register(groups)
     return parser
 
