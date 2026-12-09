@@ -5,7 +5,7 @@ status: To Do
 assignee: []
 created_date: '2026-11-23 12:00'
 labels: []
-milestone: m-13
+milestone: m-15
 dependencies: [ISO-65]
 type: task
 ordinal: 67000
@@ -52,9 +52,12 @@ than landed as a fix so the failure is not mistaken for a defect in the script.
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-Gated on `ISO-65` for the same reason as `ISO-66`: until the pins name a portable build,
-the restorable case cannot be demonstrated on a host older than 2.39, and criterion #2 would
-have to be recorded as unverified.
+**The gate named here is lifted, measured on 2026-11-23.** This note previously read that the
+restorable case could not be demonstrated until the pins named a portable build. They now do:
+`isolock.toml` pins `v0.2.0` at `69b19a3a…`, and that seed is a static musl build with no ELF
+interpreter, so it runs here on glibc 2.36 where the `0.1.0` seed failed at its 2.39 floor.
+Criterion #2 is therefore demonstrable rather than blocked; only the download depends on the
+network the demonstration runs in.
 
 The doc defect is real and independent. `getting-started.mdx` §4 still presents
 `sh .isolock/bootstrap.sh` as the entry point, while `adoption.mdx:119-128` correctly
