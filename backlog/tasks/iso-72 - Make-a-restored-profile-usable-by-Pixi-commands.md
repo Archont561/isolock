@@ -82,3 +82,12 @@ itself controlled. The identity test first matched `ISOLOCK_PIXI_ENVIRONMENT=` a
 `ISOLOCK_PIXI_ENVIRONMENT=absent` satisfies. The activation test inherited the harness `PATH`,
 which already contained a `.isolock/profiles` entry, so `command -v` found a profile directory
 activation had nothing to do with. Both now fail when the behaviour they describe is removed.
+
+A third failure was found by CI rather than by either of those: the identity tests asserted
+the Conda variables were absent, while CI runs the suite under `pixi run`, which exports
+`CONDA_PREFIX`. A shell and a child process both inherit it, so the assertion was about the
+harness rather than about Isolock, and it passed locally only because the local parent had
+no such variable. The harness and the shell invocation now run with a controlled
+environment, and the suite was re-run with `CONDA_PREFIX` deliberately set to confirm it no
+longer matters. Recorded because a test whose verdict depends on who launched it is worse
+than no test at all.
