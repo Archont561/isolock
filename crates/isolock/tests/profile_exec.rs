@@ -191,13 +191,23 @@ entry = "isolock/bin/isolock"
         let _ = ArchiveFormat::Tar;
     }
 
+    /// Runs `isolock` with an environment this test controls.
+    ///
+    /// The parent's Conda/Pixi identity is cleared rather than inherited. CI runs this suite
+    /// under `pixi run`, which exports `CONDA_PREFIX`; a child that inherits it would report a
+    /// variable activation never set, and the assertions below would be about the harness
+    /// instead of about Isolock. `PATH` and `HOME` are still supplied deliberately, because the
+    /// binary needs both.
     fn command(&self, arguments: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isolock"));
         command
             .current_dir(self.root())
             .env("PATH", std::env::var_os("PATH").unwrap())
-            .env("HOME", self.temp.path())
-            .args(arguments);
+            .env("HOME", self.temp.path());
+        for variable in ["CONDA_PREFIX", "CONDA_DEFAULT_ENV", "PIXI_ENVIRONMENT_NAME"] {
+            command.env_remove(variable);
+        }
+        command.args(arguments);
         command
     }
 
@@ -255,10 +265,17 @@ fn the_documented_activation_sequence_puts_the_profile_first_on_path() {
     // A neutral `PATH`. Inheriting the harness's would let `command -v` find a profile
     // directory that the activation file had nothing to do with — which is exactly how an
     // earlier version of this test passed with activation deliberately broken.
+    //
+    // A cleared environment, because CI runs this suite under `pixi run`, which exports
+    // CONDA_PREFIX. A shell inherits and preserves it, so asserting "absent" against a parent
+    // that has one fails for a reason that has nothing to do with activation — which is how
+    // this test failed on CI after passing here. A non-login `sh` reads no profile file, so
+    // clearing the environment is the whole of it.
     let output = Command::new("/bin/sh")
         .arg("-c")
         .arg(&script)
         .current_dir(&root)
+        .env_clear()
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", world.temp.path())
         .output()
