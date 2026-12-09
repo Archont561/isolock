@@ -2,7 +2,7 @@
 id: decision-11
 title: Publish a seed before the plan that names it
 date: '2026-11-23 00:00'
-status: proposed
+status: accepted
 ---
 
 ## Context
@@ -56,6 +56,18 @@ records match field-for-field. Reimplementing those rules outside the client wou
 derivation.
 
 ## Consequences
+
+**The dispatch could not express this until it was given a flag.** All five dispatch inputs
+were `required: true`, `profile` and `platform` included, so a payload-only publication was not
+reachable from the workflow at all — the proposal named a route the dispatch had no way to ask
+for. `payloads-only` now carries that intent, and `ingest` applies it through
+`_selection_scope` before the empty pair reaches the existing branch. Defaulting the flag to
+`false` keeps every current dispatch publishing a profile exactly as before.
+
+That defect is worth recording rather than quietly fixing: it was found by reading the
+workflow's `required` fields after the decision was written, not by the decision's author
+noticing at the time. A consequence list that says "use an existing branch" is a claim about
+reachability, and this one was false.
 
 Two dispatches replace one, permanently, for any release whose seed changed. That tax is real
 and should be revisited if it recurs — it has already cost the release that was meant to close
