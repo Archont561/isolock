@@ -39,7 +39,7 @@ should be closed as such if that is what it is.
 ## Tasks
 
 - **ISO-69**: Emit machine-readable `ingest-pins` output - To Do.
-- **ISO-70**: Require a wheelhouse only when a profile has wheels - To Do.
+- **ISO-70**: Require a wheelhouse only when a profile has wheels - Done.
 - **ISO-71**: Diagnose a missing pip before a profile reports ready - To Do.
 - **ISO-72**: Make a restored profile usable by Pixi commands - To Do.
 - **ISO-73**: Optionally fetch and restore a pinned profile before exec - To Do.
