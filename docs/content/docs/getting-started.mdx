@@ -70,13 +70,41 @@ for the JSON schema, storage limits, two-phase profile publication, and cold-con
 To set a repository up from scratch, including which files to commit and how a consumer
 restores offline, see [adopting Isolock](./adoption.mdx).
 
-### 4. Bootstrap and Activate a Toolchain
+### 4. Restore and Activate a Profile
 
-After placing the bootstrap script at `.isolock/bootstrap.sh` and provisioning the manifest and CAS blobs, restore the default environment and source its activation script:
+A locked profile is restored in two steps, and the split is the point: `fetch` transfers and
+verifies the closure, `sync` unpacks it from bytes alone.
 
 ```sh
-sh .isolock/bootstrap.sh
-. .isolock/state/active/activate
+isolock fetch --profile rust-pixi --platform linux-64
+isolock sync --profile rust-pixi --platform linux-64 --locked --offline
+. .isolock/activate/rust-pixi-linux-64
 ```
 
-The manifest at `.isolock/environments/active.manifest` lists one lowercase SHA-256 digest and one archive filename per line. Verified archives must unpack a top-level `bin/` directory. To fetch the storage tree from the origin's storage generation, pass `--remote`; the generated script names the generation the plan locked, defaulting to `isolock/v1`.
+`--locked` refuses to replan and `--offline` refuses to transfer, so the second command runs
+from CAS content only. The plan committed at `.isolock/plans/` supplies the storage
+reference, which is why the digest does not have to be passed by hand. See
+[adopting Isolock](./adoption.mdx) for the consumer walkthrough.
+
+#### The shell bootstrap needs two committed files
+
+`isolock seed-manifest` generates a shell wrapper at `.isolock/bootstrap.sh` and a POSIX
+manifest at `.isolock/seeds/PROFILE-PLATFORM.manifest`. Both must be committed: the script
+fails with `reviewed .isolock/seeds/PROFILE-PLATFORM.manifest is required` before it reads
+any seed, so an uncommitted manifest leaves a bootstrap that cannot start. When both are
+present, `sh .isolock/bootstrap.sh --profile NAME --platform PLATFORM` provisions the
+verified seed and then runs exactly `isolock sync` — it is the same action under an alias,
+not a second path.
+
+Two preconditions decide whether that script can run on a given host. First, the pinned
+`isolock` seed must be published in the storage generation, because the script reads it from
+`cas/tools/` and verifies its digest; it never falls back to a binary on `PATH`. Second, the
+seed must be executable on the host: a `gnu` build pins a GLIBC floor, so a host older than
+that floor verifies the bytes and then fails at execution. Check both before treating a
+failure as a defect.
+
+The legacy v1 environment flow is still available. The manifest at
+`.isolock/environments/active.manifest` lists one lowercase SHA-256 digest and one archive
+filename per line; verified archives must unpack a top-level `bin/` directory. Pass
+`--remote` to fetch the storage tree from the origin's generation — the generated script
+names the generation the plan locked, defaulting to `isolock/v1`.
