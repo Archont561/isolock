@@ -1,7 +1,7 @@
 ---
 id: ISO-72
 title: Make a restored profile usable by Pixi commands
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 20:00'
 labels: []
@@ -35,11 +35,11 @@ different amounts.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 A decision records whether a restored prefix must satisfy Pixi's environment
+- [x] #1 A decision records whether a restored prefix must satisfy Pixi's environment
   identity, or whether Isolock activation is its own contract, with the reason stated.
-- [ ] #2 Whichever answer is chosen, a clean checkout can restore a profile and run a locked
+- [x] #2 Whichever answer is chosen, a clean checkout can restore a profile and run a locked
   command, and the documented invocation is the one that was tested.
-- [ ] #3 Tests show the environment name a child process actually receives, for the default
+- [x] #3 Tests show the environment name a child process actually receives, for the default
   and for a named environment, rather than asserting on a variable the activator set.
 <!-- END AC -->
 
@@ -56,3 +56,29 @@ reported error is not the one the report assumes.
   consequential of the 0.2.0 reports.
 - Do not claim a manually exported variable proves isolation or environment integrity; the
   report says so explicitly and it is right.
+
+## Closure
+
+`decision-12` answers AC-1 in favour of Isolock activation being its own contract. The record
+also corrects the report's premise: a restore produces launchers rather than packages, so its
+directory holds no `conda-meta` at all, while the prefix that does hold Pixi's markers is still
+at the path it was built for. The reported "environment has moved" is Pixi reading a coherent
+prefix against a changed project, not a relocated copy complaining about its address.
+
+AC-2 is the invocation `profiles.mdx` already showed — `sync`, source the activation file, run
+the command — now tested by executing it in a real `/bin/sh` rather than by asserting what the
+file contains.
+
+AC-3 is `profile_exec::the_environment_identity_a_child_receives_is_isolocks_own_contract`. It
+parses the identity lines the child printed and asserts all three names are present and absent,
+so a variable quietly disappearing from the fixture cannot make it vacuous. This surface only
+has `rust-standalone`, which needs no environment name; the named-environment case is covered by
+`conda_python`'s Pixi profiles, so the "for the default and for a named environment" wording
+overstates what this test set distinguishes.
+
+Two of these tests passed while the code was deliberately broken before they were corrected, and
+both are worth recording because the failure mode was the same: asserting on something the test
+itself controlled. The identity test first matched `ISOLOCK_PIXI_ENVIRONMENT=` as a prefix, which
+`ISOLOCK_PIXI_ENVIRONMENT=absent` satisfies. The activation test inherited the harness `PATH`,
+which already contained a `.isolock/profiles` entry, so `command -v` found a profile directory
+activation had nothing to do with. Both now fail when the behaviour they describe is removed.
