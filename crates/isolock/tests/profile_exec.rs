@@ -19,6 +19,13 @@ const PROFILE: &str = "rust-standalone";
 /// Reports the environment a profile session must provide, then succeeds.
 const TOOL: &str = r#"#!/bin/sh
 set -eu
+# Record the environment identity the child actually receives. Activation sets PATH, and
+# deliberately does not set the Conda/Pixi variables (decision-12), so the negative is asserted
+# here as a fact about the child rather than as a claim about the activator.
+echo "CONDA_PREFIX=${CONDA_PREFIX:-absent}" >&2
+echo "CONDA_DEFAULT_ENV=${CONDA_DEFAULT_ENV:-absent}" >&2
+echo "PIXI_ENVIRONMENT_NAME=${PIXI_ENVIRONMENT_NAME:-absent}" >&2
+echo "ISOLOCK_PIXI_ENVIRONMENT=${ISOLOCK_PIXI_ENVIRONMENT:-absent}" >&2
 [ -n "${CARGO_HOME:-}" ] || { echo "no CARGO_HOME" >&2; exit 1; }
 case "$PATH" in
   *"/.isolock/profiles/"*) ;;
@@ -225,6 +232,111 @@ fn exec_runs_a_child_inside_the_selected_profile() {
     assert!(
         stdout.contains("/.isolock/runtimes/") || stdout.contains("/.isolock/profiles/"),
         "child did not run from the verified tree: {stdout}"
+    );
+}
+
+/// The invocation the documentation shows, run as a shell would run it.
+///
+/// The page tells an operator to source the activation file and then run a locked command. What
+/// activation promises is that the profile's `bin/` wins on `PATH`, so this executes the
+/// documented sequence in a real shell and asks where the command resolves — not what variables
+/// the activator set, which would prove nothing about the child.
+#[test]
+fn the_documented_activation_sequence_puts_the_profile_first_on_path() {
+    let world = World::new();
+    world.materialize();
+    let root = world.root();
+    let activate = root.join(".isolock/activate/rust-standalone-linux-64");
+
+    let script = format!(
+        ". {} && command -v cargo && printf '%s\\n' \"${{CONDA_PREFIX:-absent}}\"",
+        activate.to_string_lossy()
+    );
+    // A neutral `PATH`. Inheriting the harness's would let `command -v` find a profile
+    // directory that the activation file had nothing to do with — which is exactly how an
+    // earlier version of this test passed with activation deliberately broken.
+    let output = Command::new("/bin/sh")
+        .arg("-c")
+        .arg(&script)
+        .current_dir(&root)
+        .env("PATH", "/usr/bin:/bin")
+        .env("HOME", world.temp.path())
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut lines = stdout.lines();
+    let resolved = lines.next().unwrap_or_default();
+    assert!(
+        output.status.success(),
+        "the documented sequence must work: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    // Sourcing the file, rather than any variable it exports, is what makes this resolve
+    // inside the restored tree.
+    assert!(
+        resolved.contains("/.isolock/profiles/"),
+        "the documented sequence must resolve commands through the profile: {resolved}"
+    );
+    // And the shell a real operator works in is told no Conda identity either.
+    assert_eq!(
+        lines.next().unwrap_or_default(),
+        "absent",
+        "activation must not hand an interactive shell a Conda identity: {stdout}"
+    );
+}
+
+/// What a child actually receives, which is not the same question as what activation sets.
+///
+/// `decision-12` records that Isolock activation is its own contract and deliberately does not
+/// imitate Pixi's. That is only worth anything if it is a fact about the child, so this parses
+/// the identity lines the child printed and asserts the complete set — an earlier version of
+/// this test matched a prefix and passed on `VAR=absent`, which proved nothing.
+#[test]
+fn the_environment_identity_a_child_receives_is_isolocks_own_contract() {
+    let world = World::new();
+    world.materialize();
+
+    let output = world.success(&[
+        "exec",
+        "--profile",
+        PROFILE,
+        "--platform",
+        PLATFORM,
+        "--",
+        "cargo",
+    ]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    // Printed rather than only asserted: the point of decision-12 is what a child sees, and a
+    // reader should be able to read that answer instead of inferring it from green checks.
+    println!("child environment identity:\n{stderr}");
+
+    let identity = stderr
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .filter(|(name, _)| {
+            ["CONDA_PREFIX", "CONDA_DEFAULT_ENV", "PIXI_ENVIRONMENT_NAME"].contains(&name.trim())
+        })
+        .map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()))
+        .collect::<Vec<_>>();
+
+    // The behaviour being recorded: a restored profile hands a child no Pixi or Conda identity
+    // at all. Not "an identity Isolock chose", and not an empty one either — nothing.
+    for (name, value) in &identity {
+        assert_eq!(
+            value, "absent",
+            "decision-12 declines to export {name}; a child that reads it would treat a              digest-verified tree as a writable Conda environment"
+        );
+    }
+    // The set itself is asserted, so a variable that silently disappears from the fixture
+    // cannot make this test vacuous: all three names must have been observed, all absent.
+    assert_eq!(
+        identity.len(),
+        3,
+        "the child must report all three identities: {identity:?}"
+    );
+    assert!(
+        !identity.iter().any(|(_, value)| value.starts_with('/')),
+        "no identity may name a restored prefix, or tools would write into a verified tree: {identity:?}"
     );
 }
 

@@ -268,6 +268,27 @@ isolock sync --profile rust-pixi --platform linux-64 --locked --offline
 cargo build --locked --offline
 ```
 
+### What activation does and does not do
+
+The invocation above is the tested one: `sync`, then source the activation file, then run the
+locked command. Activation is an **Isolock contract, not Pixi activation**
+([decision-12](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-12%20-%20Isolock-activation-is-not-Pixi-activation.md)).
+
+- It prepends the profile's `bin/` to `PATH`. Every executable there is either a launcher
+  Isolock wrote or a verified seed, so the profile wins for anything it provides and ordinary
+  tools still resolve.
+- It sets **nothing else**. `CONDA_PREFIX`, `CONDA_DEFAULT_ENV` and `PIXI_ENVIRONMENT_NAME` are
+  deliberately not exported, and a child process observes none of them.
+
+That second point is a promise rather than an omission. A restored profile holds launchers, not
+packages, and the Conda prefix it points at is digest-verified on reuse. A tool that writes into
+`$CONDA_PREFIX` would turn the next `sync` into a verification failure with no obvious cause, so
+Isolock does not advertise a writable environment it cannot protect.
+
+`pixi run` is therefore **not** the documented way to drive a restored profile. A consumer that
+needs to know which environment it is in reads the plan, or `ISOLOCK_PIXI_ENVIRONMENT` from the
+configuration surface.
+
 `plan` captures original input bytes in CAS and writes immutable objects to
 `.isolock/plans/objects/DIGEST.json`, with a mutable reviewed alias at
 `.isolock/plans/PROFILE-PLATFORM.lock`. The configuration digest locks provider/seed

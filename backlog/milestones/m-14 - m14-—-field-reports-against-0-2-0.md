@@ -22,7 +22,7 @@ milestone groups them so the difference stays visible.
   refused with a reason.
 - [x] The three shipped defects (`ISO-69`, `ISO-70`, `ISO-71`) are closed with tests that fail
   before the fix.
-- [ ] The two contract questions (`ISO-72`, `ISO-74`) have decisions, whatever the decisions
+- [x] The two contract questions (`ISO-72`, `ISO-74`) have decisions, whatever the decisions
   say, because both change what a restored profile promises rather than where a bug lives.
 - [ ] The capability request (`ISO-73`) is sequenced after the contract questions, so it cannot
   document an invocation that does not work.
@@ -41,7 +41,7 @@ should be closed as such if that is what it is.
 - **ISO-69**: Emit machine-readable `ingest-pins` output - To Do.
 - **ISO-70**: Require a wheelhouse only when a profile has wheels - Done.
 - **ISO-71**: Diagnose a missing pip before a profile reports ready - Done.
-- **ISO-72**: Make a restored profile usable by Pixi commands - To Do.
+- **ISO-72**: Make a restored profile usable by Pixi commands - Done.
 - **ISO-73**: Optionally fetch and restore a pinned profile before exec - To Do.
 - **ISO-74**: Allow explicit workspace-package exclusions in Pixi profiles - To Do.
 
