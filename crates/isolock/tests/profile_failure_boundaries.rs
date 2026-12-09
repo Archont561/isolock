@@ -346,6 +346,101 @@ fn pixi_planning_records_the_selected_locked_wheels_and_their_python_constraint(
     );
 }
 
+/// A Pixi lock naming a workspace source package alongside a real wheel.
+///
+/// A source package has no `sha256`, which is exactly what makes it unplannable: there is no
+/// digest to verify. This is the shape reported in issue #98.
+fn workspace_package_lock(project: &Fixture) -> Sha256Digest {
+    let digest = Sha256Digest::from_bytes(b"reviewed wheel beside a workspace package");
+    let url = "https://files.pythonhosted.org/demo-1.0.0-py3-none-any.whl";
+    fs::write(
+        project.root.join("pixi.lock"),
+        format!(
+            "version: 6\nenvironments:\n  rust:\n    channels: []\n    packages:\n      linux-64:\n      - pypi: {url}\n      - pypi: file:///workspace/app\npackages:\n- pypi: {url}\n  name: demo\n  version: 1.0.0\n  sha256: {}\n  requires-python: '>=3.11'\n- pypi: file:///workspace/app\n  name: workspace-app\n  version: 0.1.0\n",
+            digest.as_str()
+        ),
+    )
+    .unwrap();
+    digest
+}
+
+#[test]
+fn a_workspace_source_package_is_refused_with_a_named_remedy() {
+    let project = Fixture::new();
+    workspace_package_lock(&project);
+    project.write_config(None);
+
+    let output = project.run(&["plan", "--profile", RUST_PROFILE, "--platform", PLATFORM]);
+    assert!(!output.status.success(), "{}", text(&output));
+    let report = text(&output);
+    assert!(
+        report.contains("source packages are not permitted in a locked Pixi profile"),
+        "the refusal still stands without a declaration: {report}"
+    );
+    assert!(
+        report.contains("omitted-workspace-packages"),
+        "the refusal must name the declaration that would resolve it: {report}"
+    );
+}
+
+#[test]
+fn a_declared_workspace_package_plans_the_rest_of_the_closure_and_is_reported_absent() {
+    let mut project = Fixture::new();
+    let digest = workspace_package_lock(&project);
+    project
+        .profiles
+        .get_mut(RUST_PROFILE)
+        .unwrap()
+        .omitted_workspace_packages = vec!["workspace-app".into()];
+    project.write_config(None);
+
+    let output = project.success(&["plan", "--profile", RUST_PROFILE, "--platform", PLATFORM]);
+    let report = text(&output);
+    // AC-2: the report names the excluded package rather than leaving it to be discovered.
+    assert!(
+        report.contains("workspace package workspace-app is not in the payload"),
+        "the plan must report the omission: {report}"
+    );
+
+    let manifest = project.manifest(RUST_PROFILE);
+    assert!(
+        manifest
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.name == "demo" && artifact.digest == digest),
+        "the lock's third-party closure still plans"
+    );
+    assert!(
+        !manifest
+            .artifacts
+            .iter()
+            .any(|artifact| artifact.name == "workspace-app"),
+        "the excluded package must never appear as a payload artifact"
+    );
+}
+
+#[test]
+fn declaring_one_workspace_package_does_not_excuse_another() {
+    // The declaration names packages, so a lock that grows a second one still fails. A boolean
+    // would have let this pass without anyone deciding to exclude it.
+    let mut project = Fixture::new();
+    workspace_package_lock(&project);
+    project
+        .profiles
+        .get_mut(RUST_PROFILE)
+        .unwrap()
+        .omitted_workspace_packages = vec!["something-else".into()];
+    project.write_config(None);
+
+    let output = project.run(&["plan", "--profile", RUST_PROFILE, "--platform", PLATFORM]);
+    assert!(!output.status.success(), "{}", text(&output));
+    assert!(
+        text(&output).contains("workspace-app"),
+        "the undeclared package is named in the refusal: {}",
+        text(&output)
+    );
+}
+
 #[test]
 fn alternate_cargo_registries_are_replaced_by_the_same_verified_offline_vendor_source() {
     let project = Fixture::new();

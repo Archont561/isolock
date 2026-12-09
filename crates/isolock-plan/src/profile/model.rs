@@ -105,6 +105,12 @@ pub struct Profile {
     pub cargo: CargoPolicy,
     /// Reviewed pins for git dependencies. A lockfile git package without one fails closed.
     pub cargo_git: Vec<CargoGitPin>,
+    /// Workspace packages this profile knowingly omits from its payload.
+    ///
+    /// A source package has no digest, so it cannot be a verified artifact. Naming it here lets
+    /// the rest of the lock's closure plan, publish and restore while the omission stays
+    /// visible; an unnamed source package still fails closed (`decision-13`).
+    pub omitted_workspace_packages: Vec<String>,
     pub platform_tools: BTreeMap<String, PlatformTools>,
 }
 

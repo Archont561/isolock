@@ -26,6 +26,9 @@ pub enum PlanOutcome {
         alias: String,
         /// How many selected artifacts are still absent from CAS.
         missing: usize,
+        /// Workspace packages the profile declared as omitted, so the operator can see that
+        /// the payload is deliberately narrower than the lock (`decision-13`).
+        omitted: Vec<String>,
     },
     /// A locked graph was checked and every input matches.
     Checked {
@@ -78,6 +81,7 @@ pub fn plan_profile<S: PlanStore>(
         digest: manifest.digest()?.as_str().to_owned(),
         alias: alias.display().to_string(),
         missing,
+        omitted: manifest.specification.omitted_workspace_packages.clone(),
     })
 }
 
