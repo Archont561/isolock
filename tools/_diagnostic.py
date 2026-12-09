@@ -30,7 +30,14 @@ def capture(args: argparse.Namespace) -> None:
     # An annotation body is capped near 4 KiB, so the first line a human should read is
     # emitted separately: GitHub truncates from the end, and a gate fails at its earliest error.
     for line in (result.stdout + result.stderr).splitlines():
-        if line.startswith("error") or line.strip().startswith("✗") or line.startswith("Diff in"):
+        if (
+            line.startswith("error")
+            or line.strip().startswith("✗")
+            or line.startswith("Diff in")
+            or " FAILED" in line
+            or line.lstrip().startswith("---- ")
+            or line.lstrip().startswith("panicked at")
+        ):
             _shared.log(f"::error title={args.name}-first::{line.strip()[:900]}")
             break
     # GitHub truncates annotation bodies; keep the tail, where a compiler puts the error.
