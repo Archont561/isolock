@@ -47,8 +47,8 @@ measurement, or a mapped error for `ENOSPC`, would name it once instead of thric
 <!-- BEGIN AC -->
 - [ ] #1 The release that ships a musl seed also ships pins, a reviewed manifest, and a plan
   that name that asset's digest, in the order publish → pin → lock.
-- [ ] #2 A restore that runs out of disk names the space it needed and the space available,
-  rather than reporting a Pixi failure.
+- [x] #2 A restore that runs out of disk names the space it needed and the space available,
+  rather than reporting a Pixi failure. (`660a181f`.)
 - [ ] #3 `loop-evidence.mdx` is re-run against the release candidate and its numbers updated, so
   the committed evidence never describes a generation that no longer exists.
 <!-- END AC -->
@@ -59,3 +59,17 @@ measurement, or a mapped error for `ENOSPC`, would name it once instead of thric
   at a release boundary and cannot be applied to a published generation after the fact.
 - The `v0.1.0` seed asset itself is not re-published: publication is append-only, and one
   generation holds the bytes its own plan names.
+
+### AC-2 closed 2026-11-23
+
+`conda.rs` now captures `pixi install` instead of discarding it and classifies a failure
+before reporting it. When the volume holding the workspace cannot fit the 3 GiB peak plus a
+256 MiB reserve, the verdict names the space needed, the space available, and what to free;
+otherwise the child's own last line is kept.
+
+Space is read from `df -Pk` rather than `statvfs`, because the workspace denies
+`unsafe_code` outright and `statvfs` needs it. An unmeasurable volume is never blamed: if
+`df` cannot start, fails, or prints something unrecognizable, the child keeps the last word.
+
+AC-1 and AC-3 remain open and both depend on a release that ships the musl seed. Their
+acceptance cannot be demonstrated before one exists, and nothing here changes that.
