@@ -28,7 +28,7 @@ def capture(args: argparse.Namespace) -> None:
         raise SystemExit(127) from error
     combined = (result.stdout + result.stderr).replace("\n", "~").replace("\r", "")
     # GitHub truncates annotation bodies; keep the tail, where a compiler puts the error.
-    _shared.log(f"::error title={args.name}::exit={result.returncode} {combined[-5500:]}")
+    _shared.log(f"::error title={args.name}::exit={result.returncode} {combined[-12000:]}")
     raise SystemExit(result.returncode)
 
 
