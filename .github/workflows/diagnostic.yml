@@ -1,0 +1,22 @@
+name: Diagnostic (temporary)
+on: push
+concurrency:
+  group: diagnostic-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  diagnose:
+    name: Diagnose
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - name: Restore reviewed developer tooling from CAS
+        run: bash scripts/restore.sh
+      - name: Diagnose rustfmt
+        run: sh tools/run diagnostic capture fmt cargo fmt --check
+      - name: Diagnose clippy
+        run: sh tools/run diagnostic capture clippy cargo clippy --workspace --all-targets --offline -- -D warnings
+      - name: Diagnose nextest
+        run: sh tools/run diagnostic capture nextest cargo nextest run --workspace --offline
