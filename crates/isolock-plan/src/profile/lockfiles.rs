@@ -57,56 +57,87 @@ pub(super) fn pixi(
     let packages = environment
         .packages(selected_platform)
         .ok_or("Pixi environment does not contain selected platform")?;
-    packages
-        .map(|package| pixi_artifact(package, platform))
-        .collect()
+    let mut artifacts = Vec::new();
+    for package in packages {
+        match pixi_artifact(package, platform) {
+            Ok(artifact) => artifacts.push(artifact),
+            // The only refusal that a declaration can answer. Anything else — a wheel without
+            // SHA-256, a non-public source — stays fatal for what it actually is.
+            Err(PackageRefusal::SourcePackage { name }) => {
+                if profile.omitted_workspace_packages.contains(&name) {
+                    continue;
+                }
+                return Err(format!(
+                    "source packages are not permitted in a locked Pixi profile: {name} \
+                     has no digest to verify; declare it under \
+                     omitted-workspace-packages to plan this lock without it"
+                ));
+            }
+            Err(PackageRefusal::Other(message)) => return Err(message),
+        }
+    }
+    Ok(artifacts)
+}
+
+/// Why one locked package could not become a verified artifact.
+enum PackageRefusal {
+    /// A source package: named, digestless, and excludable by declaration.
+    SourcePackage { name: String },
+    /// Anything else, which no declaration can excuse.
+    Other(String),
 }
 
 fn pixi_artifact(
     package: &rattler_lock::LockedPackage,
     platform: &str,
-) -> Result<Artifact, String> {
+) -> Result<Artifact, PackageRefusal> {
     let source = package.location().to_string();
-    public_source(&source)?;
+    public_source(&source).map_err(PackageRefusal::Other)?;
     if let Some(binary) = package.as_binary_conda() {
         let record = &binary.package_record;
         let sha = record
             .sha256
             .as_ref()
-            .ok_or("locked Conda packages require SHA-256")?;
+            .ok_or_else(|| PackageRefusal::Other("locked Conda packages require SHA-256".into()))?;
         return Ok(Artifact {
             kind: ArtifactKind::Conda,
             name: record.name.as_normalized().into(),
             version: record.version.to_string(),
             platform: platform.into(),
-            digest: parse_hex(&hex::encode(sha))?,
+            digest: parse_hex(&hex::encode(sha)).map_err(PackageRefusal::Other)?,
             filename: binary.file_name.to_string(),
             source,
-            metadata: serde_json::to_value(record).map_err(|error| error.to_string())?,
+            metadata: serde_json::to_value(record)
+                .map_err(|error| PackageRefusal::Other(error.to_string()))?,
             integrity: None,
             destinations: Vec::new(),
         });
     }
-    let wheel = package
-        .as_pypi()
-        .and_then(|package| package.as_wheel())
-        .ok_or("source packages are not permitted in a locked Pixi profile")?;
+    let wheel = package.as_pypi().and_then(|package| package.as_wheel());
+    let Some(wheel) = wheel else {
+        // A source package names itself through the PyPI record, so a declaration can match it.
+        let name = package
+            .as_pypi()
+            .map(|pypi| pypi.name().to_string())
+            .unwrap_or_default();
+        return Err(PackageRefusal::SourcePackage { name });
+    };
     let sha = wheel
         .hash
         .as_ref()
         .and_then(|hash| hash.sha256())
-        .ok_or("locked wheels require SHA-256")?;
+        .ok_or_else(|| PackageRefusal::Other("locked wheels require SHA-256".into()))?;
     let filename = source
         .rsplit('/')
         .next()
-        .ok_or("wheel source has no filename")?
+        .ok_or_else(|| PackageRefusal::Other("wheel source has no filename".into()))?
         .to_owned();
     Ok(Artifact {
         kind: ArtifactKind::Wheel,
         name: wheel.name.to_string(),
         version: wheel.version.to_string(),
         platform: platform.into(),
-        digest: parse_hex(&hex::encode(sha))?,
+        digest: parse_hex(&hex::encode(sha)).map_err(PackageRefusal::Other)?,
         filename,
         source,
         metadata: serde_json::json!({"requires-python": wheel.requires_python.as_ref().map(ToString::to_string)}),

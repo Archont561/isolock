@@ -28,8 +28,17 @@ pub fn plan(outcome: &PlanOutcome, ci: bool) -> String {
             digest,
             alias,
             missing,
+            omitted,
         } => {
             let mut text = format!("Profile {profile}/{platform}: {digest}\nplan: {alias}");
+            for name in omitted {
+                // Named rather than counted: the operator needs to know which package is absent
+                // to judge whether the profile is still the one they wanted.
+                let _ = write!(
+                    text,
+                    "\nworkspace package {name} is not in the payload: it has no digest to verify and was declared omitted"
+                );
+            }
             if *missing > 0 {
                 // Writing into the buffer avoids a second, discarded allocation.
                 let _ = write!(
@@ -217,6 +226,7 @@ mod tests {
                 digest: "abc".into(),
                 alias: ".isolock/plans/dev-linux-64.lock".into(),
                 missing: 2,
+                omitted: Vec::new(),
             },
             false,
         );
@@ -235,6 +245,7 @@ mod tests {
                 digest: "abc".into(),
                 alias: "plan".into(),
                 missing: 0,
+                omitted: Vec::new(),
             },
             false,
         );

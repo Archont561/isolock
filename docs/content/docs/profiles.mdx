@@ -534,6 +534,40 @@ A profile that plans git dependencies therefore builds offline with the origin r
 unreachable. Cargo's own `[patch]` cannot do this: it still resolves the original git source
 first. See `docs/architecture/cargo-git-dependencies.md` for why each alternative fails.
 
+## A lock that names a workspace package
+
+A Pixi lock for a workspace usually contains at least one package built from a source
+directory rather than downloaded: the application itself. It has no digest, so it cannot be a
+verified artifact, and planning refuses it:
+
+```text
+source packages are not permitted in a locked Pixi profile: workspace-app has no digest to
+verify; declare it under omitted-workspace-packages to plan this lock without it
+```
+
+That refusal is deliberate — a source checkout is not a verified artifact. But the rest of
+the lock's closure is still third-party and still digestible, so a profile may say which
+workspace packages it knowingly leaves out:
+
+```toml
+[profiles.rust]
+provider = "pixi"
+omitted-workspace-packages = ["workspace-app"]
+```
+
+Planning then publishes the third-party closure and reports what it excluded:
+
+```text
+Profile rust/linux-64: 233cd092…
+plan: .isolock/plans/rust-linux-64.lock
+workspace package workspace-app is not in the payload: it has no digest to verify and was declared omitted
+```
+
+The declaration names packages, and only those. A boolean would have let a lock that grew a
+second workspace package pass without anyone deciding to leave it out; naming them means the
+refusal above returns for anything undeclared. The omitted package is never planned,
+published or restored as an artifact, and the profile's payload never pretends to contain it.
+
 ## Garbage collection and CI
 
 ```sh

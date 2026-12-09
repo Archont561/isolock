@@ -1,7 +1,7 @@
 ---
 id: ISO-74
 title: Allow explicit workspace-package exclusions in Pixi profiles
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 20:00'
 labels: []
@@ -30,11 +30,11 @@ Reported as issue #98.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 A decision records what a locked Pixi profile means when its lock includes a
+- [x] #1 A decision records what a locked Pixi profile means when its lock includes a
   workspace-provided package, and why an explicit exclusion is not a silent one.
-- [ ] #2 With the exclusion declared, the lock's third-party closure plans, publishes, and
+- [x] #2 With the exclusion declared, the lock's third-party closure plans, publishes, and
   restores, and the report names the excluded package as absent from the payload.
-- [ ] #3 Without the declaration the current refusal stands, unchanged.
+- [x] #3 Without the declaration the current refusal stands, unchanged.
 <!-- END AC -->
 
 ## Decision
@@ -49,3 +49,22 @@ boolean is not.
   line and it should be kept.
 - Depends on a decision, like ISO-72, and for the same reason: the answer changes a contract
   rather than a code path.
+
+## Closure
+
+`omitted-workspace-packages` is a list of package names on a Pixi profile. A locked source
+package whose name is declared is skipped; one that is not still fails with
+`source packages are not permitted in a locked Pixi profile`, now naming the package and the
+declaration that would resolve it. The plan reports each omission on its own line.
+
+The refusal is typed rather than a string match. `pixi_artifact` returns `PackageRefusal`,
+whose `SourcePackage` variant carries the name a declaration can answer and whose `Other`
+variant stays fatal — so a wheel missing its SHA-256 is still reported as that, not as
+something an exclusion could fix.
+
+The declaration lives on the `Profile`, so it is part of the configuration digest: adding one
+changes the plan digest and cannot be slipped in without the plan changing.
+
+Verified that the declaration is load-bearing: with the `contains` check disabled, the
+declared-exclusion test fails. A second test declares `something-else` and confirms the
+undeclared package still refuses — the behaviour a boolean would have lost.
