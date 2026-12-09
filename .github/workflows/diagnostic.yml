@@ -9,14 +9,12 @@ jobs:
   diagnose:
     name: Diagnose
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Restore reviewed developer tooling from CAS
         run: bash scripts/restore.sh
-      - name: Diagnose rustfmt
-        run: sh tools/run diagnostic capture fmt cargo fmt --check
-      - name: Diagnose clippy
-        run: sh tools/run diagnostic capture clippy cargo clippy --workspace --all-targets --offline -- -D warnings
-      - name: Diagnose nextest
-        run: sh tools/run diagnostic capture nextest cargo nextest run --workspace --offline
+      - name: Diagnose quality gates
+        run: .pixi/tools/linux-64/pixi run --as-is --offline tools diagnostic capture quality tools quality all
+      - name: Diagnose coverage
+        run: .pixi/tools/linux-64/pixi run --as-is --offline tools diagnostic capture coverage tools test coverage
