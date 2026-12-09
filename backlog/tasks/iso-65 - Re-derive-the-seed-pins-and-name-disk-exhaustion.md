@@ -94,6 +94,11 @@ neither applied:
 A re-lock performed with the `v0.1.0` binary was tested and rejected: it cannot emit the seed
 record, so it would have produced a plan this repository never locked.
 
+**A decision now records the remedy.** [decision-11](../decisions/decision-11%20-%20Publish-a-seed-before-the-plan-that-names-it.md)
+proposes publishing the seed as a payload with no profile, then deriving the manifest against a
+generation that holds it, and records why that beats teaching `ingest --download` to fetch a
+seed by URL. It is `proposed`, not `accepted`, and nothing in it has been applied.
+
 **AC-1 stays open.** Its criterion is conjunctive — pins, manifest, and plan naming that digest
 — and only the publish half exists.
 
