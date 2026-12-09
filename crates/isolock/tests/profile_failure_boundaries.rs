@@ -346,6 +346,53 @@ fn pixi_planning_records_the_selected_locked_wheels_and_their_python_constraint(
     );
 }
 
+#[test]
+fn a_locked_wheel_without_sha256_keeps_its_own_refusal() {
+    // The one refusal a declaration cannot answer. If `Other` were conflated with a source
+    // package, this would start offering `omitted-workspace-packages` as the remedy — teaching
+    // an operator to exclude a package that is merely malformed.
+    let project = Fixture::new();
+    let url = "https://files.pythonhosted.org/demo-1.0.0-py3-none-any.whl";
+    fs::write(
+        project.root.join("pixi.lock"),
+        format!("version: 6\nenvironments:\n  rust:\n    channels: []\n    packages:\n      linux-64:\n      - pypi: {url}\npackages:\n- pypi: {url}\n  name: demo\n  version: 1.0.0\n  requires_python: '>=3.11'\n"),
+    )
+    .unwrap();
+
+    let output = project.run(&["plan", "--profile", RUST_PROFILE, "--platform", PLATFORM]);
+    assert!(!output.status.success(), "{}", text(&output));
+    let report = text(&output);
+    assert!(
+        report.contains("locked wheels require SHA-256"),
+        "an unhashed wheel is unhashed, not excludable: {report}"
+    );
+    assert!(
+        !report.contains("omitted-workspace-packages"),
+        "the exclusion must not be offered for bytes that are simply missing: {report}"
+    );
+}
+
+#[test]
+fn an_unpinned_pixi_conda_build_is_planned_from_its_record() {
+    // Exercises the Conda arm of `pixi_artifact`: a build without `sha256` must be refused as
+    // that, and one with a digest must plan with the record kept as metadata.
+    let project = Fixture::new();
+    let url = "https://conda.anaconda.org/conda-forge/linux-64/tool-1.0.0-0.conda";
+    fs::write(
+        project.root.join("pixi.lock"),
+        format!("version: 6\nenvironments:\n  rust:\n    channels: []\n    packages:\n      linux-64:\n      - conda: {url}\npackages:\n- conda: {url}\n  name: tool\n  version: 1.0.0\n  build: '0'\n  subdir: linux-64\n"),
+    )
+    .unwrap();
+
+    let output = project.run(&["plan", "--profile", RUST_PROFILE, "--platform", PLATFORM]);
+    assert!(!output.status.success(), "{}", text(&output));
+    assert!(
+        text(&output).contains("locked Conda packages require SHA-256"),
+        "a digestless Conda build is refused as such: {}",
+        text(&output)
+    );
+}
+
 /// A Pixi lock naming a workspace source package alongside a real wheel.
 ///
 /// A source package has no `sha256`, which is exactly what makes it unplannable: there is no
