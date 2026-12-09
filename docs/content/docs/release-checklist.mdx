@@ -55,7 +55,29 @@ candidate.
 - [ ] A maintainer records an explicit GO/NO-GO decision, date, candidate SHA, and links to
   the CI and non-publishing release workflow runs below.
 
-### Rehearsal recorded
+### Rehearsal recorded — 0.2.0
+
+Dispatched on `82f5e93e690bf1296d8efe7a6a9184249c4bd66e` (`main`, workspace
+version `0.2.0`) with `publish=false`, run [48307344472](https://github.com/Archont561/isolock/actions/runs/48307344472).
+
+Every job succeeded and both publication jobs were skipped: `Required release acceptance`,
+`Required release profile rust-pixi / linux-64` and `rust-standalone / linux-64`, all three
+native builds, all three standalone-artifact verifications, and the Conda verification and
+candidate assembly. No tag was pushed (`git ls-remote --tags` reports only `v0.1.0`) and no
+release was created.
+
+It also exercises `check-tag`'s new comparison in rehearsal mode, where publication is
+disabled and the tag is empty by design.
+
+What this dispatch does **not** establish is which Linux artifact the release produces. The
+build job installs the static musl toolchain and declares `seed_target:
+x86_64-unknown-linux-musl`, and the same steps ran in the 0.1.0-era rehearsal, so the flag is
+not new. Whether `v0.1.0`'s `isolock-linux-x86_64` was musl or gnu cannot be settled from
+here — release assets are unreachable from this environment — and ISO-65 rests on it being
+gnu. Resolve that before re-deriving the pins, because it decides whether AC-1 needs a new
+release at all.
+
+### Rehearsal recorded — 0.1.0
 
 Dispatched on `c7bead58bb749fac7ffc4f823229cea7986be350` with `publish=false`
 (run [48179013779](https://github.com/Archont561/isolock/actions/runs/48179013779)):
