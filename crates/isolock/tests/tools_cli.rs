@@ -311,10 +311,8 @@ fn release_check_tag(tag: &str) -> std::process::Output {
 
 /// The tag this tree actually builds, so the matching case cannot drift from the manifest.
 fn checked_in_version() -> String {
-    let manifest = fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml"),
-    )
-    .unwrap();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let manifest = fs::read_to_string(root.join("Cargo.toml")).unwrap();
     let mut in_package = false;
     for line in manifest.lines() {
         let stripped = line.trim();
@@ -323,7 +321,8 @@ fn checked_in_version() -> String {
             continue;
         }
         if in_package && stripped.starts_with("version") {
-            return stripped.split('=').nth(1).unwrap().trim().trim_matches('"').to_string();
+            let value = stripped.split('=').nth(1).unwrap().trim().trim_matches('"');
+            return value.to_string();
         }
     }
     panic!("no workspace version");
