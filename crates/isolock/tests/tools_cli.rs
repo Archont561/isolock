@@ -293,3 +293,66 @@ fn conda_recipe_runs_a_documented_command_not_only_startup_checks() {
         "the representative command must assert its verdict: {rendered}"
     );
 }
+
+/// Run `check-tag` as a publishing dispatch, which is the only mode that reads the tag.
+fn release_check_tag(tag: &str) -> std::process::Output {
+    Command::new("python3")
+        .arg("-B")
+        .arg(tools_cli())
+        .args(["release", "check-tag"])
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .env("RELEASE_PUBLISH", "true")
+        .env("RELEASE_TAG", tag)
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .output()
+        .unwrap()
+}
+
+/// The tag this tree actually builds, so the matching case cannot drift from the manifest.
+fn checked_in_version() -> String {
+    let manifest = fs::read_to_string(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml"),
+    )
+    .unwrap();
+    let mut in_package = false;
+    for line in manifest.lines() {
+        let stripped = line.trim();
+        if stripped.starts_with('[') {
+            in_package = stripped == "[workspace.package]";
+            continue;
+        }
+        if in_package && stripped.starts_with("version") {
+            return stripped.split('=').nth(1).unwrap().trim().trim_matches('"').to_string();
+        }
+    }
+    panic!("no workspace version");
+}
+
+#[test]
+fn release_check_tag_accepts_a_tag_that_matches_the_tree() {
+    let output = release_check_tag(&format!("v{}", checked_in_version()));
+    assert!(output.status.success(), "{output:?}");
+}
+
+/// A `v` prefix alone is not enough: the Conda package would be labelled with the
+/// recipe's version, not the tag's, and nothing downstream would refuse it.
+#[test]
+fn release_check_tag_rejects_a_tag_that_disagrees_with_the_tree() {
+    let output = release_check_tag("v99.99.99");
+    assert!(!output.status.success(), "{output:?}");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("99.99.99"), "{stderr}");
+    assert!(stderr.contains("Cargo.toml"), "{stderr}");
+    assert!(stderr.contains("recipe.yaml"), "{stderr}");
+}
+
+#[test]
+fn release_check_tag_rejects_a_tag_without_a_version_shape() {
+    let output = release_check_tag("release");
+    assert!(!output.status.success(), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("explicit v* tag"),
+        "{output:?}"
+    );
+}

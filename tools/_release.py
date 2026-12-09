@@ -59,7 +59,14 @@ def install_rattler_build(_: argparse.Namespace) -> None:
 
 
 def check_tag(_: argparse.Namespace) -> None:
-    """Fail unless a publishing dispatch names an explicit v* tag."""
+    """Fail unless a publishing dispatch names a tag this tree actually builds.
+
+    A `v` prefix is not enough. The Conda package takes its version from the
+    recipe context, which is a hand-written copy of the workspace version, so a
+    release whose tag disagrees with either publishes artifacts labelled with a
+    version nobody tagged -- and `rattler-build` does not refuse it. Comparing all
+    three here is the only place they meet before publication.
+    """
     publish = os.environ.get("RELEASE_PUBLISH", "").lower() == "true"
     if not publish:
         log("rehearsal run: publication is disabled for this dispatch")
@@ -67,6 +74,30 @@ def check_tag(_: argparse.Namespace) -> None:
     tag = os.environ.get("RELEASE_TAG", "")
     if not tag.startswith("v"):
         fail(f"publishing requires an explicit v* tag, got {tag!r}")
+    candidates = {
+        "Cargo.toml": workspace_version(),
+        "crates/isolock/recipe.yaml": recipe_version(Path("crates/isolock/recipe.yaml")),
+    }
+    tagged = tag.removeprefix("v")
+    mismatched = {
+        source: version for source, version in candidates.items() if version != tagged
+    }
+    if mismatched:
+        detail = ", ".join(f"{source} says {version}" for source, version in mismatched.items())
+        fail(f"tag {tag!r} names {tagged}, but {detail}")
+
+
+def recipe_version(recipe: Path) -> str:
+    """Read the package version the Conda recipe builds with."""
+    try:
+        text = recipe.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read {recipe}: {error}")
+    context = re.search(r"(?m)^context:[ \t]*\n(?:[ \t]+.*\n)*?[ \t]+version:[ \t]*([^#\n]+)", text)
+    match = context or re.search(r"(?m)^[ \t]+version:[ \t]*([^#\n]+)", text)
+    if not match:
+        fail(f"{recipe} declares no context version")
+    return match.group(1).strip().strip('"').strip("'")
 
 
 def build_conda(args: argparse.Namespace) -> None:
