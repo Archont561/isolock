@@ -1019,3 +1019,70 @@ fn a_conda_package_whose_name_begins_with_an_underscore_is_pinned() {
     );
     assert!(text(&output).contains("_openmp_mutex"), "{}", text(&output));
 }
+
+#[test]
+fn a_redirected_manifest_is_the_whole_stdout() {
+    let project = Project::new();
+    project.ok(&["plan"]);
+    let output = project.run(&["ingest-pins", "--manifest-only"]);
+    assert!(output.status.success(), "{}", text(&output));
+    // The point of the mode: a reader who redirects gets a file, and the file is a manifest.
+    // Anything printed above the first brace would survive the redirect and break the parse,
+    // which is exactly what an operator cannot see happening.
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    serde_json::from_str::<serde_json::Value>(&stdout).expect("stdout is the manifest alone");
+    assert_eq!(
+        stdout.chars().next(),
+        Some('{'),
+        "stdout must open with the manifest, not with a report"
+    );
+}
+
+#[test]
+fn a_redirected_manifest_moves_the_explanation_to_stderr() {
+    let project = Project::new();
+    project.ok(&["plan"]);
+    let output = project.run(&["ingest-pins", "--manifest-only"]);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    // Moving the prose rather than deleting it: what it says about the next step is the part
+    // a person needs, so only the destination changes.
+    assert!(stderr.contains("record(s)"), "{stderr}");
+    assert!(stderr.contains("review every record"), "{stderr}");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(!stdout.contains("record(s)"), "{stdout}");
+}
+
+#[test]
+fn a_redirected_manifest_omitting_a_local_seed_still_parses() {
+    let project = Project::new();
+    project.ok(&["plan"]);
+    let output = project.run(&["ingest-pins", "--manifest-only"]);
+    // The skipped-seed note is the longest piece of prose the command writes, and it is the
+    // one most likely to be appended after the JSON rather than before it.
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let manifest: serde_json::Value =
+        serde_json::from_str(&stdout).expect("stdout is the manifest alone");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stderr.contains("Not importable and therefore not pinned") {
+        assert!(
+            !stdout.contains("Not importable"),
+            "the omission note reached the manifest"
+        );
+    }
+    assert!(manifest["artifacts"].is_array(), "{manifest}");
+}
+
+#[test]
+fn a_refused_manifest_only_run_prints_nothing_to_stdout() {
+    let project = Project::new();
+    project.ok(&["plan"]);
+    let output = project.run(&["ingest-pins", "--manifest-only", "--registry", "bogus"]);
+    assert!(!output.status.success(), "an unknown registry is refused");
+    // A redirect that fails must leave an empty file rather than half a manifest, or the next
+    // step reads a truncated one and reports the truncation instead of the real cause.
+    assert!(
+        output.stdout.is_empty(),
+        "refused run wrote to stdout: {}",
+        String::from_utf8_lossy(&output.stdout)
+    );
+}

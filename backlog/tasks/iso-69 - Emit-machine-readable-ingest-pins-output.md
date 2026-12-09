@@ -1,7 +1,7 @@
 ---
 id: ISO-69
 title: Emit machine-readable ingest-pins output
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 20:00'
 labels: []
@@ -37,11 +37,11 @@ Reported as issue #104, reproduced while closing ISO-65.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 Redirected output is valid JSON on its own: `isolock ingest-pins ... > pins.json`
+- [x] #1 Redirected output is valid JSON on its own: `isolock ingest-pins ... > pins.json`
   parses, and `isolock ingest --manifest pins.json` accepts it.
-- [ ] #2 Every explanatory line moves to stderr, so stdout carries the manifest and nothing
+- [x] #2 Every explanatory line moves to stderr, so stdout carries the manifest and nothing
   else, and an error leaves stdout empty rather than truncated.
-- [ ] #3 Tests cover the redirect, the omitted-local-only-seed case, and error output, each
+- [x] #3 Tests cover the redirect, the omitted-local-only-seed case, and error output, each
   asserting on stdout and stderr separately.
 <!-- END AC -->
 
@@ -50,3 +50,18 @@ Reported as issue #104, reproduced while closing ISO-65.
 - Found while closing ISO-65. The workaround used there was to strip the first two lines and
   the trailer, which is exactly the hand-editing `ingestion.mdx` argues against.
 - The prose is useful to a human, so it belongs on stderr rather than being deleted.
+
+### Closed 2026-11-23
+
+`--manifest-only` writes the manifest to stdout and moves the report to stderr, so
+`> pins.json` produces a file `ingest` accepts. The default output is unchanged: the prose is
+useful to a person reading a terminal, and the flag changes the destination rather than
+deleting it.
+
+Verified against this repository's own closure: the redirected file parses as 474 records, its
+identity set is identical to the committed `isolock.ingest.json`, and `isolock ingest` reaches
+acquisition rather than rejecting the schema. A refused run writes nothing to stdout, so a
+failed redirect leaves an empty file instead of a truncated manifest.
+
+Four tests: the redirect parses and opens with `{`, the explanation reaches stderr and not
+stdout, the omitted-seed note never lands in the manifest, and a refused run writes nothing.

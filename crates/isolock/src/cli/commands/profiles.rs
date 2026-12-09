@@ -43,6 +43,15 @@ pub struct IngestPins {
     /// this is for the reviewed-original route. A dispatch that downloads would refuse them.
     #[clifacet(long)]
     pub(crate) inputs: bool,
+    /// Write only the manifest to stdout, so `> pins.json` produces a file `ingest` accepts.
+    ///
+    /// The report is genuinely useful to a person reading a terminal, and it is genuinely
+    /// ruinous to a redirect: a heading and a footer around the JSON make the file invalid,
+    /// and the reader who has already redirected does not see the tool complain. The prose
+    /// moves to stderr rather than being deleted, because the destination differs, not the
+    /// information in it.
+    #[clifacet(long)]
+    pub(crate) manifest_only: bool,
 }
 
 #[clifacet::group]
