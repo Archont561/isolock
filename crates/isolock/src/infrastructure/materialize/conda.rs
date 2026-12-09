@@ -173,7 +173,7 @@ fn materialization_failure(
 /// `Pixi` writes its failure summary last, so the tail is the useful part and the earlier
 /// progress lines are not. A line longer than a terminal is a serialized payload rather than
 /// a reason, and repeating it would bury the verdict.
-fn childs_reason<'a>(output: &'a ProcessOutput) -> Option<&'a str> {
+fn childs_reason(output: &ProcessOutput) -> Option<&str> {
     output
         .stderr
         .split(|byte| *byte == b'\n')
