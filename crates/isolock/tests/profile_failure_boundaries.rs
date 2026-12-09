@@ -374,3 +374,40 @@ fn alternate_cargo_registries_are_replaced_by_the_same_verified_offline_vendor_s
         .unwrap();
     assert_eq!(replacement["replace-with"].as_str(), Some("isolock-vendor"));
 }
+
+#[test]
+fn a_pixi_install_failure_repeats_the_childs_reason_instead_of_a_bare_verdict() {
+    // A failing `pixi install` is the one place a restore loses its explanation: the child is
+    // the only thing that knows why, and `conda.rs` used to discard its streams. The fixture
+    // seed is a shell script, so the reason can be chosen exactly. The test volume is roomy,
+    // so the disk branch is not taken here and the child keeps the last word -- which is the
+    // property that proves the streams are no longer discarded.
+    let mut project = Fixture::new();
+    let seed = project.tool(
+        "pixi-seed",
+        "pixi",
+        b"#!/bin/sh\necho 'x failed to link libz' >&2\nexit 1\n",
+        ArchiveFormat::Raw,
+    );
+    project
+        .profiles
+        .get_mut(RUST_PROFILE)
+        .unwrap()
+        .seeds
+        .insert("pixi".into(), seed);
+    project.write_config(None);
+    project.plan(RUST_PROFILE);
+    failure(
+        &project,
+        &[
+            "sync",
+            "--profile",
+            RUST_PROFILE,
+            "--platform",
+            PLATFORM,
+            "--locked",
+            "--offline",
+        ],
+        "locked offline Pixi materialization failed: x failed to link libz",
+    );
+}

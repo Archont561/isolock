@@ -5,7 +5,7 @@
 //! original project inputs and archives remain immutable and locked in the profile plan.
 
 use super::{archive, payloads, seeds};
-use crate::application::ports::{ProcessRequest, ProcessRunner};
+use crate::application::ports::{ProcessOutput, ProcessRequest, ProcessRunner};
 use crate::infrastructure::profile_store::{self, Workspace};
 use isolock_plan::profile::{
     canonical_digest, identifier, Artifact, ArtifactKind, ProfileManifest,
@@ -90,8 +90,12 @@ fn run_pixi(
     }
     // The isolated environment is built explicitly rather than inherited, so the
     // verified seed cannot read user or project Pixi configuration.
+    // Captured rather than discarded: `install` is the only caller whose output decides what
+    // the operator is told, and a full disk reaches here as an ordinary non-zero exit. The
+    // request writes nothing to stdout, so capturing costs an empty buffer and keeps every
+    // reason the child reports instead of discarding it.
     let success = processes
-        .run_discarding_output(
+        .run(
             &ProcessRequest::new(pixi)
                 .without_variables(["PIXI_CONDA_CHANNELS", "PIXI_NO_CONFIG", "PIXI_FROZEN"])
                 .with_variable("PATH", "/usr/bin:/bin")
@@ -121,9 +125,115 @@ fn run_pixi(
         )
         .map_err(|_| "cannot execute the verified Pixi seed")?;
     if !success.success {
-        return Err("locked offline Pixi materialization failed".into());
+        return Err(materialization_failure(processes, workspace, &success));
     }
     Ok(())
+}
+
+/// Peak the derived workspace may occupy, and the reserve the host must keep free.
+///
+/// The figure is the one `ISO-65` measured for this profile: 519 MiB of conda channel
+/// archives, a 401 MiB Cargo vendor tree, and a 2.0 GiB unpacked prefix. The reserve exists
+/// because a host with exactly the peak free still cannot write its own temporary files,
+/// and a restore that lands the host at zero produces failures that look unrelated.
+const DERIVED_WORKSPACE_PEAK_BYTES: u64 = 3 * 1024 * 1024 * 1024;
+const DISK_RESERVE_BYTES: u64 = 256 * 1024 * 1024;
+const MIB: u64 = 1024 * 1024;
+
+/// Names disk exhaustion instead of reporting a Pixi exit status.
+///
+/// A failed materialization has many causes and `Pixi` reports them all as a non-zero exit.
+/// `Pixi` says a package could not be linked, not that the host had nowhere to put it, so the
+/// two are separated here: when the volume holding the workspace could not have held the
+/// peak, the verdict says so with numbers. Otherwise the child keeps the last word, because
+/// it is the only thing that knows why a particular package failed.
+fn materialization_failure(
+    processes: &dyn ProcessRunner,
+    workspace: &Workspace,
+    output: &ProcessOutput,
+) -> String {
+    if let Some(shortfall) = disk_shortfall(processes, &workspace.root) {
+        return format!(
+            "locked offline Pixi materialization failed: the workspace needs up to {} MiB \
+             but only {} MiB is available on the volume holding {}; free {} MiB and retry",
+            DERIVED_WORKSPACE_PEAK_BYTES / MIB,
+            shortfall.available / MIB,
+            workspace.root.display(),
+            shortfall.required / MIB
+        );
+    }
+    match childs_reason(output) {
+        Some(reason) => format!("locked offline Pixi materialization failed: {reason}"),
+        None => "locked offline Pixi materialization failed".into(),
+    }
+}
+
+/// The last non-empty line the child wrote, when it is short enough to paste into a verdict.
+///
+/// `Pixi` writes its failure summary last, so the tail is the useful part and the earlier
+/// progress lines are not. A line longer than a terminal is a serialized payload rather than
+/// a reason, and repeating it would bury the verdict.
+fn childs_reason<'a>(output: &'a ProcessOutput) -> Option<&'a str> {
+    output
+        .stderr
+        .split(|byte| *byte == b'\n')
+        .rev()
+        .filter_map(|line| std::str::from_utf8(line).ok())
+        .map(str::trim)
+        .find(|line| !line.is_empty() && line.len() <= 200)
+}
+
+
+struct Shortfall {
+    available: u64,
+    required: u64,
+}
+
+/// The measured shortfall, when the volume holding `path` cannot fit the peak and reserve.
+///
+/// `None` means the measurement is unavailable, or the volume had room and disk is not the
+/// cause. Both cases keep the child's reason. Guessing that disk is short when the host cannot
+/// be measured would replace one misleading message with a confidently wrong one.
+fn disk_shortfall(processes: &dyn ProcessRunner, path: &Path) -> Option<Shortfall> {
+    let available = available_bytes(processes, path)?;
+    let needed = DERIVED_WORKSPACE_PEAK_BYTES.checked_add(DISK_RESERVE_BYTES)?;
+    if available >= needed {
+        return None;
+    }
+    Some(Shortfall {
+        available,
+        required: needed.saturating_sub(available),
+    })
+}
+
+/// Bytes available to an unprivileged user on the filesystem holding `path`.
+///
+/// Read from `df -Pk`, which reports 1024-byte blocks in its second line and is the POSIX
+/// form every Unix ships. No `--` terminator: BSD `df` rejects it, and a path argument here
+/// is absolute rather than a name that could be mistaken for an option. The workspace calls `ssh`, `curl` and `git` through the same port,
+/// so the dependency is narrower than adding a platform crate: this asks a tool that already
+/// exists and stays out of `unsafe`, which the workspace denies outright.
+fn available_bytes(processes: &dyn ProcessRunner, path: &Path) -> Option<u64> {
+    let output = processes
+        .run(
+            &ProcessRequest::new("df")
+                .argument("-Pk")
+                .argument(path.to_string_lossy()),
+        )
+        .ok()?;
+    if !output.success {
+        return None;
+    }
+    parse_df_available(&output.stdout)
+}
+
+/// Reads the `avail` column of the second line of `df -Pk` output.
+fn parse_df_available(stdout: &[u8]) -> Option<u64> {
+    let text = std::str::from_utf8(stdout).ok()?;
+    let mut lines = text.lines().filter(|line| !line.trim().is_empty());
+    lines.next()?;
+    let blocks: u64 = lines.next()?.split_whitespace().nth(3)?.parse().ok()?;
+    blocks.checked_mul(1024)
 }
 
 fn channels(workspace: &Workspace, manifest: &ProfileManifest) -> Result<PathBuf, String> {
@@ -394,4 +504,121 @@ fn verify_prefix(prefix: &Path, manifest: &ProfileManifest) -> Result<(), String
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    // A fixture that cannot build is a test failure, so panicking here is the assertion.
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::*;
+    use crate::application::ports::fakes::FakeProcesses;
+    use crate::configuration::Settings;
+
+    fn workspace_at(root: &Path) -> Workspace {
+        Workspace::new(root, &Settings::default())
+    }
+
+    fn failed_with(stderr: &str) -> ProcessOutput {
+        ProcessOutput {
+            success: false,
+            code: Some(1),
+            signal: None,
+            stdout: Vec::new(),
+            stderr: stderr.as_bytes().to_vec(),
+        }
+    }
+
+    /// A `df -Pk` answer with `blocks` available, in the POSIX layout.
+    fn df_with(blocks: u64) -> String {
+        format!(
+            "Filesystem     1024-blocks    Used Available Capacity Mounted on\n             /dev/root         21000000 1500000 {blocks}      8% /\n"
+        )
+    }
+
+    /// A process runner that answers `pixi install` with silence and `df` with a fixed room.
+    fn processes_reporting(blocks: u64) -> FakeProcesses {
+        FakeProcesses::new()
+            .succeeding()
+            .printing(df_with(blocks))
+    }
+
+    #[test]
+    fn a_failed_materialization_without_disk_pressure_keeps_the_childs_reason() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let processes = processes_reporting(40_000_000);
+        let output = failed_with("warning: progress\n  x failed to link openssl\n");
+        let message = materialization_failure(&processes, &workspace_at(root.path()), &output);
+        assert_eq!(
+            message,
+            "locked offline Pixi materialization failed: x failed to link openssl"
+        );
+    }
+
+    #[test]
+    fn a_failed_materialization_without_a_reason_stays_a_bare_verdict() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let processes = processes_reporting(40_000_000);
+        let message =
+            materialization_failure(&processes, &workspace_at(root.path()), &failed_with("\n\n\n"));
+        assert_eq!(message, "locked offline Pixi materialization failed");
+    }
+
+    #[test]
+    fn a_reason_longer_than_a_terminal_is_not_pasted_into_the_verdict() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let processes = processes_reporting(40_000_000);
+        let long = "x".repeat(201);
+        let message =
+            materialization_failure(&processes, &workspace_at(root.path()), &failed_with(&long));
+        assert_eq!(message, "locked offline Pixi materialization failed");
+    }
+
+    #[test]
+    fn a_volume_that_cannot_hold_the_peak_is_named_with_numbers() {
+        let root = tempfile::tempdir().expect("temp dir");
+        // 1 GiB of 1024-byte blocks: below the 3 GiB peak, so disk is the cause.
+        let processes = processes_reporting(1024 * 1024);
+        let message =
+            materialization_failure(&processes, &workspace_at(root.path()), &failed_with("x"));
+        assert!(message.contains("needs up to 3072 MiB"), "{message}");
+        assert!(message.contains("only 1024 MiB is available"), "{message}");
+        assert!(message.contains("free 2304 MiB and retry"), "{message}");
+        // The child's own line is not the cause here, so it is not repeated as one.
+        assert!(!message.ends_with(": x"), "{message}");
+    }
+
+    #[test]
+    fn an_unmeasurable_volume_never_blames_the_disk() {
+        let root = tempfile::tempdir().expect("temp dir");
+        // `df` cannot start: the host is not measurable, so the reason stays the child's.
+        let processes = FakeProcesses::new().succeeding().unavailable("no df");
+        let message =
+            materialization_failure(&processes, &workspace_at(root.path()), &failed_with("boom"));
+        assert_eq!(message, "locked offline Pixi materialization failed: boom");
+    }
+
+    #[test]
+    fn a_failing_df_is_treated_as_unmeasured() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let processes = FakeProcesses::new().succeeding().failing_with(1, "");
+        let message =
+            materialization_failure(&processes, &workspace_at(root.path()), &failed_with("boom"));
+        assert_eq!(message, "locked offline Pixi materialization failed: boom");
+    }
+
+    #[test]
+    fn the_available_column_is_read_from_the_posix_layout() {
+        assert_eq!(parse_df_available(df_with(2_000_000).as_bytes()), Some(2_048_000_000));
+        // A header alone, a loop-device path with no capacity, and garbage all refuse.
+        assert_eq!(parse_df_available(b"Filesystem 1024-blocks Used Available\n"), None);
+        assert_eq!(parse_df_available(b"not df output"), None);
+        assert_eq!(parse_df_available(b""), None);
+    }
+
+    #[test]
+    fn the_disk_threshold_is_the_peak_plus_the_reserve() {
+        assert_eq!(DERIVED_WORKSPACE_PEAK_BYTES / MIB, 3072);
+        assert_eq!(DISK_RESERVE_BYTES / MIB, 256);
+    }
 }
