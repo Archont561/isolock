@@ -49,6 +49,8 @@ backlog/
 | **m-9** | Adoption Ergonomics and Remaining Git Dependency Gaps | `ISO-30` through `ISO-36` | Complete |
 | **m-10** | Structural Clarity and Error Typing | `ISO-37` through `ISO-45` | Complete |
 | **m-11** | The Restore Loop Closes | `ISO-46` through `ISO-50` | To Do |
+| **m-13** | The Loop an Operator Can Actually Walk | `ISO-58` through `ISO-60`, `ISO-65` | Done |
+| **m-14** | Field Reports Against 0.2.0 | `ISO-69` through `ISO-74` | To Do |
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
