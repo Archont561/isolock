@@ -15,6 +15,6 @@ jobs:
       - name: Restore reviewed developer tooling from CAS
         run: bash scripts/restore.sh
       - name: Diagnose quality gates
-        run: .pixi/tools/linux-64/pixi run --as-is --offline tools diagnostic capture quality tools quality all
+        run: .pixi/tools/linux-64/pixi run --as-is --offline tools diagnostic capture quality -- sh tools/run quality all
       - name: Diagnose coverage
-        run: .pixi/tools/linux-64/pixi run --as-is --offline tools diagnostic capture coverage tools test coverage
+        run: .pixi/tools/linux-64/pixi run --as-is --offline tools diagnostic capture coverage -- sh tools/run test coverage
