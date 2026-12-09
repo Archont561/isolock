@@ -43,6 +43,13 @@ different amounts.
   and for a named environment, rather than asserting on a variable the activator set.
 <!-- END AC -->
 
+## Decision
+
+`decision-12` answers AC-1: Isolock activation is its own contract, and a restored prefix is
+not required to satisfy Pixi's environment identity. The reason is recorded there, together
+with what a restore actually produces — launchers rather than packages — which is why the
+reported error is not the one the report assumes.
+
 ## Notes
 
 - This is the pair that decides whether "restored" means "usable". It is the most

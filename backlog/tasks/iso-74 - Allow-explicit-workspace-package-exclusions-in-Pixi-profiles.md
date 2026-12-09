@@ -37,6 +37,12 @@ Reported as issue #98.
 - [ ] #3 Without the declaration the current refusal stands, unchanged.
 <!-- END AC -->
 
+## Decision
+
+`decision-13` answers AC-1: an explicit, per-profile declaration naming the omitted workspace
+packages, and no relaxation without it. A declaration that names packages is falsifiable; a
+boolean is not.
+
 ## Notes
 
 - Do not silently treat a source checkout as a verified artifact. The report draws that

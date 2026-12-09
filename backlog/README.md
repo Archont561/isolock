@@ -27,7 +27,7 @@ backlog/
 ├── docs/                      # Architectural documentation
 │   └── doc-1 through doc-9
 ├── decisions/                 # Architecture Decision Records (ADRs)
-│   └── decision-1 through decision-8
+│   └── decision-1 through decision-13
 └── features/                  # Executed contracts and tagged deferred specifications
 ```
 
@@ -117,6 +117,11 @@ project lockfiles.
 - **[decision-6: Profile-Scoped Materialization and Seed Tools](decisions/decision-6%20-%20Profile-scoped-materialization-and-seed-tools.md)**
 - **[decision-7: Typed Layered Configuration with Figment](decisions/decision-7%20-%20Typed-layered-configuration-with-figment.md)**
 - **[decision-8: 0.1 Release Scope Review](decisions/decision-8%20-%200.1-release-scope-review.md)**
+- **[decision-9: Infer Selectors but Never Publish by Inference](decisions/decision-9%20-%20Infer-selectors-but-never-publish-by-inference.md)**
+- **[decision-10: Seed Sources Are Layered, and Only Published Bytes Provision](decisions/decision-10%20-%20Seed-sources-are-layered-and-only-published-bytes-provision.md)**
+- **[decision-11: Publish a Seed Before the Plan That Names It](decisions/decision-11%20-%20Publish-a-seed-before-the-plan-that-names-it.md)**
+- **[decision-12: Isolock Activation Is Not Pixi Activation](decisions/decision-12%20-%20Isolock-activation-is-not-Pixi-activation.md)**
+- **[decision-13: A Locked Pixi Profile May Exclude a Declared Workspace Package](decisions/decision-13%20-%20A-locked-Pixi-profile-may-exclude-a-declared-workspace-package.md)**
 
 ---
 
