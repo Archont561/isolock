@@ -1513,7 +1513,7 @@ checksum = "a6cb138bb79a146c1bd460005623e142ef0181e3d0219cb493e02f7d08a35695"
 
 [[package]]
 name = "isolock"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "clap",
@@ -1538,7 +1538,7 @@ dependencies = [
 
 [[package]]
 name = "isolock-cas"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "hex",
  "proptest",
@@ -1553,7 +1553,7 @@ dependencies = [
 
 [[package]]
 name = "isolock-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "proptest",
  "rstest",
@@ -1564,7 +1564,7 @@ dependencies = [
 
 [[package]]
 name = "isolock-plan"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "cargo-lock",
  "chaste",
@@ -1583,7 +1583,7 @@ dependencies = [
 
 [[package]]
 name = "isolock-proxy"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "brotli",
