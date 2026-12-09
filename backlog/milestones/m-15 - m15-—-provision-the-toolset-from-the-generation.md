@@ -1,0 +1,70 @@
+---
+id: m-15
+title: "M15 - Provision the toolset from the generation"
+status: To Do
+---
+
+## Purpose
+
+Every CI gate in this repository is provisioned by `pixi-sandbox`, a single-maintainer
+third-party binary pinned at `0.9.0`. Ten workflow steps start with `bash scripts/restore.sh`,
+and twenty more run `.pixi/tools/<platform>/pixi run --as-is --offline …`. The execution half
+is already pixi's; what the sandbox supplies is the restore path.
+
+That is the product's own claim, turned inward. Isolock says a project should restore a
+reviewed toolset from a published generation rather than fetch a host binary. This repository
+does the opposite in its own gates, and it cannot stop until a restored profile provides the
+layout those call sites assume.
+
+The other two tasks are the same question seen from the consumer's side: a committed seed
+manifest so the shell bootstrap runs at all, and a seal that survives an honest toolchain run
+in the prefix. Each was found while walking the loop this project documents, and none of them
+is a defect in a mechanism so much as a gap between the mechanism and how it gets used.
+
+## Exit criteria
+
+- [ ] A restored profile provides `.pixi/tools/<platform>/pixi` and `.pixi/envs/default`, so
+  the existing call sites work with no edit to their invocation.
+- [ ] No CI gate depends on `pixi-sandbox`, and deleting its workflow, manifest, and commands
+  leaves no dangling reference in the rules that name them.
+- [ ] A project that follows the documented bootstrap can run it from its own committed files.
+- [ ] A restored profile that has had a real toolchain run inside it can be restored again
+  without deleting its prefix, and a tampered file still fails the seal.
+
+## Scope boundaries
+
+Not a workflow generator. ISO-9 decided the workflow is documented rather than generated, and
+this milestone does not revisit that.
+
+Not a new provisioning mechanism. ISO-66 publishes `platform-tools` into the generation that
+`decision-10` already describes; the rule exists, and what is missing is the plumbing that
+materializes one.
+
+Not a relaxation of the seal. ISO-75 must distinguish a file a tool owns from a file that was
+changed, and a policy that accepts any new file is not a seal at all.
+
+Not a second remote or a second seed channel. `storage.source` stays singular.
+
+## Tasks
+
+- **ISO-66**: Publish platform-tools so bootstrap needs no host binary - To Do.
+- **ISO-67**: Commit the seed manifest so the shell bootstrap can run at all - To Do.
+- **ISO-68**: Retire pixi-sandbox once a profile provides the developer toolset - To Do.
+- **ISO-75**: Keep a restored profile reusable after a real toolchain runs in it - To Do.
+
+## Status
+
+**Open.** Registered 2026-11-23, carrying forward three tasks from m-13 and adding one found
+while implementing ISO-73.
+
+The carry-forward is a correction rather than a new direction. m-13 was closed with its front
+matter set to `Done` while three of its tasks were still open and none of them appeared in its
+task list — the exact condition its own exit criterion forbids. Its exit criteria are about
+the publish loop, and all of them were met; these three are provisioning work that the closure
+did not cover. Recording them here rather than reopening m-13 keeps a closed milestone closed
+without losing the work.
+
+Ordering is by dependency rather than by number. ISO-66 lands the layout the call sites
+assume; ISO-67 is independent and can go in parallel; ISO-68 removes the sandbox and cannot
+precede ISO-66, because until a profile provisions its own toolset the sandbox is the only
+restore path that works. ISO-75 is independent of all three, which is why it can go first.

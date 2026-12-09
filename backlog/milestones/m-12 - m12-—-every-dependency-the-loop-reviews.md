@@ -43,7 +43,10 @@ own output.
 
 ## Status
 
-**Open.** Registered 2026-12-07, after the publishing investigation showed three gaps between
+**Superseded by `## Closing` below, which is dated and is the record.** This section was
+written while the milestone was open and is kept because what it predicted is the reason the
+work landed in the order it did; read the closing section for the outcome. Registered
+2026-12-07, after the publishing investigation showed three gaps between
 the loop working on a declared profile and the loop publishing everything a profile needs.
 
 ISO-51 closes the first gap: the derivation step. The other two are publication concerns, and

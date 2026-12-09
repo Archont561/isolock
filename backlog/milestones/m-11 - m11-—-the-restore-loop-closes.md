@@ -1,7 +1,7 @@
 ---
 id: m-11
 title: "M11 - The restore loop closes"
-status: To Do
+status: Done
 ---
 
 ## Purpose
@@ -28,15 +28,15 @@ but not built (ISO-50).
 
 ## Exit criteria
 
-- [ ] In an empty Git repository, the documented loop runs to completion without hand-editing a
+- [x] In an empty Git repository, the documented loop runs to completion without hand-editing a
   generated file or a configuration value.
-- [ ] The bootstrap script a project generates fetches the generation that project is locked to,
+- [x] The bootstrap script a project generates fetches the generation that project is locked to,
   proven against a storage remote that contains only that generation.
-- [ ] A seed pin can be derived for a supported platform by a command, rather than transcribed by
+- [x] A seed pin can be derived for a supported platform by a command, rather than transcribed by
   hand, and the derived pin validates.
-- [ ] A command with exactly one profile declared does not require `--profile`, and a command with
+- [x] A command with exactly one profile declared does not require `--profile`, and a command with
   several declared fails by naming the candidates.
-- [ ] Every task in this milestone is either Done or explicitly carried forward with its reason
+- [x] Every task in this milestone is either Done or explicitly carried forward with its reason
   recorded; no task is left in a closed milestone unmentioned.
 
 The first criterion is the milestone's real test. Ticking tasks does not satisfy it, and satisfying

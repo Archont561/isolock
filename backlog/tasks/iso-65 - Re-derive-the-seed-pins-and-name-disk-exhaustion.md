@@ -155,5 +155,10 @@ Space is read from `df -Pk` rather than `statvfs`, because the workspace denies
 `unsafe_code` outright and `statvfs` needs it. An unmeasurable volume is never blamed: if
 `df` cannot start, fails, or prints something unrecognizable, the child keeps the last word.
 
-AC-1 and AC-3 remain open and both depend on a release that ships the musl seed. Their
-acceptance cannot be demonstrated before one exists, and nothing here changes that.
+**This paragraph is superseded.** It was written when AC-1 and AC-3 were still open on a
+release that had not happened; both are checked above and the pin is applied. `isolock.toml`
+names `v0.2.0` at `69b19a3a…`, the committed plan carries that record at 474 artifacts, and
+the seed is a static musl build with no ELF interpreter, so it runs on glibc 2.36 where the
+`0.1.0` seed failed at its 2.39 floor. Left in place rather than deleted, because the reason
+the pin could not move first is what made ISO-66 and ISO-67 look blocked for as long as they
+did.
