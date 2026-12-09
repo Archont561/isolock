@@ -292,6 +292,90 @@ impl Fixture {
             entry: None,
         }
     }
+    /// A Pixi environment whose Python comes from Conda and which pins no PyPI wheel.
+    ///
+    /// The shape ISO-70 reported: a complete profile whose packages all arrive through the
+    /// Conda solve, so the only way to get a wheelhouse is to invent one.
+    pub fn conda_python(&mut self, profile: &str) {
+        self.conda_python_shape(profile, &[])
+    }
+
+    /// Two Python profiles that differ only in whether they pin a PyPI wheel, so a test can
+    /// assert one shape is not solved by breaking the other.
+    pub fn conda_python_shapes(&mut self) {
+        self.conda_python("python-conda");
+        self.conda_python_with_wheel("python-conda-with-wheel");
+    }
+
+    /// The same Conda Python shape plus the reviewed PyPI wheel from the shared catalog.
+    pub fn conda_python_with_wheel(&mut self, profile: &str) {
+        let (name, version) = (
+            self.catalog[0].name.clone(),
+            self.catalog[0].version.clone(),
+        );
+        self.conda_python_shape(profile, &[name, version]);
+    }
+
+    #[allow(clippy::too_many_lines)] // Deriving a Pixi workspace is inherently a long fixture.
+    fn conda_python_shape(&mut self, profile: &str, package: &[String]) {
+        let source = "https://channel.invalid/selected";
+        let python = self.blobs["conda-python"].as_slice();
+        let python_digest = Sha256Digest::from_bytes(python);
+        let url = format!("{source}/linux-64/python-1.0.0-0.tar.bz2");
+        let mut lock = String::from("version: 6\nenvironments:\n");
+        let _ = writeln!(
+            lock,
+            "  python:\n    channels:\n    - url: {source}/\n    packages:\n      linux-64:\n      - conda: {url}"
+        );
+        lock.push_str("packages:\n");
+        let _ = writeln!(
+            lock,
+            "- conda: {url}\n  sha256: {}\n  size: {}",
+            python_digest.as_str(),
+            python.len()
+        );
+        fs::write(self.root.join("python-pixi.lock"), lock).unwrap();
+        fs::write(
+            self.root.join("python-pixi.toml"),
+            format!(
+                "[workspace]\nname=\"fixture\"\nchannels=[\"{source}\"]\nplatforms=[\"linux-64\"]\n[feature.python.dependencies]\npython=\"==1.0.0\"\n[environments]\npython=[\"python\"]\n"
+            ),
+        )
+        .unwrap();
+        let record = serde_json::json!({"name": "python", "version": "1.0.0", "build": "0", "sha256": python_digest});
+        // The restore the fixture performs is real in the two respects the test reads: the
+        // interpreter in the prefix is the executable that runs, and `conda-meta` records the
+        // locked package so `verify_prefix` matches it. What is stubbed is the network, which
+        // is the point — the child refuses any derived lock that still names the upstream.
+        let fake_pixi = format!(
+            "#!/bin/sh\nset -eu\n[ \"$1\" = install ] || exit 41\nshift\nenv= manifest= locked= offline=\nwhile [ \"$#\" -gt 0 ]; do case \"$1\" in --environment) shift; env=$1;; --manifest-path) shift; manifest=$1;; --config-file) shift;; --locked) locked=1;; --offline) offline=1;; *) exit 42;; esac; shift; done\n[ \"$env/$locked/$offline\" = python/1/1 ] || exit 43\nbase=$(dirname \"$manifest\")\ngrep -q file:// \"$base/pixi.lock\" || exit 44\n! grep -q channel.invalid \"$base/pixi.lock\" || exit 45\nmkdir -p \"$base/.pixi/envs/python/bin\" \"$base/.pixi/envs/python/lib\" \"$base/.pixi/envs/python/conda-meta\"\nprintf '%s\n' '{record}' > \"$base/.pixi/envs/python/conda-meta/python.json\"\ncat > \"$base/.pixi/envs/python/bin/python\" <<'PY'\n#!/bin/sh\nprintf 'conda python fixture %s\n' \"$*\"\nPY\nprintf 'conda package marker\n' > \"$base/.pixi/envs/python/lib/conda-marker.txt\"\nchmod +x \"$base/.pixi/envs/python/bin/python\"\n"
+        );
+        let pixi_seed = self.tool(
+            "python-pixi-seed",
+            "pixi",
+            fake_pixi.as_bytes(),
+            ArchiveFormat::Raw,
+        );
+        let isolock_seed = self.profiles[RUST_PROFILE].seeds["isolock"].clone();
+        self.profiles.insert(
+            profile.into(),
+            Profile {
+                provider: Provider::Pixi,
+                platforms: vec![PLATFORM.into()],
+                environment: Some("python".into()),
+                pixi_lock: Some("python-pixi.lock".into()),
+                pixi_manifest: Some("python-pixi.toml".into()),
+                seeds: BTreeMap::from([
+                    ("isolock".into(), isolock_seed),
+                    ("pixi".into(), pixi_seed),
+                ]),
+                pypi_lock: (!package.is_empty()).then(|| "requirements.lock".to_owned()),
+                catalog: (!package.is_empty()).then(|| "catalog.json".to_owned()),
+                ..Profile::default()
+            },
+        );
+    }
+
     pub fn write_catalog(&self) {
         fs::write(
             self.root.join("catalog.json"),

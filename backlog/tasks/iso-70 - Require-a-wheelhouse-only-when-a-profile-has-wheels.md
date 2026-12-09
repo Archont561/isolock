@@ -1,7 +1,7 @@
 ---
 id: ISO-70
 title: Require a wheelhouse only when a profile has wheels
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 20:00'
 labels: []
@@ -30,11 +30,11 @@ Reported as issue #102.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 A profile with Conda Python and no PyPI artifacts materializes without a wheelhouse,
+- [x] #1 A profile with Conda Python and no PyPI artifacts materializes without a wheelhouse,
   and its Python and pinned Conda packages run.
-- [ ] #2 A profile that does hold wheels still requires the wheelhouse, so the relaxation
+- [x] #2 A profile that does hold wheels still requires the wheelhouse, so the relaxation
   cannot silently skip installation for a profile that needs it.
-- [ ] #3 A cold-cache integration test covers both shapes and fetches nothing upstream
+- [x] #3 A cold-cache integration test covers both shapes and fetches nothing upstream
   during offline materialization.
 <!-- END AC -->
 
@@ -44,3 +44,18 @@ Reported as issue #102.
   `pip install` from the wheelhouse possible later. The defect is requiring the wheelhouse to
   build it, not building it.
 - `profiles.mdx` should state which of the two shapes gets a pip launcher.
+
+## Closure
+
+`python_bins` now returns before writing `bin/pip` when `derived.wheels` is `None`, so a
+profile with no PyPI closure no longer demands a wheelhouse. The wheelhouse is still
+required whenever wheels exist, which is the case that can silently skip an install.
+
+- `launchers.rs` carries the early return; `payloads::wheels` already returned `None` for
+  exactly the Conda-only shape, so no new decision was introduced.
+- `crates/isolock/tests/conda_python.rs` plans and syncs both shapes through the CLI with
+  `--offline`, and asserts the restored interpreter runs. Reverting the fix makes the
+  wheel-less shape fail with the reported `Python profiles require a locked wheelhouse`.
+- Two unit tests in `materialize/mod.rs` cover the launcher choice directly, using a
+  fixture derived from this repository's own plan rather than a hand-copied subset.
+- `profiles.mdx` records which shape gets a `pip` launcher.

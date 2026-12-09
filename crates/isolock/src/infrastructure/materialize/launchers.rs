@@ -170,7 +170,14 @@ fn python_bins(
     }
     let python = executable(python, "python")?;
     seeds::launcher(&stage.join("bin/python"), &python, environment)?;
-    let script = format!("#!/bin/sh\ncase \"${{1:-}}\" in\n --version) exec {} -I -m pip --version ;;\n install) [ \"$#\" -eq 1 ] || {{ echo 'isolock pip: install consumes the locked requirements only' >&2; exit 1; }} ;;\n *) echo 'isolock pip: use install (no extra arguments) or --version' >&2; exit 1 ;;\nesac\nexec {} -I -m pip --isolated install --no-index --no-deps --require-hashes --no-compile --find-links {} --target {} -r {}\n", payloads::quote(&python), payloads::quote(&python), payloads::quote(derived.wheels.as_deref().ok_or("Python profiles require a locked wheelhouse")?), payloads::quote(&workspace.root.join(".isolock/python-sites").join(manifest.digest()?.as_str())), payloads::quote(&destination.join("requirements.txt")));
+    // A Conda Python with no wheel closure is a complete profile: its packages come from the
+    // Conda solve, and pip has nothing of ours to install. Writing the install launcher anyway
+    // made such a profile demand a wheelhouse it never asked for, and materialization failed
+    // with a message naming a directory the profile had no reason to have.
+    let Some(wheels) = derived.wheels.as_deref() else {
+        return Ok(());
+    };
+    let script = format!("#!/bin/sh\ncase \"${{1:-}}\" in\n --version) exec {} -I -m pip --version ;;\n install) [ \"$#\" -eq 1 ] || {{ echo 'isolock pip: install consumes the locked requirements only' >&2; exit 1; }} ;;\n *) echo 'isolock pip: use install (no extra arguments) or --version' >&2; exit 1 ;;\nesac\nexec {} -I -m pip --isolated install --no-index --no-deps --require-hashes --no-compile --find-links {} --target {} -r {}\n", payloads::quote(&python), payloads::quote(&python), payloads::quote(wheels), payloads::quote(&workspace.root.join(".isolock/python-sites").join(manifest.digest()?.as_str())), payloads::quote(&destination.join("requirements.txt")));
     script_file(&stage.join("bin/pip"), &script)?;
     let requirements = manifest
         .artifacts

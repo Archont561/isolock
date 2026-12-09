@@ -385,11 +385,18 @@ It is not the new profile/seed protocol.
   The shared key includes lock digest, Cargo version, target, features, all-features policy,
   and derivation schema. Profile launchers select that vendor source and offline Cargo
   home. Identical derivations can be shared between Pixi and standalone Rust.
-- **Python:** a sealed wheelhouse and hashed requirements accompany Python/pip launchers.
-  `pip install` with **no additional arguments** installs exactly those wheels into the
-  profile's separate site-packages directory. `pip --version` is also supported. Direct
-  URLs/extra resolution flags are rejected by that wrapper; Python launchers expose the
-  site directory without mutating the immutable runtime prefix.
+- **Python:** a profile that pins PyPI wheels gets a sealed wheelhouse, hashed
+  requirements, and a `pip` launcher. `pip install` with **no additional arguments**
+  installs exactly those wheels into the profile's separate site-packages directory.
+  `pip --version` is also supported. Direct URLs/extra resolution flags are rejected by
+  that wrapper; Python launchers expose the site directory without mutating the immutable
+  runtime prefix.
+
+  A profile whose Python packages all come from the Conda solve pins no wheels, so it has
+  nothing for `pip install` to install. It therefore gets a `python` launcher and **no**
+  `pip` launcher, and materializes without a wheelhouse. Needing one anyway would name a
+  directory the profile never asked for. Adding a PyPI package to such a profile is what
+  creates the wheelhouse and the launcher together.
 - **JavaScript:** locked destinations and executable entries are restored without running
   lifecycle scripts. `bun x NAME`/`bunx NAME` dispatch only to restored executable names,
   never registry resolution; missing names fail before calling Bun. Resolution-changing

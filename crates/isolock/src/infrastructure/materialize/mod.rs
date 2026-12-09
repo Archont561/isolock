@@ -340,3 +340,170 @@ fn executable(prefix: &Path, name: &str) -> Result<PathBuf, String> {
     }
     Ok(path)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::configuration::Settings;
+
+    /// The profile this repository ships, reduced to the fields the launchers read.
+    ///
+    /// Copying the shape by hand is how the first version of these tests ended up asserting
+    /// against fields the planner never writes, so the fixture is the real plan with the
+    /// payloads, seeds and Cargo closure removed.
+    const MANIFEST: &str = r#"{
+  "schema-version": 1,
+  "profile": "py",
+  "platform": "linux-64",
+  "configuration-digest": "330e24e0f30892d0186ea75df28f7e171d8baf25296e8dc2a6160435367f18ed",
+  "specification": {
+    "provider": "pixi",
+    "platforms": [
+      "linux-64"
+    ],
+    "environment": "ci",
+    "pixi-lock": "pixi.lock",
+    "pixi-manifest": "pixi.toml",
+    "cargo-lock": null,
+    "pypi-lock": null,
+    "javascript-lock": null,
+    "catalog": null,
+    "compose": [],
+    "seeds": {},
+    "runtimes": {},
+    "cargo": {
+      "cargo-version": "1.100.0",
+      "target": "x86_64-unknown-linux-gnu",
+      "features": [],
+      "all-features": false
+    },
+    "cargo-git": [],
+    "platform-tools": {}
+  },
+  "storage": {
+    "kind": "git",
+    "repository": "https://github.com/Archont561/isolock.git",
+    "reference": "isolock/v1",
+    "commit": "9ae66787254916a68818886de3d86c2e90d6ff65"
+  },
+  "inputs": {},
+  "artifacts": [
+    {
+      "kind": "conda",
+      "name": "python",
+      "version": "3.11.0",
+      "platform": "linux-64",
+      "digest": "1111111111111111111111111111111111111111111111111111111111111111",
+      "filename": "python-3.11.0.conda",
+      "source": "https://conda.anaconda.org/conda-forge/linux-64/python-3.11.0.conda",
+      "metadata": null,
+      "integrity": null,
+      "destinations": []
+    }
+  ],
+  "cargo-payloads": {},
+  "constituents": {},
+  "materializers": {
+    "cargo": 1,
+    "conda": 1,
+    "pixi": 1,
+    "seed": 1,
+    "seeds": 1,
+    "wheel": 1
+  }
+}"#;
+
+    fn scratch(name: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!(
+            "isolock-{name}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .expect("a clock")
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&root).expect("a workspace root");
+        root
+    }
+
+    /// The seed and interpreter a launcher needs in order to be written at all.
+    /// Neither test is about provisioning; they differ only in whether a wheelhouse exists.
+    fn derived(root: &Path, wheels: Option<PathBuf>) -> Derived {
+        let seed = root.join("seed-isolock");
+        std::fs::write(&seed, "#!/bin/sh\n").expect("a seed");
+        let prefix = root.join("prefix");
+        std::fs::create_dir_all(prefix.join("bin")).expect("a bin directory");
+        std::fs::write(prefix.join("bin/python"), "#!/bin/sh\n").expect("a python");
+        let mut seeds = BTreeMap::new();
+        seeds.insert("isolock".to_owned(), seed);
+        Derived {
+            seeds,
+            pixi_prefix: Some(prefix),
+            wheels,
+            ..Derived::default()
+        }
+    }
+
+    fn materialize(root: &Path, derived: &Derived) -> (Result<(), String>, PathBuf) {
+        let manifest: ProfileManifest = serde_json::from_str(MANIFEST).expect("a profile manifest");
+        let workspace = Workspace::new(root, &Settings::default());
+        let stage = root.join("stage");
+        std::fs::create_dir_all(&stage).expect("a stage");
+        let destination = root.join("destination");
+        let outcome = launchers::create(
+            &workspace,
+            &manifest,
+            derived,
+            launchers::Paths {
+                stage: &stage,
+                destination: &destination,
+            },
+            &BTreeMap::new(),
+        );
+        (outcome, stage)
+    }
+
+    /// A Conda Python with no PyPI closure is a complete profile.
+    ///
+    /// `payloads::wheels` returns `None` for exactly this shape — no wheels, no `pypi-lock`, no
+    /// Python runtime seed — and the install launcher used to demand that `None` as though it
+    /// were a missing wheelhouse. The report that found this described it as "a locked wheelhouse
+    /// is required" for a profile that pins no wheels at all.
+    #[test]
+    fn a_conda_python_without_wheels_materializes_without_a_wheelhouse() {
+        let root = scratch("python");
+        let derived = derived(&root, None);
+        let (outcome, stage) = materialize(&root, &derived);
+        assert!(
+            outcome.is_ok(),
+            "a Conda Python with no wheels must materialize: {outcome:?}"
+        );
+        assert!(
+            !stage.join("bin/pip").exists(),
+            "no install launcher may be written when there is nothing for it to install"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The same profile with a wheelhouse keeps the install launcher, so the fix above cannot
+    /// quietly drop pip for profiles that do pin wheels.
+    #[test]
+    fn a_python_with_wheels_still_gets_an_install_launcher() {
+        let root = scratch("wheelhouse");
+        let wheels = root.join("wheelhouse");
+        std::fs::create_dir_all(&wheels).expect("a wheelhouse");
+        let derived = derived(&root, Some(wheels.clone()));
+        let (outcome, stage) = materialize(&root, &derived);
+        assert!(
+            outcome.is_ok(),
+            "a Python profile with wheels materializes: {outcome:?}"
+        );
+        let script = std::fs::read_to_string(stage.join("bin/pip"))
+            .expect("a Python profile with wheels keeps its install launcher");
+        assert!(
+            script.contains(&wheels.to_string_lossy().to_string()),
+            "the install launcher must find the locked wheels, not any wheelhouse on the host"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
