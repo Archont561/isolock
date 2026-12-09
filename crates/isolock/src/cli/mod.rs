@@ -97,6 +97,35 @@ fn context_from_cli(cli: &Isolock) -> Result<AppContext, Failure> {
     AppContext::from_cli(cli)
 }
 
+/// Restores the selected profile ahead of an `exec`.
+///
+/// `sync_profile` is reused rather than reimplemented: it already verifies the plan, fetches
+/// only what CAS lacks when not offline, refuses a manifest digest mismatch, and materializes
+/// through the same adapter. A second path here would be a second contract to keep true.
+///
+/// Every failure happens before `exec_child` runs. That is the point of the opt-in: a child
+/// launched against a half-restored profile would report the profile's absence as the
+/// child's error.
+fn restore_for_exec(isolock: &Isolock, options: &Exec) -> Result<(), Failure> {
+    let outcome = sync_profile(
+        Workspace {
+            store: &isolock.context.store(),
+            transport: &isolock.context.transport(),
+            settings: isolock.settings(),
+            selection: isolock.context.selection(),
+            progress: &mut StdoutProgress,
+        },
+        &isolock.context.materializer(),
+        options.offline,
+        options.manifest.as_deref(),
+    )
+    .map_err(error::execution)?;
+    // The restoration's own report goes to stderr: stdout belongs to the child, and a
+    // redirect of the child's output must not be polluted by ours.
+    eprintln!("{}", view::sync(&outcome));
+    Ok(())
+}
+
 #[clifacet::commands]
 impl Isolock {
     /// Scaffold a minimal configuration and a reviewed manifest template.
@@ -273,7 +302,14 @@ impl Isolock {
     }
 
     /// Run a child command with the local registry proxy.
+    ///
+    /// With `--restore` the selected profile is fetched, verified and materialized first, so a
+    /// documented invocation can stand on its own. Without it nothing is restored and the child
+    /// runs against whatever is already on disk, exactly as before.
     pub fn exec(&self, #[clifacet(subcommand)] options: Exec) -> Result<String, Failure> {
+        if options.restore {
+            restore_for_exec(self, &options)?;
+        }
         let outcome =
             exec_child(&self.context.runtime()?, &options.arguments).map_err(error::execution)?;
         if let Some(warning) = view::shutdown_warning(&outcome) {
