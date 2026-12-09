@@ -129,14 +129,31 @@ def audit_snapshot(_: argparse.Namespace) -> None:
         )
 
 
+def _selection_scope(profile: str, platform: str, payloads_only: str) -> tuple[str, str]:
+    """Blank the profile selectors when the dispatch asked for payloads only.
+
+    `ingest` treats an empty pair as "publish payloads, no profile", which is the first
+    half of decision-11: the seed enters the generation before any plan names it. The
+    dispatch cannot express that by leaving its inputs blank, because those inputs are
+    required and default to a real profile, so the intent arrives as its own flag and is
+    applied here.
+    """
+    if payloads_only.strip().lower() == "true":
+        return "", ""
+    return profile, platform
+
+
 def ingest(_: argparse.Namespace) -> None:
     """Ingest and publish exactly the reviewed package selection."""
     binary = os.environ.get("ISOLOCK_BIN")
     manifest = os.environ.get("ISOLOCK_INGEST_MANIFEST")
     registry = os.environ.get("ISOLOCK_REGISTRY")
     packages = os.environ.get("ISOLOCK_PACKAGES", "").split()
-    profile = os.environ.get("ISOLOCK_PROFILE", "")
-    platform = os.environ.get("ISOLOCK_PLATFORM", "")
+    profile, platform = _selection_scope(
+        os.environ.get("ISOLOCK_PROFILE", ""),
+        os.environ.get("ISOLOCK_PLATFORM", ""),
+        os.environ.get("ISOLOCK_PAYLOADS_ONLY", ""),
+    )
     if not binary or not manifest or not registry:
         fail("ISOLOCK_BIN, ISOLOCK_INGEST_MANIFEST, and ISOLOCK_REGISTRY are required")
     if bool(profile) != bool(platform):

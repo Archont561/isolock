@@ -46,6 +46,11 @@ on:
         required: true
         default: "linux-64"
         type: string
+      payloads-only:
+        description: "Publish payloads and no profile, so a seed can precede the plan naming it"
+        required: true
+        default: false
+        type: boolean
 
 concurrency:
   group: isolock-${{ github.ref }}
@@ -112,4 +117,5 @@ jobs:
           ISOLOCK_PACKAGES: ${{ inputs.packages }}
           ISOLOCK_PROFILE: ${{ inputs.profile }}
           ISOLOCK_PLATFORM: ${{ inputs.platform }}
+          ISOLOCK_PAYLOADS_ONLY: ${{ inputs.payloads-only }}
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools airlock ingest
