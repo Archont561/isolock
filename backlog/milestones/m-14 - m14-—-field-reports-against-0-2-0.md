@@ -20,7 +20,7 @@ milestone groups them so the difference stays visible.
 
 - [ ] No report is open without a recorded answer: fixed, documented as a limitation, or
   refused with a reason.
-- [ ] The three shipped defects (`ISO-69`, `ISO-70`, `ISO-71`) are closed with tests that fail
+- [x] The three shipped defects (`ISO-69`, `ISO-70`, `ISO-71`) are closed with tests that fail
   before the fix.
 - [ ] The two contract questions (`ISO-72`, `ISO-74`) have decisions, whatever the decisions
   say, because both change what a restored profile promises rather than where a bug lives.
