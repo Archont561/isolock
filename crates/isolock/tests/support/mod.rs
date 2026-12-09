@@ -297,7 +297,13 @@ impl Fixture {
     /// The shape ISO-70 reported: a complete profile whose packages all arrive through the
     /// Conda solve, so the only way to get a wheelhouse is to invent one.
     pub fn conda_python(&mut self, profile: &str) {
-        self.conda_python_shape(profile, &[])
+        self.conda_python_shape(profile, &[], true)
+    }
+
+    /// A Conda Python that ships **no** pip: the interpreter came from a package set that
+    /// omits it, which is a real shape and one only the interpreter can report.
+    pub fn conda_python_without_pip(&mut self, profile: &str) {
+        self.conda_python_shape(profile, &[], false)
     }
 
     /// Two Python profiles that differ only in whether they pin a PyPI wheel, so a test can
@@ -313,11 +319,11 @@ impl Fixture {
             self.catalog[0].name.clone(),
             self.catalog[0].version.clone(),
         );
-        self.conda_python_shape(profile, &[name, version]);
+        self.conda_python_shape(profile, &[name, version], true);
     }
 
     #[allow(clippy::too_many_lines)] // Deriving a Pixi workspace is inherently a long fixture.
-    fn conda_python_shape(&mut self, profile: &str, package: &[String]) {
+    fn conda_python_shape(&mut self, profile: &str, package: &[String], pip: bool) {
         let source = "https://channel.invalid/selected";
         let python = self.blobs["conda-python"].as_slice();
         let python_digest = Sha256Digest::from_bytes(python);
@@ -347,8 +353,10 @@ impl Fixture {
         // interpreter in the prefix is the executable that runs, and `conda-meta` records the
         // locked package so `verify_prefix` matches it. What is stubbed is the network, which
         // is the point — the child refuses any derived lock that still names the upstream.
+        let pip = u8::from(pip);
         let fake_pixi = format!(
-            "#!/bin/sh\nset -eu\n[ \"$1\" = install ] || exit 41\nshift\nenv= manifest= locked= offline=\nwhile [ \"$#\" -gt 0 ]; do case \"$1\" in --environment) shift; env=$1;; --manifest-path) shift; manifest=$1;; --config-file) shift;; --locked) locked=1;; --offline) offline=1;; *) exit 42;; esac; shift; done\n[ \"$env/$locked/$offline\" = python/1/1 ] || exit 43\nbase=$(dirname \"$manifest\")\ngrep -q file:// \"$base/pixi.lock\" || exit 44\n! grep -q channel.invalid \"$base/pixi.lock\" || exit 45\nmkdir -p \"$base/.pixi/envs/python/bin\" \"$base/.pixi/envs/python/lib\" \"$base/.pixi/envs/python/conda-meta\"\nprintf '%s\n' '{record}' > \"$base/.pixi/envs/python/conda-meta/python.json\"\ncat > \"$base/.pixi/envs/python/bin/python\" <<'PY'\n#!/bin/sh\nprintf 'conda python fixture %s\n' \"$*\"\nPY\nprintf 'conda package marker\n' > \"$base/.pixi/envs/python/lib/conda-marker.txt\"\nchmod +x \"$base/.pixi/envs/python/bin/python\"\n"
+            "#!/bin/sh\nset -eu\n[ \"$1\" = install ] || exit 41\nshift\nenv= manifest= locked= offline=\nwhile [ \"$#\" -gt 0 ]; do case \"$1\" in --environment) shift; env=$1;; --manifest-path) shift; manifest=$1;; --config-file) shift;; --locked) locked=1;; --offline) offline=1;; *) exit 42;; esac; shift; done\n[ \"$env/$locked/$offline\" = python/1/1 ] || exit 43\nbase=$(dirname \"$manifest\")\ngrep -q file:// \"$base/pixi.lock\" || exit 44\n! grep -q channel.invalid \"$base/pixi.lock\" || exit 45\nmkdir -p \"$base/.pixi/envs/python/bin\" \"$base/.pixi/envs/python/lib\" \"$base/.pixi/envs/python/conda-meta\"\nprintf '%s\n' '{record}' > \"$base/.pixi/envs/python/conda-meta/python.json\"\ncat > \"$base/.pixi/envs/python/bin/python\" <<'PY'\n#!/bin/sh\ncase \"$*\" in *'import pip'*) probe=1 ;; *) probe=0 ;; esac\nif [ \"$probe\" = 1 ] && [ {} != 1 ]; then echo 'No module named pip' >&2; exit 1; fi\nprintf 'conda python fixture %s\n' \"$*\"\nPY\nprintf 'conda package marker\n' > \"$base/.pixi/envs/python/lib/conda-marker.txt\"\nchmod +x \"$base/.pixi/envs/python/bin/python\"\n",
+            pip
         );
         let pixi_seed = self.tool(
             "python-pixi-seed",

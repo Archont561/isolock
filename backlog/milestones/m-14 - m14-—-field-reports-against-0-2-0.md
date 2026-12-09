@@ -40,7 +40,7 @@ should be closed as such if that is what it is.
 
 - **ISO-69**: Emit machine-readable `ingest-pins` output - To Do.
 - **ISO-70**: Require a wheelhouse only when a profile has wheels - Done.
-- **ISO-71**: Diagnose a missing pip before a profile reports ready - To Do.
+- **ISO-71**: Diagnose a missing pip before a profile reports ready - Done.
 - **ISO-72**: Make a restored profile usable by Pixi commands - To Do.
 - **ISO-73**: Optionally fetch and restore a pinned profile before exec - To Do.
 - **ISO-74**: Allow explicit workspace-package exclusions in Pixi profiles - To Do.

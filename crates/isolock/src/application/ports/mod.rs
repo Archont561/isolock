@@ -23,7 +23,7 @@ pub use config_provider::{
 pub use garbage_collector::{CollectionReport, GarbageCollector};
 pub use ingestion::{Ingestion, ProfileSnapshot, Publication, Selection};
 pub use legacy_plan::{DriftState, LegacyPlan};
-pub use materializer::Materializer;
+pub use materializer::{Installed, Materializer};
 pub use process::{ProcessFailure, ProcessOutput, ProcessRequest, ProcessRunner};
 pub use profile_store::{LockGuard, PlanStore, ProfileGraph};
 pub use progress::Progress;

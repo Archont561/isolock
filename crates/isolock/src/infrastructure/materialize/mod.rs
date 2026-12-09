@@ -8,7 +8,7 @@ mod seeds;
 
 pub use seeds::bootstrap_manifest;
 
-use crate::application::ports::ProcessRunner;
+use crate::application::ports::{Installed, ProcessRunner};
 use crate::infrastructure::profile_store::{self, Workspace};
 use isolock_cas::{digest_file, Sha256Digest};
 use isolock_plan::profile::{
@@ -111,15 +111,29 @@ pub fn install(
     workspace: &Workspace,
     manifests: &BTreeMap<String, ProfileManifest>,
     selected: &str,
-) -> Result<PathBuf, String> {
+) -> Result<Installed, String> {
     let manifest = manifests
         .get(selected)
         .ok_or("selected manifest is missing")?;
-    let mut prefixes = BTreeMap::new();
-    install_one(processes, workspace, manifests, manifest, &mut prefixes)?;
-    prefixes
-        .remove(selected)
-        .ok_or_else(|| "selected profile was not materialized".into())
+    let mut progress = Progress::default();
+    install_one(processes, workspace, manifests, manifest, &mut progress)?;
+    Ok(Installed {
+        prefix: progress
+            .prefixes
+            .remove(selected)
+            .ok_or_else(|| "selected profile was not materialized".to_string())?,
+        warnings: progress.warnings,
+    })
+}
+
+/// The accumulating results of a constituent install.
+///
+/// Passed as one value so recursion carries the state without threading two `&mut` parameters
+/// through every call.
+#[derive(Default)]
+struct Progress {
+    prefixes: BTreeMap<String, PathBuf>,
+    warnings: Vec<String>,
 }
 
 fn install_one(
@@ -127,9 +141,9 @@ fn install_one(
     workspace: &Workspace,
     manifests: &BTreeMap<String, ProfileManifest>,
     manifest: &ProfileManifest,
-    prefixes: &mut BTreeMap<String, PathBuf>,
+    progress: &mut Progress,
 ) -> Result<(), String> {
-    if prefixes.contains_key(&manifest.profile) {
+    if progress.prefixes.contains_key(&manifest.profile) {
         return Ok(());
     }
     for name in manifest.constituents.keys() {
@@ -138,7 +152,7 @@ fn install_one(
             workspace,
             manifests,
             manifests.get(name).ok_or("constituent is missing")?,
-            prefixes,
+            progress,
         )?;
     }
     let digest = manifest.digest()?;
@@ -151,34 +165,23 @@ fn install_one(
     let derived = Derived::provision(processes, workspace, manifest)?;
     if !archive::reusable(&destination, digest.as_str())? {
         let stage = payloads::stage(&destination)?;
-        launchers::create(
-            workspace,
-            manifest,
-            &derived,
-            launchers::Paths {
-                stage: stage.path(),
-                destination: &destination,
-            },
-            prefixes,
-        )?;
+        progress
+            .warnings
+            .extend(launchers::create(&launchers::Scope {
+                processes,
+                workspace,
+                manifest,
+                derived: &derived,
+                paths: launchers::Paths {
+                    stage: stage.path(),
+                    destination: &destination,
+                },
+                prefixes: &progress.prefixes,
+            })?);
         archive::seal(stage.path(), digest.as_str())?;
         archive::publish(stage, &destination)?;
     }
-    if let Some(javascript) = &derived.javascript {
-        let lock = manifest
-            .specification
-            .javascript_lock
-            .as_deref()
-            .map(Path::new)
-            .and_then(Path::parent)
-            .unwrap_or(Path::new(""));
-        let alias = workspace.root.join(lock).join("node_modules");
-        let target = javascript.join("node_modules");
-        if fs::read_link(&alias).is_ok_and(|current| current != target) {
-            return Err("another JavaScript profile owns node_modules; use a separate workspace or explicitly remove the old projection".into());
-        }
-        seeds::link(&target, &alias)?;
-    }
+    project_javascript(workspace, manifest, &derived)?;
     publish_receipt(workspace, manifest, &destination, &derived)?;
     seeds::link(
         &destination.join("bin"),
@@ -196,8 +199,38 @@ fn install_one(
         false,
     )?;
     profile_store::refresh_roots(workspace, &[])?;
-    prefixes.insert(manifest.profile.clone(), destination);
+    progress
+        .prefixes
+        .insert(manifest.profile.clone(), destination);
     Ok(())
+}
+
+/// Points the workspace's `node_modules` at this profile's restored tree.
+///
+/// Only one projection may own the name, so a workspace already pointed elsewhere is refused
+/// rather than silently repointed: the other profile's packages would vanish from under code
+/// that had been resolving them.
+fn project_javascript(
+    workspace: &Workspace,
+    manifest: &ProfileManifest,
+    derived: &Derived,
+) -> Result<(), String> {
+    let Some(javascript) = &derived.javascript else {
+        return Ok(());
+    };
+    let lock = manifest
+        .specification
+        .javascript_lock
+        .as_deref()
+        .map(Path::new)
+        .and_then(Path::parent)
+        .unwrap_or(Path::new(""));
+    let alias = workspace.root.join(lock).join("node_modules");
+    let target = javascript.join("node_modules");
+    if fs::read_link(&alias).is_ok_and(|current| current != target) {
+        return Err("another JavaScript profile owns node_modules; use a separate workspace or explicitly remove the old projection".into());
+    }
+    seeds::link(&target, &alias)
 }
 
 fn publish_receipt(
@@ -444,22 +477,37 @@ mod tests {
         }
     }
 
-    fn materialize(root: &Path, derived: &Derived) -> (Result<(), String>, PathBuf) {
+    fn materialize(root: &Path, derived: &Derived) -> (Result<Vec<String>, String>, PathBuf) {
+        // The interpreter is a shell script, so it exits successfully for every probe unless a
+        // test says otherwise; `pip` presence is the only thing `provides_pip` can observe.
+        materialize_with(
+            root,
+            derived,
+            &crate::application::ports::fakes::FakeProcesses::new().succeeding(),
+        )
+    }
+
+    fn materialize_with(
+        root: &Path,
+        derived: &Derived,
+        processes: &dyn crate::application::ports::ProcessRunner,
+    ) -> (Result<Vec<String>, String>, PathBuf) {
         let manifest: ProfileManifest = serde_json::from_str(MANIFEST).expect("a profile manifest");
         let workspace = Workspace::new(root, &Settings::default());
         let stage = root.join("stage");
         std::fs::create_dir_all(&stage).expect("a stage");
         let destination = root.join("destination");
-        let outcome = launchers::create(
-            &workspace,
-            &manifest,
+        let outcome = launchers::create(&launchers::Scope {
+            processes,
+            workspace: &workspace,
+            manifest: &manifest,
             derived,
-            launchers::Paths {
+            paths: launchers::Paths {
                 stage: &stage,
                 destination: &destination,
             },
-            &BTreeMap::new(),
-        );
+            prefixes: &BTreeMap::new(),
+        });
         (outcome, stage)
     }
 
@@ -481,6 +529,62 @@ mod tests {
         assert!(
             !stage.join("bin/pip").exists(),
             "no install launcher may be written when there is nothing for it to install"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A restored Python that cannot import pip is reported when the profile is prepared.
+    ///
+    /// The interpreter here is the fixture's shell script, so the probe's verdict is decided by
+    /// the fake: this asserts the wiring — that a failing `import pip` becomes a warning on the
+    /// profile — not the interpreter's actual contents.
+    #[test]
+    fn a_restored_python_without_pip_reports_it_at_materialization() {
+        let root = scratch("pip-missing");
+        let derived = derived(&root, None);
+        let processes = crate::application::ports::fakes::FakeProcesses::new()
+            .failing_because(1, "No module named pip");
+        let (outcome, _stage) = materialize_with(&root, &derived, &processes);
+        let warnings = outcome.expect("a Python without pip still materializes");
+        assert_eq!(
+            warnings.len(),
+            1,
+            "one warning, not a silent pass: {warnings:?}"
+        );
+        assert!(
+            warnings[0].contains("no pip"),
+            "the warning must name the condition: {warnings:?}"
+        );
+        assert!(
+            warnings[0].contains("python -m pip install"),
+            "the warning must name what will fail, not just that something might: {warnings:?}"
+        );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A profile that pins wheels is not asked about pip, because its launcher is the answer.
+    ///
+    /// Without this, an implementation that warned unconditionally would pass the test above
+    /// while telling every wheel-bearing profile about a problem it does not have.
+    #[test]
+    fn a_wheel_profile_is_not_probed_for_pip() {
+        let root = scratch("pip-present");
+        let wheels = root.join("wheelhouse");
+        std::fs::create_dir_all(&wheels).expect("a wheelhouse");
+        let derived = derived(&root, Some(wheels));
+        let processes = crate::application::ports::fakes::FakeProcesses::new().succeeding();
+        let (outcome, _stage) = materialize_with(&root, &derived, &processes);
+        assert_eq!(
+            outcome.expect("a wheel profile materializes"),
+            Vec::<String>::new()
+        );
+        assert!(
+            processes
+                .invocations()
+                .iter()
+                .all(|invocation| !invocation.arguments().contains("import pip")),
+            "a wheel profile has no reason to interrogate its interpreter: {:?}",
+            processes.programs()
         );
         let _ = std::fs::remove_dir_all(&root);
     }

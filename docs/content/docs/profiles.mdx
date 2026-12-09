@@ -392,11 +392,32 @@ It is not the new profile/seed protocol.
   that wrapper; Python launchers expose the site directory without mutating the immutable
   runtime prefix.
 
+  **Restoring a profile does not install your wheels.** It restores the wheelhouse and the
+  wrapper; the packages arrive when you run `pip install`, which is the manual step the
+  wrapper exists for. A profile that reports `ready` has its locked inputs in place, not
+  its PyPI packages in site-packages.
+
   A profile whose Python packages all come from the Conda solve pins no wheels, so it has
   nothing for `pip install` to install. It therefore gets a `python` launcher and **no**
   `pip` launcher, and materializes without a wheelhouse. Needing one anyway would name a
   directory the profile never asked for. Adding a PyPI package to such a profile is what
   creates the wheelhouse and the launcher together.
+
+  That Conda interpreter supplies `pip` itself, as a package of the selected closure. If
+  the package set you locked does not include it, `sync` still succeeds — the profile is
+  correctly built — but it reports the problem at that point instead of leaving it for the
+  first install to discover:
+
+  ```text
+  Profile py/linux-64 ready: .isolock/profiles/py/linux-64/...
+  Activate: . .isolock/activate/py-linux-64
+  Warning: the restored Python at .../bin/python provides no pip, so `python -m pip
+  install` will fail with `No module named pip`; ...
+  ```
+
+  The fix is at planning time, not restore time: add the `pip` package to the Pixi
+  environment so the Conda solve pins it. Isolock will not fetch or install it for you,
+  for the same reason it will not fetch anything else a lockfile did not name.
 - **JavaScript:** locked destinations and executable entries are restored without running
   lifecycle scripts. `bun x NAME`/`bunx NAME` dispatch only to restored executable names,
   never registry resolution; missing names fail before calling Bun. Resolution-changing
