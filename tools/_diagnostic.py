@@ -27,6 +27,12 @@ def capture(args: argparse.Namespace) -> None:
         _shared.log(f"::error title={args.name}::cannot start: {error}")
         raise SystemExit(127) from error
     combined = (result.stdout + result.stderr).replace("\n", "~").replace("\r", "")
+    # An annotation body is capped near 4 KiB, so the first line a human should read is
+    # emitted separately: GitHub truncates from the end, and a gate fails at its earliest error.
+    for line in (result.stdout + result.stderr).splitlines():
+        if line.startswith("error") or line.strip().startswith("✗") or line.startswith("Diff in"):
+            _shared.log(f"::error title={args.name}-first::{line.strip()[:900]}")
+            break
     # GitHub truncates annotation bodies; keep the tail, where a compiler puts the error.
     _shared.log(f"::error title={args.name}::exit={result.returncode} {combined[-12000:]}")
     raise SystemExit(result.returncode)
