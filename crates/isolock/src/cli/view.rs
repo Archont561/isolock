@@ -71,10 +71,17 @@ pub fn fetch(outcome: &FetchOutcome) -> String {
 /// Renders a sync outcome.
 #[must_use]
 pub fn sync(outcome: &SyncOutcome) -> String {
-    format!(
+    let mut report = format!(
         "Profile {}/{} ready: {}\nActivate: . .isolock/activate/{}-{}",
         outcome.profile, outcome.platform, outcome.prefix, outcome.profile, outcome.platform
-    )
+    );
+    // Printed under the ready line rather than as a tail note: the point is that the operator
+    // reads it before trusting the profile, and a line after the activation command is the one
+    // they copy and move on from.
+    for warning in &outcome.warnings {
+        let _ = write!(report, "\nWarning: {warning}");
+    }
+    report
 }
 
 /// Renders an export outcome.
@@ -276,6 +283,7 @@ mod tests {
             platform: "linux-64".into(),
             prefix: "/tmp/prefix".into(),
             transferred: 0,
+            warnings: Vec::new(),
         });
         assert_eq!(
             text,

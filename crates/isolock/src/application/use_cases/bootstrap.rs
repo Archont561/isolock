@@ -41,6 +41,8 @@ pub struct SyncOutcome {
     /// The activation prefix, as the operator sees it.
     pub prefix: String,
     pub transferred: usize,
+    /// What the profile cannot do despite having been built. Empty is the ordinary case.
+    pub warnings: Vec<String>,
 }
 
 /// What a seed-manifest run wrote.
@@ -222,12 +224,13 @@ pub fn sync_profile<S: PlanStore, T: ArtifactTransport, M: Materializer>(
     };
     require_present(workspace.store, &graph, profile)?;
     verify_inputs(workspace.store.root(), &graph)?;
-    let prefix = materializer.install(&graph, profile)?;
+    let installed = materializer.install(&graph, profile)?;
     Ok(SyncOutcome {
         profile: profile.into(),
         platform: platform.into(),
-        prefix: prefix.display().to_string(),
+        prefix: installed.prefix.display().to_string(),
         transferred,
+        warnings: installed.warnings,
     })
 }
 

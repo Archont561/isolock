@@ -6,9 +6,10 @@ use super::execution::{exec_child, serve_proxy};
 use super::plan::{check_airlock_plan, check_locked_profile, plan_profile, PlanOutcome};
 use crate::application::ports::{
     ArtifactTransport, BlobStore, CollectionReport, ConfigProvenance, ConfigurationProvider,
-    DriftState, GarbageCollector, LayeredOverrides, LegacyPlan, Listener, LoadedConfiguration,
-    Materializer, PlanStore, ProfileGraph, ProxyRuntime, ProxySession as ChildSession, Recorded,
-    SessionSettings, SourceSnapshot, UseCaseResult, WorkspaceSelection,
+    DriftState, GarbageCollector, Installed, LayeredOverrides, LegacyPlan, Listener,
+    LoadedConfiguration, Materializer, PlanStore, ProfileGraph, ProxyRuntime,
+    ProxySession as ChildSession, Recorded, SessionSettings, SourceSnapshot, UseCaseResult,
+    WorkspaceSelection,
 };
 use crate::configuration::{ConfigurationError, Settings};
 use isolock_cas::Sha256Digest;
@@ -226,8 +227,11 @@ impl ArtifactTransport for FakeTransport {
 struct FakeMaterializer;
 
 impl Materializer for FakeMaterializer {
-    fn install(&self, _manifests: &ProfileGraph, _selected: &str) -> UseCaseResult<PathBuf> {
-        Ok(PathBuf::from("/project/.isolock/prefix"))
+    fn install(&self, _manifests: &ProfileGraph, _selected: &str) -> UseCaseResult<Installed> {
+        Ok(Installed {
+            prefix: PathBuf::from("/project/.isolock/prefix"),
+            warnings: Vec::new(),
+        })
     }
     fn bootstrap_manifest(&self, _manifest: &ProfileManifest) -> UseCaseResult<String> {
         Ok("seed".into())

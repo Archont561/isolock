@@ -71,3 +71,69 @@ fn a_conda_python_with_a_wheel_still_requires_its_wheelhouse() {
         );
     }
 }
+
+#[test]
+fn a_restored_python_without_pip_is_reported_at_sync_not_at_install_time() {
+    let mut project = Fixture::new();
+    project.conda_python_without_pip("python-conda-nopip");
+    project.write_config(None);
+    project.plan("python-conda-nopip");
+
+    let outcome = project.success(&[
+        "sync",
+        "--profile",
+        "python-conda-nopip",
+        "--platform",
+        support::PLATFORM,
+        "--locked",
+        "--offline",
+    ]);
+    let report = text(&outcome);
+    // The profile is still materialized: a missing pip is not a reason to refuse the restore.
+    assert!(
+        report.contains("ready"),
+        "the restore itself still succeeds: {report}"
+    );
+    assert!(
+        report.contains("no pip"),
+        "the operator learns the interpreter cannot install before asking it to: {report}"
+    );
+    assert!(
+        report.contains("python -m pip install"),
+        "the warning names the command that will fail: {report}"
+    );
+
+    // The claim is true, not just printed: the restored interpreter really cannot import pip.
+    let probe = Command::new(project.bin("python-conda-nopip", "python"))
+        .args(["-I", "-c", "import pip"])
+        .output()
+        .unwrap();
+    assert!(
+        !probe.status.success(),
+        "the warning must describe the interpreter it was printed for"
+    );
+}
+
+#[test]
+fn a_restored_python_with_pip_is_reported_ready_without_a_warning() {
+    let mut project = Fixture::new();
+    project.conda_python("python-conda-pip");
+    project.write_config(None);
+    project.plan("python-conda-pip");
+
+    let outcome = project.success(&[
+        "sync",
+        "--profile",
+        "python-conda-pip",
+        "--platform",
+        support::PLATFORM,
+        "--locked",
+        "--offline",
+    ]);
+    let report = text(&outcome);
+    assert!(report.contains("ready"), "{report}");
+    assert!(
+        !report.contains("no pip"),
+        "a profile whose interpreter has pip must not be warned about: {report}"
+    );
+}

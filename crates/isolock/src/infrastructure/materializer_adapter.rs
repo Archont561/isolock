@@ -1,6 +1,8 @@
 //! Adapts profile materialization to the [`Materializer`] port.
 
-use crate::application::ports::{Materializer, ProcessRunner, ProfileGraph, UseCaseResult};
+use crate::application::ports::{
+    Installed, Materializer, ProcessRunner, ProfileGraph, UseCaseResult,
+};
 use crate::configuration::ConfigurationError;
 use crate::infrastructure::generation::{host_platform, storage_generation};
 use crate::infrastructure::materialize;
@@ -66,7 +68,7 @@ impl FileMaterializer {
 }
 
 impl Materializer for FileMaterializer {
-    fn install(&self, manifests: &ProfileGraph, selected: &str) -> UseCaseResult<PathBuf> {
+    fn install(&self, manifests: &ProfileGraph, selected: &str) -> UseCaseResult<Installed> {
         materialize::install(
             self.processes.as_ref(),
             &self.workspace,
