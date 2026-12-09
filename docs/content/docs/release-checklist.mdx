@@ -55,6 +55,40 @@ candidate.
 - [ ] A maintainer records an explicit GO/NO-GO decision, date, candidate SHA, and links to
   the CI and non-publishing release workflow runs below.
 
+### Published — 0.2.0
+
+[Release v0.2.0](https://github.com/Archont561/isolock/releases/tag/v0.2.0), 11 assets, no
+prerelease flag. Tag `v0.2.0` on `c6ad9de4c9db263c7c11bf6d3018da2e26b7167a`; the publishing
+menu is [run 48322374987](https://github.com/Archont561/isolock/actions/runs/48322374987),
+dispatched with `tag=v0.2.0` and `publish=true`, 12 of 12 jobs green.
+
+The Conda packages are labelled `0.2.0` and none of the assets carries `0.1.0`. That is the
+first publish `check-tag` guarded; it compared the tag against both the workspace version and
+the recipe context before any artifact was built.
+
+**A dispatch cannot be retried on a tag push.** The first attempt was the tag push itself
+([48315901881](https://github.com/Archont561/isolock/actions/runs/48315901881)), which has no
+inputs, so `check-tag` never ran and a failed job would never have been re-gated. Publication
+therefore goes through `workflow_dispatch` with the tag named explicitly.
+
+**A starved macOS runner is not a product failure, and both failures died at the same wall.**
+The tag-push run lost `Build (macos-arm64)`; the first dispatch lost `Verify standalone
+artifact / macos-arm64`. Both were cancelled at exactly 15m02s queued, with GitHub reporting
+that no runner of type `hosted` was acquired. Their `timeout-minutes` are 45 and 15, so the
+shared 15 minutes is a queue limit rather than either timeout. `gh run rerun --failed` then
+completed both, so the remedy is to retry the failed jobs rather than to re-tag or re-dispatch.
+
+The macOS verification cannot be moved off macOS. `smoke` executes the binary — `--version`,
+`--help`, `config check`, `plan --ci` — so an arm64 Mach-O needs an arm64 macOS host.
+
+**The published Linux seed is musl.** v0.1.0 shipped a gnu seed requiring `GLIBC_2.39`; the new
+seed is `sha256:69b19a3a4f51e4060a2afa0fc2282e95bf32b84412f934a53376ee5de6a239e4`, and
+`assert_portable` fails at a floor of `>= 2.39`, so the verification job passing means the
+floor is below it. Whether the binary is statically linked could not be read directly: release
+assets and Actions artifacts are both unreachable from the environment that checked, so the
+floor is established by the gate rather than by `readelf`. ISO-65 AC-1 should confirm
+statically linked before the pins move.
+
 ### Rehearsal recorded — 0.2.0
 
 Dispatched on `82f5e93e690bf1296d8efe7a6a9184249c4bd66e` (`main`, workspace
