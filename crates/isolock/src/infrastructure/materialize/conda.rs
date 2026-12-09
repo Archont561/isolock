@@ -183,7 +183,6 @@ fn childs_reason<'a>(output: &'a ProcessOutput) -> Option<&'a str> {
         .find(|line| !line.is_empty() && line.len() <= 200)
 }
 
-
 struct Shortfall {
     available: u64,
     required: u64,
@@ -538,9 +537,7 @@ mod tests {
 
     /// A process runner that answers `pixi install` with silence and `df` with a fixed room.
     fn processes_reporting(blocks: u64) -> FakeProcesses {
-        FakeProcesses::new()
-            .succeeding()
-            .printing(df_with(blocks))
+        FakeProcesses::new().succeeding().printing(df_with(blocks))
     }
 
     #[test]
@@ -559,8 +556,11 @@ mod tests {
     fn a_failed_materialization_without_a_reason_stays_a_bare_verdict() {
         let root = tempfile::tempdir().expect("temp dir");
         let processes = processes_reporting(40_000_000);
-        let message =
-            materialization_failure(&processes, &workspace_at(root.path()), &failed_with("\n\n\n"));
+        let message = materialization_failure(
+            &processes,
+            &workspace_at(root.path()),
+            &failed_with("\n\n\n"),
+        );
         assert_eq!(message, "locked offline Pixi materialization failed");
     }
 
@@ -609,9 +609,15 @@ mod tests {
 
     #[test]
     fn the_available_column_is_read_from_the_posix_layout() {
-        assert_eq!(parse_df_available(df_with(2_000_000).as_bytes()), Some(2_048_000_000));
+        assert_eq!(
+            parse_df_available(df_with(2_000_000).as_bytes()),
+            Some(2_048_000_000)
+        );
         // A header alone, a loop-device path with no capacity, and garbage all refuse.
-        assert_eq!(parse_df_available(b"Filesystem 1024-blocks Used Available\n"), None);
+        assert_eq!(
+            parse_df_available(b"Filesystem 1024-blocks Used Available\n"),
+            None
+        );
         assert_eq!(parse_df_available(b"not df output"), None);
         assert_eq!(parse_df_available(b""), None);
     }
