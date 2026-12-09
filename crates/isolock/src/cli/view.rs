@@ -127,27 +127,41 @@ fn size(bytes: u64) -> String {
 
 /// Renders a derived ingestion manifest, plus what it could not represent.
 #[must_use]
-pub fn ingest_pins(outcome: &IngestPinsOutcome, manifest: &str) -> String {
-    let mut text = format!(
-        "Reviewed ingestion manifest for {}/{}: {} record(s).\n\n{}\n\nWrite it to {} and review every record before ingesting.",
+pub fn ingest_pins(outcome: &IngestPinsOutcome, manifest: &str, manifest_only: bool) -> String {
+    // The explanation is written once and then placed, because only the destination differs
+    // between the two modes: a terminal wants it before and after the JSON, a redirect wants
+    // the JSON and nothing else.
+    let mut report = format!(
+        "Reviewed ingestion manifest for {}/{}: {} record(s).",
         outcome.profile,
         outcome.platform,
         outcome.pins.len(),
-        manifest.trim_end(),
+    );
+    let mut footer = format!(
+        "Write it to {} and review every record before ingesting.",
         crate::application::use_cases::init::MANIFEST_FILE,
     );
     if !outcome.skipped.is_empty() {
         // Reported, never silent: a manifest that omitted plan records without saying so
         // would read as the whole plan.
         let _ = write!(
-            text,
+            footer,
             "\n\nNot importable and therefore not pinned: {}. A seed or runtime with no public \
              HTTPS source is provisioned from platform-tools instead; one pinned to a release \
              URL is recorded as `generic` and published like any other reviewed original.",
             outcome.skipped.join(", ")
         );
     }
-    text
+    if manifest_only {
+        // stdout carries the manifest alone. A redirection that fails downstream cannot be
+        // traced back to the line the tool printed above the brace, so nothing is printed
+        // above the brace.
+        eprintln!("{report}");
+        eprintln!("{footer}");
+        return format!("{}\n", manifest.trim_end());
+    }
+    let _ = write!(report, "\n\n{}\n\n{footer}", manifest.trim_end());
+    report
 }
 
 /// Renders a seed-manifest outcome.

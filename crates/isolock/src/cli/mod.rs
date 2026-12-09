@@ -252,7 +252,11 @@ impl Isolock {
         let manifest = crate::infrastructure::ingestion::derive_manifest(&outcome.pins)
             .map_err(crate::configuration::ConfigurationError::new)
             .map_err(error::execution)?;
-        Ok(view::ingest_pins(&outcome, &manifest))
+        Ok(view::ingest_pins(
+            &outcome,
+            &manifest,
+            options.manifest_only,
+        ))
     }
 
     /// Report unreachable CAS blobs; deletion requires --apply.

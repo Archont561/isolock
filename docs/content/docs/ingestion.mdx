@@ -72,8 +72,14 @@ instead:
 
 ```sh
 isolock plan --profile rust-pixi --platform linux-64
-isolock ingest-pins --profile rust-pixi --platform linux-64 > isolock.ingest.json
+isolock ingest-pins --profile rust-pixi --platform linux-64 --manifest-only > isolock.ingest.json
 ```
+
+`--manifest-only` writes the manifest to stdout and its explanation to stderr, so the redirect
+produces a file `ingest` accepts. Without it the command prints the report a person reading a
+terminal wants, wrapping the same JSON in a heading and a footer; that output is useful on a
+terminal and unusable after a redirect, and the reader who has already redirected is the one
+who cannot see the complaint. Reach for the flag whenever stdout is a file.
 
 `ingest-pins` reads the plan the same `plan` command locked and prints one record per
 artifact it holds, with the digest the plan pinned. It is offline: it reads no lockfile over
