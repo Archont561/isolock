@@ -55,6 +55,48 @@ measurement, or a mapped error for `ENOSPC`, would name it once instead of thric
 
 ## Notes
 
+### AC-1 progress, 2026-11-23 — the publish half, and why the rest cannot be done here
+
+**Publish: done.** `v0.2.0` shipped `isolock-linux-x86_64` at
+`sha256:69b19a3a4f51e4060a2afa0fc2282e95bf32b84412f934a53376ee5de6a239e4`, 17,203,936 bytes.
+Its floor is below GLIBC 2.39, since `assert_portable` fails at `>= 2.39` and the 0.1.0 seed
+required exactly 2.39.
+
+**Pin: measured, not yet applied.** Against a plan re-locked from a pin naming `69b19a3a`, the
+seed record flips cleanly and nothing else moves: 474 artifacts before and after, the closed
+set difference being `('seed', 'isolock', '0.1.0', 'bee21cfe…')` out and
+`('seed', 'isolock', '0.2.0', '69b19a3a…')` in. The specification differs only at `seeds`. So
+the pin change is sound and the closure identity is preserved.
+
+**Lock: blocked, and the blocker is the client version.** Two facts make the remaining order
+impossible in a checkout-only environment:
+
+- Storage does not hold the new seed. `cas/sha256/69/b1/69b19a3a…` is absent from
+  `isolock/v1` while `be/e2/bee21cfe…` is present. The reviewed manifest is not published yet.
+- `ingest-pins` does not exist at `v0.1.0` — `crates/isolock/src/cli/mod.rs` has `ingest_pins`
+  zero times at that tag and twice at `v0.2.0`. It is new in this release.
+
+So the manifest has to be derived by a `v0.2.0` client, and a `v0.2.0` client cannot fetch the
+seed it is pinning until the generation carrying that seed exists — and the generation is
+created by a dispatch whose `ingest` step runs `ingest --download` *before* it publishes
+anything. That is a genuine ordering problem, not a missing convenience: the seed's own
+publication depends on a client that can already see the seed.
+
+Whichever remedy is chosen has to be a decision rather than an assumption here. Two candidates,
+neither applied:
+
+- Publish the seed as a payload with no profile (`--profile` empty), which `ingest` already
+  supports and which publishes payloads only, then derive the full manifest against the
+  generation that now holds them.
+- Have the dispatch resolve a seed record by its release URL rather than from the local CAS,
+  which changes `ingest --download`'s contract and needs its own review.
+
+A re-lock performed with the `v0.1.0` binary was tested and rejected: it cannot emit the seed
+record, so it would have produced a plan this repository never locked.
+
+**AC-1 stays open.** Its criterion is conjunctive — pins, manifest, and plan naming that digest
+— and only the publish half exists.
+
 - Found by ISO-60. Recorded here rather than silently corrected, because the seed change lands
   at a release boundary and cannot be applied to a published generation after the fact.
 - The `v0.1.0` seed asset itself is not re-published: publication is append-only, and one
