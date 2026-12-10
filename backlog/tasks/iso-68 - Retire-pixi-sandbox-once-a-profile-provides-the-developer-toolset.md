@@ -70,19 +70,27 @@ The two notes above are real but both are downstream of a harder fact this task 
 record. A restored profile does **not** produce the developer toolset these gates run in, and
 no amount of reordering changes that.
 
+> **Correction.** The pull request that first recorded this (`#121`) claimed a package *set*
+> difference — four names only in the profile, `vale` only at the root. That was wrong: it
+> came from splitting filenames on `-`, which breaks on names that contain hyphens
+> (`cargo-audit`, `rust-std-…`). Compared properly by filename the sets are equal. The real
+> difference is the nine build mismatches described below, which is a smaller and more
+> tractable claim than the one that was published.
+
 **AC-1's two paths come from two different sources.** `.pixi/tools/<platform>/pixi` is the
 `pixi` seed, which `ISO-66` now publishes (`04a025c`). `.pixi/envs/default` is a **Pixi
 environment** named by `pixi-sandbox.toml` (`environments = ["default"]`), with its own 53
-conda packages. A profile's 53-package closure and the root toolset's 53-package closure are
-*not the same set*: four names appear only in the profile —
+conda packages.
 
-    cargo-audit  cargo-deny  convco  rattler-build
+**A profile's closure is exactly the root `ci` environment, and `default` is its sibling.**
+Compared by filename: the profile channel equals root `ci` as a set (53 of 53, no difference
+in either direction). The root `default` environment is the *same 53 package names* at nine
+different builds, e.g. `patchelf` `0.19.3` (ci) against `0.19.2` (default), `bun` `_1`
+against `_0`. So the gap is not a package *set* gap — it is that `default` is a distinct
+resolution of the same inputs, which is why a profile cannot stand in for it and why the
+older builds must come from somewhere.
 
-— and one appears only at the root: `vale`.
-
-**The root lock needs two different builds of the same nine packages.** `ci` resolves them at
-one build and `default` at another, e.g. `patchelf` `0.19.3` (ci) and `0.19.2` (default),
-`bun` `_1` and `_0`. The two sealed sources that exist locally cover the union exactly:
+The two sealed sources that exist locally cover the union exactly:
 
 | source | packages |
 | --- | --- |
