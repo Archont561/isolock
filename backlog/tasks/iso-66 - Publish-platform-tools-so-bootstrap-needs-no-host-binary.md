@@ -1,7 +1,7 @@
 ---
 id: ISO-66
 title: Publish platform-tools so bootstrap needs no host binary
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23 12:00'
 labels: []
@@ -127,6 +127,16 @@ consuming host cannot run a seed that is wrong for it, so nothing running from i
 seed could refuse it — the refusal has to happen where the artefact is produced. That is what
 `release verify-binary` is gated on for `linux-x86_64`.
 
+### Closed on 2026-11-23
+
+All six acceptance criteria are met and merged: PR #128 gave the restored layout
+`.pixi/tools/<platform>/pixi` and a `default` environment, PR #129 added the portability gate
+with its ten tests, and AC-4's one recorded gap — the two PyPI packages not reaching a restored
+prefix — was closed separately in PR #130. Final state at `bac1473`: nextest 694 passed,
+tools tests 21 passed, alint 59/59, rumdl 68 files, and CI 12 pass / 1 expected skip.
+
+The published seed's inability to read a newer `isolock.toml` is a property of the *seed
+version*, not of this task, and is tracked under ISO-68a AC-1 and AC-2.
 <!-- SECTION:IMPLEMENTATION:END -->
 
 ## Why `.pixi/envs/default` is not simply published
