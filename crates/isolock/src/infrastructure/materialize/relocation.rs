@@ -121,6 +121,85 @@ pub fn relocate(tree: &Path, recorded: &Path, final_path: &Path) -> Result<usize
     Ok(changed)
 }
 
+/// Whether `published` is `source` with the recorded prefix path written as the final one.
+///
+/// This is the check that makes deleting the source safe. A published prefix differs from the
+/// tree it was copied from in exactly one way: every file that named the old directory now
+/// names the new one. Anything else being different means the copy is not the tree that was
+/// verified, and treating it as a replacement would destroy the only good copy.
+///
+/// The comparison tolerates a rewrite instead of undoing one: a file passes when it is
+/// byte-identical, or when it is the source with every occurrence of the old path replaced by
+/// the new one. A binary that merely happens to contain the path is covered by the second
+/// case, which is precisely what [`relocate`] did to it.
+pub fn is_relocated_copy(
+    source: &Path,
+    published: &Path,
+    recorded: &Path,
+    final_path: &Path,
+) -> Result<bool, String> {
+    let old = prefix_bytes(recorded)?;
+    let new = prefix_bytes(final_path)?;
+    let original = inventory(source)?;
+    let published_files = inventory(published)?;
+    if original != published_files {
+        return Ok(false);
+    }
+    for relative in &original {
+        let source_entry = source.join(relative);
+        let published_entry = published.join(relative);
+        // A link is compared by the name it resolves to, not by content: `copy_prefix` copies
+        // the link itself, and a conda prefix is mostly links into its own tree.
+        if let Ok(target) = fs::read_link(&source_entry) {
+            return Ok(fs::read_link(&published_entry).is_ok_and(|other| other == target));
+        }
+        let source_bytes = fs::read(&source_entry).map_err(|error| error.to_string())?;
+        let published_bytes = fs::read(&published_entry).map_err(|error| error.to_string())?;
+        let rewritten = replace(&source_bytes, &old, &new);
+        if published_bytes != source_bytes && published_bytes != rewritten {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Every path under `root`, files and links alike, without following any of them.
+fn inventory(root: &Path) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(directory) = pending.pop() {
+        for entry in fs::read_dir(&directory).map_err(|error| error.to_string())? {
+            let entry = entry.map_err(|error| error.to_string())?;
+            let path = entry.path();
+            let file_type = entry.file_type().map_err(|error| error.to_string())?;
+            if file_type.is_dir() {
+                pending.push(path);
+                continue;
+            }
+            let relative = path
+                .strip_prefix(root)
+                .map_err(|error| error.to_string())?
+                .to_string_lossy()
+                .into_owned();
+            found.push(relative);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+/// The canonical spelling a prefix records inside its own files.
+fn prefix_bytes(path: &Path) -> Result<Vec<u8>, String> {
+    let canonical = path
+        .canonicalize()
+        .map_err(|error| format!("cannot canonicalise {}: {error}", path.display()))?;
+    Ok(canonical
+        .to_str()
+        .ok_or("prefix path is not valid UTF-8")?
+        .as_bytes()
+        .to_vec())
+}
+
 fn files_under(root: &Path) -> Result<Vec<PathBuf>, String> {
     let mut found = Vec::new();
     let mut pending = vec![root.to_path_buf()];
@@ -340,6 +419,56 @@ mod tests {
                 .file_type()
                 .is_symlink(),
             "the link was flattened"
+        );
+    }
+
+    /// The comparison that licenses deleting the source: a rewritten copy is recognised.
+    #[test]
+    fn a_relocated_copy_is_recognised() {
+        let recorded = tree("recorded");
+        let published = tree("published");
+        let marker = recorded.path().join("conda-meta/path");
+        fs::create_dir_all(marker.parent().expect("parent")).expect("dir");
+        fs::write(&marker, recorded.path().to_string_lossy().as_bytes()).expect("write");
+        let staged = published.path().join("prefix");
+        copy_prefix(recorded.path(), &staged).expect("copy");
+        relocate(&staged, recorded.path(), &staged).expect("relocate");
+        assert!(
+            is_relocated_copy(recorded.path(), &staged, recorded.path(), &staged).expect("checked"),
+            "a copy whose only difference is the recorded path must be recognised"
+        );
+    }
+
+    /// A copy that differs in anything else is not, and the source must survive.
+    #[test]
+    fn a_copy_with_an_extra_change_is_refused() {
+        let recorded = tree("recorded");
+        let published = tree("published");
+        write(recorded.path(), "conda-meta/path", "original");
+        let staged = published.path().join("prefix");
+        copy_prefix(recorded.path(), &staged).expect("copy");
+        fs::write(staged.join("conda-meta/path"), b"tampered").expect("tamper");
+        assert!(
+            !is_relocated_copy(recorded.path(), &staged, recorded.path(), &staged)
+                .expect("checked"),
+            "a differing file means the copy is not the verified tree"
+        );
+    }
+
+    /// A file that only exists on one side is a difference too.
+    #[test]
+    fn a_copy_missing_a_file_is_refused() {
+        let recorded = tree("recorded");
+        let published = tree("published");
+        write(recorded.path(), "bin/tool", "tool");
+        write(recorded.path(), "bin/other", "other");
+        let staged = published.path().join("prefix");
+        copy_prefix(recorded.path(), &staged).expect("copy");
+        fs::remove_file(staged.join("bin/other")).expect("remove");
+        assert!(
+            !is_relocated_copy(recorded.path(), &staged, recorded.path(), &staged)
+                .expect("checked"),
+            "a missing file must be refused"
         );
     }
 }
