@@ -54,7 +54,8 @@ wheels — the mixture that found the defects fixtures did not.
 - **ISO-67**: Commit the seed manifest so the shell bootstrap can run at all - carried forward
   to m-15.
 - **ISO-68**: Retire pixi-sandbox once a profile provides the developer toolset - carried
-  forward to m-15, and blocked on ISO-66 by its own terms.
+  forward to m-15, and blocked on ISO-66 by its own terms. Split there on 2026-11-23 into
+  ISO-68a and ISO-68b; this number is closed as split.
 
 ## Status
 
@@ -92,7 +93,7 @@ toolchain.
 
 Three tasks are carried forward rather than closed, because the publish loop was never the
 whole of what they describe. ISO-66 publishes the toolset into the generation, ISO-67 commits
-the seed manifest an adopter is told to commit, and ISO-68 retires the sandbox that supplies
+the seed manifest an adopter is told to commit, and ISO-68 removes the sandbox that supplies
 the restore path today. They are provisioning work, they are recorded in m-15, and reopening
 this milestone to hold them would keep a gate on 0.2 open past the point it stopped gating
 anything.

@@ -127,5 +127,10 @@ What would close it without the breakage: either the workflow stops routing thro
 `pixi run` at the root (it would invoke the environment's binaries directly, which is what
 `_quality.py` already does with `ISOLOCK_TEST_RUST_PREFIX`), or the public `default`
 environment is accepted as a real prefix and `ISOLOCK_TEST_*` is pointed at it. Both change
-how CI enters the toolset, so they belong in ISO-68, where the sandbox and its CI coupling
-are already being removed — not in a task about seed publication.
+how CI enters the toolset, so they belong in `ISO-68a`, which owns provisioning the root
+toolset — not in a task about seed publication.
+
+Measured later while scoping that task: the public `default` environment is root `default`,
+the same 53 package names as this profile's `ci` closure at nine different builds, and the
+material for all nine is already in the repository across this profile's channel and the
+packed sandbox branch. See `ISO-68a` for the full measurement and the repodata obstacle.
