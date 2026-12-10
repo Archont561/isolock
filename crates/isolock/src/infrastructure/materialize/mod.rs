@@ -57,12 +57,17 @@ impl Derived {
             return Ok(Self::default());
         }
         let seeds = seeds::provision(processes, workspace, manifest)?;
+        // Resolved before the install because a Pixi profile with PyPI dependencies has to
+        // hand Pixi the wheel files themselves; it cannot reach an index from inside the
+        // isolated workspace, and the closure that names those wheels is already sealed.
+        let wheels = payloads::wheels(processes, workspace, manifest)?;
         let pixi_prefix = if manifest.specification.provider == Provider::Pixi {
             Some(conda::install(
                 processes,
                 workspace,
                 manifest,
                 seeds.get("pixi").ok_or("locked Pixi seed is missing")?,
+                wheels.as_deref(),
             )?)
         } else {
             None
@@ -83,7 +88,7 @@ impl Derived {
             runtimes,
             pixi_prefix,
             cargo: payloads::cargo(processes, workspace, manifest)?,
-            wheels: payloads::wheels(processes, workspace, manifest)?,
+            wheels,
             javascript: payloads::javascript(processes, workspace, manifest)?,
         })
     }

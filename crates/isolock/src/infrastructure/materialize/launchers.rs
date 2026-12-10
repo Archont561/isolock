@@ -59,6 +59,7 @@ pub(super) fn create(scope: &Scope<'_>) -> Result<Vec<String>, String> {
         }
         rust_bins(&bin, derived, manifest, &mut environment)?;
         warnings.extend(python_bins(scope, &environment)?);
+        wheel_bins(&bin, manifest, derived, &environment)?;
         javascript_bins(&bin, derived, manifest, destination, &environment)?;
     }
     let activation = format!(
@@ -241,6 +242,61 @@ fn python_bins(
     Ok(Vec::new())
 }
 
+/// Writes a launcher for every command the selected wheels install.
+///
+/// A wheel is a Python distribution, but the ones this project pins are command-line tools
+/// written in Rust and shipped as standalone executables. Pixi already treats them that way:
+/// it drops the binary in the environment's `bin` and records the same path in the wheel's
+/// `RECORD`. So a wheel command is reachable like any other executable in the prefix, and the
+/// launcher keeps it behind the verified prefix rather than copying bytes a second time.
+///
+/// Without this the profile activates with a Python that cannot import the wheel's modules and
+/// a `bin` that names no tool, and the quality tooling fails on a command it just installed.
+fn wheel_bins(
+    bin: &Path,
+    manifest: &ProfileManifest,
+    derived: &Derived,
+    environment: &BTreeMap<String, String>,
+) -> Result<(), String> {
+    let Some(prefix) = derived.pixi_prefix.as_deref() else {
+        return Ok(());
+    };
+    for artifact in manifest
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.kind == ArtifactKind::Wheel)
+    {
+        for command in wheel_commands(&artifact.name, &prefix.join("bin"))? {
+            let source = prefix.join("bin").join(&command);
+            seeds::launcher(&bin.join(&command), &source, environment)?;
+        }
+    }
+    Ok(())
+}
+
+/// The commands one wheel provides, read from where it was installed.
+///
+/// The distribution name and the command's name are not the same thing, and the filename does
+/// not say which command a wheel installs, so this asks the installed tree. It matches the
+/// distribution name, which is where a well-formed wheel puts its console script, and it scans
+/// only the prefix that was just installed rather than the host's `bin`.
+fn wheel_commands(distribution: &str, prefix_bin: &Path) -> Result<Vec<String>, String> {
+    let names = fs::read_dir(prefix_bin)
+        .map_err(|error| format!("installed prefix has no bin directory: {error}"))?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())?;
+    let normalized = distribution.replace(['-', '.'], "_");
+    let mut commands = names
+        .iter()
+        .filter_map(|name| name.to_str())
+        .filter(|name| name.replace(['-', '.'], "_") == normalized)
+        .map(str::to_owned)
+        .collect::<Vec<_>>();
+    commands.sort();
+    Ok(commands)
+}
+
 /// Whether the interpreter can import pip.
 ///
 /// Asked of the interpreter itself rather than by looking for a file: a Conda Python may
@@ -345,4 +401,56 @@ fn composed_bins(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    // A fixture that cannot build is a test failure, so panicking here is the assertion.
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use super::wheel_commands;
+
+    /// A prefix `bin` holding `names`, as `pixi install` leaves it after unpacking a wheel.
+    fn prefix_bin(names: &[&str]) -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("temp dir");
+        let bin = root.path().join("bin");
+        std::fs::create_dir_all(&bin).expect("bin");
+        for name in names {
+            std::fs::write(bin.join(name), b"#!/bin/sh\n").expect("command");
+        }
+        root
+    }
+
+    #[test]
+    fn a_wheel_command_is_found_by_its_distribution_name() {
+        let root = prefix_bin(&["alint", "python", "pip", "rustc"]);
+        let commands =
+            wheel_commands("alint", &root.path().join("bin")).expect("commands discovered");
+        // The prefix also holds the rest of the toolchain; only this wheel's command is the
+        // wheel's to publish.
+        assert_eq!(commands, vec!["alint".to_owned()]);
+    }
+
+    #[test]
+    fn a_distribution_name_matches_the_command_the_way_wheels_spell_it() {
+        let root = prefix_bin(&["my_tool"]);
+        // Underscores and hyphens are interchangeable in a distribution name, and a wheel
+        // named with either installs the same command.
+        assert_eq!(
+            wheel_commands("my-tool", &root.path().join("bin")).expect("commands"),
+            vec!["my_tool".to_owned()]
+        );
+        assert_eq!(
+            wheel_commands("my.tool", &root.path().join("bin")).expect("commands"),
+            vec!["my_tool".to_owned()]
+        );
+    }
+
+    #[test]
+    fn a_prefix_without_the_wheel_command_publishes_nothing() {
+        let root = prefix_bin(&["python"]);
+        assert!(wheel_commands("alint", &root.path().join("bin"))
+            .expect("commands")
+            .is_empty());
+    }
 }

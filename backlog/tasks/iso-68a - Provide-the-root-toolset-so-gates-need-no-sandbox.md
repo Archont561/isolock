@@ -79,6 +79,35 @@ It becomes blocking for **AC-4** the moment the restored layout is the only layo
 Route 1 keeps the environment real and is the one AC-5 describes. The two wheels are already
 in CAS and in the plan (digests `2300a034…` for `alint`, `506f3bf6…` for `rumdl`).
 
+**Resolved on 2026-11-23: route 1, by local path.** `derive_workspace` now emits one
+`[pypi-dependencies.<name>]` table per locked wheel, with `path` naming the published
+wheelhouse file `payloads::wheels` already seals and verifies. Three things had to be true
+for Pixi to accept it offline, and each was measured rather than assumed:
+
+- `conda-pypi-map = false` in the derived workspace. With both kinds of dependency present,
+  Pixi otherwise fetches the Conda-to-PyPI name map and fails on `network access is disabled
+  by offline mode`. The mapping only suppresses duplicate installs, and the selected closure
+  has already resolved them.
+- The lock has to be **version 7**, the format Pixi writes once a profile declares PyPI
+  packages. A version 6 lock is still readable, but Pixi upgrades it on sight and treats that
+  as a workspace it must re-solve, which `--locked` refuses. The derived lock now emits 7
+  (YAML) with an `indexes` entry, which is what a lock listing PyPI packages records.
+- The wheels are referenced from `.isolock/vendor/pypi/<key>/`, a sealed tree nothing writes
+  to, rather than beside the derived workspace, whose root Pixi itself mutates.
+
+`alint` and `rumdl` land in the prefix `bin` as standalone executables (both wheels ship a
+static binary, and the wheel `RECORD` maps the command straight into `bin/`). `launchers`
+then writes a launcher for each wheel command it finds there, so the activated profile `bin`
+names them beside `cargo`, `rustc`, `python`, and `pip`.
+
+Measured with nothing else on `PATH`
+(`env -i HOME=$HOME PATH=/usr/bin:/bin`): the activated profile reported `alint 0.22.1` and
+`rumdl 0.3.4`, `tools quality lint` passed 59/59, and `tools quality prose` passed 68 files.
+The gate must be driven with the profile's `python`, not the host's `python3`: the `python`
+launcher sets `PYTHONDONTWRITEBYTECODE`, and a host interpreter writing `tools/__pycache__`
+now fails `hygiene-no-python-cache`, so the failure is the gate correctly objecting to the
+operator's invocation rather than a missing tool.
+
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->

@@ -19,6 +19,7 @@ pub fn install(
     workspace: &Workspace,
     manifest: &ProfileManifest,
     pixi: &Path,
+    wheelhouse: Option<&Path>,
 ) -> Result<PathBuf, String> {
     let environment = manifest
         .specification
@@ -30,7 +31,7 @@ pub fn install(
         .root
         .join(".isolock/workspaces")
         .join(manifest.digest()?.as_str());
-    derive_workspace(&project, &channel, manifest)?;
+    derive_workspace(&project, &channel, wheelhouse, manifest)?;
     let prefix = project.join(".pixi/envs").join(environment);
     let public = workspace
         .root
@@ -473,9 +474,37 @@ fn add_package(
     Ok(())
 }
 
+/// Refuses a locked wheel the derived workspace cannot offer Pixi.
+///
+/// Pixi resolves a `path` dependency from the file it is pointed at, so the wheels have to be
+/// present before the install runs. They are published by `payloads::wheels`, which seals and
+/// verifies them, so this only checks the correspondence between that tree and the closure.
+fn staged_wheels(
+    wheelhouse: &Path,
+    manifest: &ProfileManifest,
+) -> Result<Vec<(String, PathBuf)>, String> {
+    let mut staged = Vec::new();
+    for artifact in manifest
+        .artifacts
+        .iter()
+        .filter(|artifact| artifact.kind == ArtifactKind::Wheel)
+    {
+        let path = wheelhouse.join(&artifact.filename);
+        if !path.is_file() {
+            return Err(format!(
+                "locked wheel {} is missing from the published wheelhouse",
+                artifact.filename
+            ));
+        }
+        staged.push((artifact.name.clone(), path));
+    }
+    Ok(staged)
+}
+
 fn derive_workspace(
     project: &Path,
     channels: &Path,
+    wheelhouse: Option<&Path>,
     manifest: &ProfileManifest,
 ) -> Result<(), String> {
     let environment = manifest
@@ -483,18 +512,84 @@ fn derive_workspace(
         .environment
         .as_deref()
         .ok_or("missing Pixi environment")?;
-    let mut channel_urls = BTreeSet::new();
-    let mut dependencies = toml::value::Table::new();
-    let mut locations = Vec::new();
-    let mut packages = Vec::new();
+    let solved = conda_solve(channels, manifest)?;
+    // `install` is only reached for a Pixi profile, so a wheelhouse here is this profile's.
+    let wheels = match wheelhouse {
+        Some(wheelhouse) => staged_wheels(wheelhouse, manifest)?,
+        None => Vec::new(),
+    };
+    let manifest_toml = workspace_manifest(
+        environment,
+        &manifest.platform,
+        &solved.channels,
+        solved.dependencies,
+        &wheels,
+    );
+    let mut entries = solved.locations;
+    let mut wheel_packages = Vec::new();
+    for (name, path) in &wheels {
+        let artifact = manifest
+            .artifacts
+            .iter()
+            .find(|artifact| artifact.kind == ArtifactKind::Wheel && artifact.name == *name)
+            .ok_or("staged wheel is not in the selected closure")?;
+        // Pixi identifies a path dependency by the path it was given, so the lock records the
+        // same string the manifest does. One derivation writes both, so they cannot disagree.
+        let location = path.to_string_lossy().into_owned();
+        entries.push(serde_json::json!({"pypi": location}));
+        wheel_packages.push(serde_json::json!({
+            "pypi": location,
+            "name": artifact.name,
+            "version": artifact.version,
+        }));
+    }
+    let mut packages = solved.packages;
+    packages.extend(wheel_packages);
+    let selected = serde_json::json!({
+        "channels": solved.channels.iter().map(|url| serde_json::json!({"url": url})).collect::<Vec<_>>(),
+        // The wheels are path dependencies, so no index is consulted; the entry is what Pixi
+        // expects in a lock that also lists PyPI packages, and it is the default one.
+        "indexes": PINDEXES,
+        "packages": { &manifest.platform: entries },
+    });
+    // Pixi validates its implicit default environment too, even when installing a
+    // named environment. It references the exact same closure and is never installed.
+    let environments = BTreeMap::from([("default", &selected), (environment, &selected)]);
+    let lock = lock_document(&manifest.platform, environments, packages)?;
+    profile_store::write_file(
+        &project.join("pixi.toml"),
+        toml::to_string(&manifest_toml)
+            .map_err(|error| error.to_string())?
+            .as_bytes(),
+        true,
+    )?;
+    profile_store::write_file(&project.join("pixi.lock"), &lock, true)
+}
+
+/// The Conda half of a derived workspace: the channel URLs, the manifest entries, the lock's
+/// package list, and the per-environment package locations.
+struct CondaSolve {
+    channels: BTreeSet<String>,
+    dependencies: toml::value::Table,
+    locations: Vec<serde_json::Value>,
+    packages: Vec<serde_json::Value>,
+}
+
+fn conda_solve(channels_path: &Path, manifest: &ProfileManifest) -> Result<CondaSolve, String> {
+    let mut solved = CondaSolve {
+        channels: BTreeSet::new(),
+        dependencies: toml::value::Table::new(),
+        locations: Vec::new(),
+        packages: Vec::new(),
+    };
     for artifact in manifest
         .artifacts
         .iter()
         .filter(|artifact| artifact.kind == ArtifactKind::Conda)
     {
         let record = record(artifact);
-        let channel = file_url(&channels.join(channel_key(artifact)?))?;
-        channel_urls.insert(channel.clone());
+        let channel = file_url(&channels_path.join(channel_key(artifact)?))?;
+        solved.channels.insert(channel.clone());
         let spec = toml::Value::Table(toml::value::Table::from_iter([
             ("version".into(), format!("=={}", artifact.version).into()),
             (
@@ -506,35 +601,55 @@ fn derive_workspace(
             ),
             ("channel".into(), channel.clone().into()),
         ]));
-        if dependencies.insert(artifact.name.clone(), spec).is_some() {
+        if solved
+            .dependencies
+            .insert(artifact.name.clone(), spec)
+            .is_some()
+        {
             return Err("multiple Conda versions of one package in selected closure".into());
         }
+        // The channel URL already ends in a separator, so the subdirectory follows it
+        // directly; that is the spelling Pixi records in its own lock.
         let location = format!(
             "{}{}/{}",
             channel,
             record["subdir"].as_str().ok_or("missing subdir")?,
             artifact.filename
         );
-        locations.push(serde_json::json!({"conda": location}));
+        solved
+            .locations
+            .push(serde_json::json!({"conda": location}));
         let mut package = record.clone();
         package["conda"] = location.into();
-        packages.push(package);
+        solved.packages.push(package);
     }
-    let toml = workspace_manifest(environment, &manifest.platform, &channel_urls, dependencies);
-    // Pixi validates its implicit default environment too, even when installing a
-    // named environment. It references the exact same closure and is never installed.
-    let selected = serde_json::json!({"channels": channel_urls.into_iter().map(|url| serde_json::json!({"url":url})).collect::<Vec<_>>(), "packages": { &manifest.platform: locations }});
-    let environments = BTreeMap::from([("default", &selected), (environment, &selected)]);
-    let lock =
-        serde_json::json!({"version": 6, "environments": environments, "packages": packages});
-    profile_store::write_file(
-        &project.join("pixi.toml"),
-        toml::to_string(&toml)
-            .map_err(|error| error.to_string())?
-            .as_bytes(),
-        true,
-    )?;
-    profile_store::write_json(&project.join("pixi.lock"), &lock, true)
+    Ok(solved)
+}
+
+/// The version Pixi writes once a workspace declares PyPI packages.
+///
+/// A version 6 lock is still readable, but Pixi upgrades it on sight, and `--locked` treats
+/// that upgrade as a workspace it must re-solve. Emitting the current version keeps the
+/// install a pure replay of what the plan fixed.
+const LOCK_VERSION: u64 = 7;
+
+/// The index a path dependency never reaches, but which a lock listing PyPI packages records.
+const PINDEXES: [&str; 1] = ["https://pypi.org/simple"];
+
+fn lock_document(
+    platform: &str,
+    environments: BTreeMap<&str, &serde_json::Value>,
+    packages: Vec<serde_json::Value>,
+) -> Result<Vec<u8>, String> {
+    let document = serde_json::json!({
+        "version": LOCK_VERSION,
+        "platforms": [{"name": platform}],
+        "environments": environments,
+        "packages": packages,
+    });
+    serde_yaml::to_string(&document)
+        .map(String::into_bytes)
+        .map_err(|error| error.to_string())
 }
 
 fn workspace_manifest(
@@ -542,12 +657,17 @@ fn workspace_manifest(
     platform: &str,
     channel_urls: &BTreeSet<String>,
     dependencies: toml::value::Table,
+    wheels: &[(String, PathBuf)],
 ) -> toml::Value {
-    toml::Value::Table(toml::value::Table::from_iter([
+    let mut table = toml::value::Table::from_iter([
         (
             "workspace".into(),
             toml::Value::Table(toml::value::Table::from_iter([
                 ("name".into(), "isolock-selected".into()),
+                // Pixi otherwise fetches a conda-to-PyPI name mapping when the workspace has
+                // both kinds of dependency, which offline mode cannot do. The mapping only
+                // suppresses duplicate installs; the selected closure already resolved them.
+                ("conda-pypi-map".into(), false.into()),
                 (
                     "channels".into(),
                     toml::Value::Array(
@@ -562,13 +682,34 @@ fn workspace_manifest(
         ),
         ("dependencies".into(), toml::Value::Table(dependencies)),
         (
+            "pypi-dependencies".into(),
+            toml::Value::Table(toml::value::Table::from_iter(wheels.iter().map(
+                |(name, path)| {
+                    (
+                        name.clone(),
+                        toml::Value::Table(toml::value::Table::from_iter([(
+                            "path".into(),
+                            path.to_string_lossy().into_owned().into(),
+                        )])),
+                    )
+                },
+            ))),
+        ),
+        (
             "environments".into(),
             toml::Value::Table(toml::value::Table::from_iter([(
                 environment.into(),
                 toml::Value::Array(vec![]),
             )])),
         ),
-    ]))
+    ]);
+    // An empty `[pypi-dependencies]` header reads as "this profile has PyPI dependencies",
+    // which is what sends Pixi looking for a name map it cannot fetch offline. A profile with
+    // no wheels must say nothing at all.
+    if wheels.is_empty() {
+        table.remove("pypi-dependencies");
+    }
+    toml::Value::Table(table)
 }
 
 fn file_url(path: &Path) -> Result<String, String> {
@@ -636,6 +777,7 @@ mod tests {
     use super::*;
     use crate::application::ports::fakes::FakeProcesses;
     use crate::configuration::Settings;
+    use isolock_plan::profile::{Profile, Provider, StorageIdentity};
 
     fn workspace_at(root: &Path) -> Workspace {
         Workspace::new(root, &Settings::default())
@@ -854,6 +996,7 @@ mod tests {
             &workspace,
             &manifest,
             &pixi,
+            None,
         )
         .expect("install");
         // The path developer tooling invokes; nothing wrote it before ISO-66 AC-4.
@@ -951,5 +1094,153 @@ mod tests {
     fn the_disk_threshold_is_the_peak_plus_the_reserve() {
         assert_eq!(DERIVED_WORKSPACE_PEAK_BYTES / MIB, 3072);
         assert_eq!(DISK_RESERVE_BYTES / MIB, 256);
+    }
+
+    /// A wheel artifact as the plan records it: a name, a version, and a file that exists.
+    fn wheel(name: &str, version: &str, filename: &str) -> Artifact {
+        Artifact {
+            kind: ArtifactKind::Wheel,
+            name: name.into(),
+            version: version.into(),
+            platform: "linux-64".into(),
+            digest: isolock_cas::Sha256Digest::from_bytes(filename.as_bytes()),
+            filename: filename.into(),
+            source: "https://files.pythonhosted.org/packages/".into(),
+            metadata: serde_json::Value::Null,
+            integrity: None,
+            destinations: Vec::new(),
+        }
+    }
+
+    fn manifest_with_wheels(wheels: Vec<Artifact>) -> ProfileManifest {
+        ProfileManifest {
+            schema_version: 1,
+            profile: "rust-pixi".into(),
+            platform: "linux-64".into(),
+            configuration_digest: isolock_cas::Sha256Digest::from_bytes(b"configuration"),
+            specification: Profile {
+                provider: Provider::Pixi,
+                environment: Some("ci".into()),
+                ..Profile::default()
+            },
+            storage: StorageIdentity::default(),
+            inputs: BTreeMap::new(),
+            artifacts: wheels,
+            cargo_payloads: BTreeMap::new(),
+            constituents: BTreeMap::new(),
+            materializers: BTreeMap::new(),
+        }
+    }
+
+    /// A published wheelhouse holding exactly the files the closure names.
+    fn wheelhouse_with(root: &Path, wheels: &[Artifact]) -> PathBuf {
+        let wheelhouse = root.join(".isolock/vendor/pypi/key");
+        std::fs::create_dir_all(&wheelhouse).expect("wheelhouse");
+        for wheel in wheels {
+            std::fs::write(wheelhouse.join(&wheel.filename), b"PK\x03\x04").expect("wheel");
+        }
+        wheelhouse
+    }
+
+    #[test]
+    fn a_locked_wheel_is_offered_to_pixi_by_path() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let wheels = vec![
+            wheel("alint", "0.22.1", "alint-0.22.1-py3-none-any.whl"),
+            wheel("rumdl", "0.3.4", "rumdl-0.3.4-py3-none-any.whl"),
+        ];
+        let wheelhouse = wheelhouse_with(root.path(), &wheels);
+        let manifest = manifest_with_wheels(wheels);
+        derive_workspace(
+            &root.path().join("workspace"),
+            &root.path().join("channel"),
+            Some(&wheelhouse),
+            &manifest,
+        )
+        .expect("derived");
+        let derived =
+            std::fs::read_to_string(root.path().join("workspace/pixi.toml")).expect("manifest");
+        // Offline in one line: a path dependency reaches no index, and Pixi is told not to
+        // fetch the Conda-to-PyPI name map it would otherwise need to reconcile the two.
+        assert!(derived.contains("conda-pypi-map = false"), "{derived}");
+        assert!(
+            derived.contains("\n[pypi-dependencies.alint]\npath = \""),
+            "{derived}"
+        );
+        assert!(
+            derived.contains("alint-0.22.1-py3-none-any.whl\""),
+            "{derived}"
+        );
+        assert!(
+            derived.contains("\n[pypi-dependencies.rumdl]\n"),
+            "{derived}"
+        );
+    }
+
+    #[test]
+    fn the_lock_records_the_wheels_the_manifest_names() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let wheels = vec![wheel("alint", "0.22.1", "alint-0.22.1-py3-none-any.whl")];
+        let wheelhouse = wheelhouse_with(root.path(), &wheels);
+        let manifest = manifest_with_wheels(wheels);
+        derive_workspace(
+            &root.path().join("workspace"),
+            &root.path().join("channel"),
+            Some(&wheelhouse),
+            &manifest,
+        )
+        .expect("derived");
+        let lock = std::fs::read_to_string(root.path().join("workspace/pixi.lock")).expect("lock");
+        // Pixi upgrades a version 6 lock on sight and treats the upgrade as a workspace it
+        // must re-solve, which `--locked` refuses. The current version keeps the install a
+        // replay of the plan instead of a fresh solve. Key order is not significant here:
+        // the document is a mapping, and the serializer canonicalises it.
+        assert!(lock.contains("version: 7"), "{lock}");
+        assert!(lock.contains("pypi: "), "{lock}");
+        assert!(lock.contains("name: alint"), "{lock}");
+        assert!(lock.contains("version: 0.22.1"), "{lock}");
+        // The same string both sides: Pixi identifies a path dependency by the path it was
+        // given, so a lock that spelled it differently would not describe the manifest.
+        assert!(lock.contains("alint-0.22.1-py3-none-any.whl"), "{lock}");
+    }
+
+    #[test]
+    fn a_closure_wheel_missing_from_the_wheelhouse_is_refused() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let manifest = manifest_with_wheels(vec![wheel(
+            "alint",
+            "0.22.1",
+            "alint-0.22.1-py3-none-any.whl",
+        )]);
+        let empty = root.path().join(".isolock/vendor/pypi/key");
+        std::fs::create_dir_all(&empty).expect("wheelhouse");
+        let error = derive_workspace(
+            &root.path().join("workspace"),
+            &root.path().join("channel"),
+            Some(&empty),
+            &manifest,
+        )
+        .expect_err("refused");
+        assert!(
+            error.contains("missing from the published wheelhouse"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_conda_only_profile_emits_no_pypi_section() {
+        let root = tempfile::tempdir().expect("temp dir");
+        derive_workspace(
+            &root.path().join("workspace"),
+            &root.path().join("channel"),
+            None,
+            &manifest_with_wheels(Vec::new()),
+        )
+        .expect("derived");
+        let derived =
+            std::fs::read_to_string(root.path().join("workspace/pixi.toml")).expect("manifest");
+        // An empty table would still read as "this profile has PyPI dependencies", which is
+        // what made Pixi look for a name map it cannot fetch offline.
+        assert!(!derived.contains("[pypi-dependencies"), "{derived}");
     }
 }
