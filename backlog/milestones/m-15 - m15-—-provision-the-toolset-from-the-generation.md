@@ -52,6 +52,7 @@ Not a second remote or a second seed channel. `storage.source` stays singular.
 - **ISO-68**: Retire pixi-sandbox once a profile provides the developer toolset - To Do.
 - **ISO-75**: Keep a restored profile reusable after a real toolchain runs in it - Done.
 - **ISO-76**: Point a pixi child at the locked workspace inside exec - Done.
+- **ISO-77**: Keep cargo install out of the sealed profile prefix - Done.
 
 ## Status
 

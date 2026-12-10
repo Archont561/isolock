@@ -74,6 +74,27 @@ anything without a workspace command — pass through untouched.
 installed was materialized from verified bytes by `sync`, and its lock is the reviewed lock.
 It is not a second restore path.
 
+### `cargo install` keeps out of the sealed prefix
+
+`cargo install` writes its programs to `CARGO_HOME/bin` by default, which inside a profile is
+the sealed prefix. The install succeeds and the *next* `sync` then refuses — the worst shape a
+failure takes, because the error appears a command later than its cause.
+
+`exec` therefore sets `CARGO_INSTALL_ROOT` to a directory outside the profile, keyed by its
+digest:
+
+```text
+.isolock/installed/<digest>/bin
+```
+
+`CARGO_HOME` itself is untouched, so the registry and lock files still belong to the profile.
+The install root's `bin` is appended to `PATH` **after** the sealed prefix, so a program you
+chose to install can never shadow a tool the profile was verified to provide.
+
+Installed programs are unsigned and machine-global, which is why they live outside the seal
+rather than widening it: a new executable inside a digest-verified tree would make the receipt
+mean nothing.
+
 ### Package managers resolve from the reviewed snapshot
 
 `cargo add` and `pixi add` work inside a profile session, and both resolve only from

@@ -110,3 +110,68 @@ pub fn load(settings: &SessionSettings) -> Result<(AirlockPlan, isolock_cas::InM
 pub fn prefix_bin(profile: &ProfileSession) -> PathBuf {
     profile.prefix.join("bin")
 }
+
+/// Where a program installed by `cargo install` goes.
+///
+/// Not under the prefix: the prefix is one sealed tree, so anything inside it — even a sibling
+/// of `bin/` — fails the receipt on the next `sync`. Installed programs are machine-global and
+/// unsigned, so they live outside the profile, keyed by its digest rather than by name so two
+/// derivations of one profile never share them.
+pub fn install_root(profile: &ProfileSession) -> PathBuf {
+    let digest = profile
+        .prefix
+        .file_name()
+        .unwrap_or_else(|| std::ffi::OsStr::new("unknown"));
+    let isolock = profile
+        .prefix
+        .parent()
+        .and_then(|platform| platform.parent())
+        .and_then(|name| name.parent())
+        .and_then(|profiles| profiles.parent());
+    isolock.map_or_else(
+        || profile.prefix.join("installed"),
+        |root| root.join("installed").join(digest),
+    )
+}
+
+#[cfg(test)]
+mod install_root_tests {
+    use super::{install_root, prefix_bin};
+    use crate::application::ports::ProfileSession;
+    use std::path::PathBuf;
+
+    fn profile(prefix: PathBuf) -> ProfileSession {
+        ProfileSession {
+            profile: "dev".into(),
+            platform: "linux-64".into(),
+            prefix,
+            cargo_home: PathBuf::new(),
+            plan: isolock_plan::AirlockPlan::default(),
+        }
+    }
+
+    #[test]
+    fn installs_land_outside_the_sealed_prefix() {
+        let prefix = PathBuf::from("/p/.isolock/profiles/dev/linux-64/abc123");
+        let root = install_root(&profile(prefix.clone()));
+        assert_eq!(root, PathBuf::from("/p/.isolock/installed/abc123"));
+        // Not under the prefix at all: the prefix is one sealed tree, so a directory beside
+        // `bin/` would fail the receipt just as an installed binary inside it would.
+        assert!(!root.starts_with(&prefix));
+        assert!(!root.starts_with(prefix_bin(&profile(prefix))));
+    }
+
+    #[test]
+    fn two_derivations_of_one_profile_do_not_share_installs() {
+        let first = install_root(&profile(PathBuf::from(
+            "/p/.isolock/profiles/dev/linux-64/aaa",
+        )));
+        let second = install_root(&profile(PathBuf::from(
+            "/p/.isolock/profiles/dev/linux-64/bbb",
+        )));
+        assert_ne!(
+            first, second,
+            "a new derivation must not inherit old programs"
+        );
+    }
+}
