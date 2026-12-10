@@ -154,14 +154,53 @@ pub fn seal(path: &Path, key: &str) -> Result<(), String> {
     )
 }
 
+/// Paths inside a restored profile a toolchain owns and may write to.
+///
+/// A profile prefix is `CARGO_HOME` and `PIXI_HOME` for whatever runs inside it, so a tool
+/// writing here is doing what it was told. Cargo creates these four on its first run: two
+/// cache locks, a registry cache tag, and the global cache marker.
+const TOOL_OWNED: [&str; 4] = [
+    "cargo-home/.package-cache",
+    "cargo-home/.package-cache-mutate",
+    "cargo-home/registry/CACHEDIR.TAG",
+    "cargo-home/.global-cache",
+];
+
+/// Whether a restored profile may be reused, given what its toolchains wrote into it.
+///
+/// The seal still has to mean something: a sealed file that changed, or one that vanished,
+/// is a modification and fails. Only a path from [`TOOL_OWNED`] may *appear*, and only in a
+/// profile — every other derived tree is sealed exactly as before, because a runtime or a
+/// payload has no toolchain inside it to write anything.
+pub fn reusable_profile(path: &Path, key: &str) -> Result<bool, String> {
+    reusable_with(path, key, Some(&TOOL_OWNED))
+}
+
 pub fn reusable(path: &Path, key: &str) -> Result<bool, String> {
+    reusable_with(path, key, None)
+}
+
+fn reusable_with(path: &Path, key: &str, writable: Option<&[&str]>) -> Result<bool, String> {
     if !path.exists() {
         return Ok(false);
     }
     let bytes = fs::read(path.join(".isolock-tree.json"))
         .map_err(|_| "existing derived tree has no verification receipt")?;
     let tree: Tree = serde_json::from_slice(&bytes).map_err(|_| "invalid derived tree receipt")?;
-    if tree.key != key || tree.files != files(path)? {
+    let sealed = &tree.files;
+    // A sealed file that is gone is a modification: absence is not a tool writing a cache.
+    if sealed.keys().any(|relative| !path.join(relative).exists()) {
+        return Err(
+            "existing derived tree was modified or belongs to a different derivation".into(),
+        );
+    }
+    let mut current = files(path)?;
+    if let Some(writable) = writable {
+        // Everything a tool may have created is dropped before comparison, so the receipt
+        // keeps describing the derivation rather than the tree's history.
+        current.retain(|relative, _| !writable.contains(&relative.as_str()));
+    }
+    if tree.key != key || *sealed != current {
         return Err(
             "existing derived tree was modified or belongs to a different derivation".into(),
         );
@@ -271,4 +310,84 @@ fn normalize_permissions(root: &Path) -> Result<(), String> {
         let _ = root;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    /// A sealed tree with one ordinary file, as a restored prefix has after materialization.
+    fn sealed(dir: &Path) {
+        fs::create_dir_all(dir.join("bin")).unwrap();
+        fs::create_dir_all(dir.join("cargo-home")).unwrap();
+        fs::write(dir.join("bin/isolation"), b"launcher").unwrap();
+        fs::write(dir.join("cargo-home/config.toml"), b"offline = true").unwrap();
+        seal(dir, "key").unwrap();
+    }
+
+    #[test]
+    fn a_toolchain_write_no_longer_blocks_reuse_but_stays_out_of_the_receipt() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path().join("prefix");
+        sealed(&dir);
+        // What a real `cargo --version` leaves behind.
+        fs::create_dir_all(dir.join("cargo-home/registry")).unwrap();
+        for path in TOOL_OWNED {
+            fs::write(dir.join(path), b"tool bookkeeping").unwrap();
+        }
+        assert!(reusable_profile(&dir, "key").unwrap());
+        // The receipt still describes the derivation, not the tree's history.
+        let tree: Tree =
+            serde_json::from_slice(&fs::read(dir.join(".isolock-tree.json")).unwrap()).unwrap();
+        assert!(
+            !tree.files.contains_key("cargo-home/.package-cache"),
+            "a tool-owned write must not enter the seal"
+        );
+    }
+
+    #[test]
+    fn a_sealed_file_that_changed_still_fails() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path().join("prefix");
+        sealed(&dir);
+        fs::write(dir.join("bin/isolation"), b"tampered").unwrap();
+        assert!(reusable_profile(&dir, "key").is_err());
+    }
+
+    #[test]
+    fn a_sealed_file_that_vanished_still_fails() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path().join("prefix");
+        sealed(&dir);
+        fs::remove_file(dir.join("cargo-home/config.toml")).unwrap();
+        assert!(
+            reusable_profile(&dir, "key").is_err(),
+            "absence is a modification, not a tool writing a cache"
+        );
+    }
+
+    #[test]
+    fn an_unlisted_new_file_still_fails() {
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path().join("prefix");
+        sealed(&dir);
+        fs::write(dir.join("bin/injected"), b"payload").unwrap();
+        assert!(
+            reusable_profile(&dir, "key").is_err(),
+            "only the declared tool-owned paths may appear"
+        );
+    }
+
+    #[test]
+    fn other_derived_trees_do_not_tolerate_tool_writes() {
+        // A runtime or payload has no toolchain inside it, so the leniency stays in the
+        // profile prefix and the seal is unchanged everywhere else.
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path().join("runtime");
+        sealed(&dir);
+        fs::write(dir.join("cargo-home/.package-cache"), b"tool bookkeeping").unwrap();
+        assert!(reusable(&dir, "key").is_err());
+        assert!(reusable_profile(&dir, "key").is_ok());
+    }
 }

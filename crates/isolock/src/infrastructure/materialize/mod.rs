@@ -163,7 +163,7 @@ fn install_one(
         .join(&manifest.platform)
         .join(digest.as_str());
     let derived = Derived::provision(processes, workspace, manifest)?;
-    if !archive::reusable(&destination, digest.as_str())? {
+    if !archive::reusable_profile(&destination, digest.as_str())? {
         let stage = payloads::stage(&destination)?;
         progress
             .warnings

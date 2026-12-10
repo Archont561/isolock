@@ -103,6 +103,23 @@ seed must be executable on the host: a `gnu` build pins a GLIBC floor, so a host
 that floor verifies the bytes and then fails at execution. Check both before treating a
 failure as a defect.
 
+Release builds are now published for `x86_64-unknown-linux-musl`, so the shell bootstrap has
+no floor to meet. Verify it rather than assume it — a static binary reports no interpreter,
+and runs on a host older than any GLIBC a `gnu` build would have required:
+
+```sh
+readelf -l ./isolock | grep -c interpreter   # 0 means static: no GLIBC floor
+```
+
+A seed that verifies and then fails with `ELOAD`/`GLIBC_… not found` is the floor, not the
+script. Any other failure — `SHA-256 verification failed`, a missing manifest, a missing
+generation object — is the script or the generation, and it happens before a single seed byte
+is executed.
+
+This repository commits both files for `rust-pixi/linux-64`, so the flow above runs here
+without regenerating them. `isolock plan --ci` stays clean with them in the tree; they are
+derived from the plan, not additional reviewed input.
+
 The legacy v1 environment flow is still available. The manifest at
 `.isolock/environments/active.manifest` lists one lowercase SHA-256 digest and one archive
 filename per line; verified archives must unpack a top-level `bin/` directory. Pass

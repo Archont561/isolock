@@ -110,6 +110,11 @@ pub struct Profile {
     /// A source package has no digest, so it cannot be a verified artifact. Naming it here lets
     /// the rest of the lock's closure plan, publish and restore while the omission stays
     /// visible; an unnamed source package still fails closed (`decision-13`).
+    ///
+    /// Absent when empty, which keeps the configuration digest of every profile that does not
+    /// use it unchanged. `configuration_digest` hashes this struct, so an always-present field
+    /// would re-digest every committed plan the moment it was introduced.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub omitted_workspace_packages: Vec<String>,
     pub platform_tools: BTreeMap<String, PlatformTools>,
 }

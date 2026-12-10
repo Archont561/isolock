@@ -48,9 +48,9 @@ Not a second remote or a second seed channel. `storage.source` stays singular.
 ## Tasks
 
 - **ISO-66**: Publish platform-tools so bootstrap needs no host binary - To Do.
-- **ISO-67**: Commit the seed manifest so the shell bootstrap can run at all - To Do.
+- **ISO-67**: Commit the seed manifest so the shell bootstrap can run at all - Done.
 - **ISO-68**: Retire pixi-sandbox once a profile provides the developer toolset - To Do.
-- **ISO-75**: Keep a restored profile reusable after a real toolchain runs in it - To Do.
+- **ISO-75**: Keep a restored profile reusable after a real toolchain runs in it - Done.
 
 ## Status
 

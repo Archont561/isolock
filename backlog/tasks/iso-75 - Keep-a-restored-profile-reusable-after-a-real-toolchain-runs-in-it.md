@@ -1,7 +1,7 @@
 ---
 id: ISO-75
 title: Keep a restored profile reusable after a real toolchain runs in it
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 22:00'
 labels: []
@@ -44,13 +44,13 @@ the toolchain in the same breath.
 ## Acceptance Criteria
 
 <!-- BEGIN AC -->
-- [ ] #1 State which files a toolchain may legitimately create inside a restored prefix, and
+- [x] #1 State which files a toolchain may legitimately create inside a restored prefix, and
   which must still fail the seal. A policy that accepts any new file is not the seal.
-- [ ] #2 A profile that has run `cargo --version` can be restored and reused without deleting
+- [x] #2 A profile that has run `cargo --version` can be restored and reused without deleting
   its prefix, with a test that fails if the seal stops distinguishing the two cases.
-- [ ] #3 A first-party file that is altered after sealing still fails, so the change narrows
+- [x] #3 A first-party file that is altered after sealing still fails, so the change narrows
   what counts as modification rather than removing the check.
-- [ ] #4 The decision is recorded, including why the writable area is where it is: a shared,
+- [x] #4 The decision is recorded, including why the writable area is where it is: a shared,
   digest-addressed prefix cannot simply be made writable in place.
 <!-- END AC -->
 
@@ -67,3 +67,30 @@ Three directions, none yet chosen: point the writable home outside the sealed tr
 what Isolock wrote and let a declared, tool-owned subpath be exempt; or accept the write and
 re-seal, which makes the receipt describe the tree's history rather than its derivation.
 <!-- SECTION:NOTES:END -->
+
+## Closure
+
+`archive::reusable_profile` allows exactly four paths inside a restored profile to appear after
+sealing — `cargo-home/.package-cache`, `cargo-home/.package-cache-mutate`,
+`cargo-home/registry/CACHEDIR.TAG`, and `cargo-home/.global-cache` — and drops them before
+comparison, so the receipt keeps describing the derivation rather than the tree's history. AC-1
+and AC-4 are those four names and that reasoning.
+
+Every other refusal is unchanged, and the tests pin it: a sealed file that changed fails, a
+sealed file that vanished fails, and an unlisted new file fails. The leniency is not a weaker
+seal, it is a shorter list of what counts as this tool's own writing.
+
+It is also **not** global. `reusable` keeps its original meaning for runtimes, payloads, and
+channels, because a runtime has no toolchain inside it to write anything; only the profile
+prefix uses the new policy. A test asserts both behaviours against the same directory.
+
+Verified end to end before the unit tests: the restored `rust-pixi` prefix that had refused
+with 11 sealed files against 15 on disk now reuses, and the four tool files remain on disk.
+With the policy reverted, exactly the two reuse tests fail and the three guard tests pass, so
+the change is load-bearing rather than incidental.
+
+**One correction to the filing.** This task said the remedy in use was deleting the prefix. It
+is worth recording that the released v0.2.0 seed still refuses such a prefix, because the fix
+is in this tree and not in any published build. A prefix touched by a real toolchain therefore
+still needs either a newer release or `rm -rf .isolock/profiles/…`, and the next release is
+what lifts that.
