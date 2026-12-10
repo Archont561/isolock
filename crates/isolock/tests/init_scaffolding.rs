@@ -8,7 +8,7 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 use tempfile::TempDir;
 
@@ -396,4 +396,91 @@ fn the_generated_configuration_has_no_consecutive_comment_lines() {
             configuration
         );
     }
+}
+
+/// The documented loop's first two verbs must compose.
+///
+/// `init` pins the executable it was run from, which lives outside the scaffolded project,
+/// and `ingest` addresses every pin by basename inside one directory. Left unsaid, the loop
+/// fails at its second verb on a path the operator never chose -- so `init` has to name the
+/// directory, and `ingest` has to name the path it searched when it fails.
+#[test]
+fn init_names_the_directory_ingest_must_be_pointed_at() {
+    let project = Project::new();
+    let banner = text(&project.success(&["init", "--profile", "dev", "--platform", PLATFORM]));
+    assert!(
+        banner.contains("--artifacts"),
+        "init must name the flag that completes the loop: {banner}"
+    );
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(project.root.join("isolock.ingest.json")).unwrap(),
+    )
+    .unwrap();
+    let source = manifest["artifacts"][0]["source"].as_str().unwrap();
+    let directory = Path::new(source.trim_start_matches("file://"))
+        .parent()
+        .unwrap();
+    assert!(
+        banner.contains(&directory.display().to_string()),
+        "the banner must name {directory:?} itself, not a guess: {banner}"
+    );
+}
+
+/// The loop closes: init, plan, seed-manifest, ingest, sync.
+///
+/// This is the workflow the project documents, run in order. It is a transcript rather than
+/// a unit test because each verb's output is the next verb's input, and that coupling is
+/// exactly what broke.
+#[test]
+fn the_documented_loop_reaches_a_ready_profile() {
+    let project = Project::new();
+    let manifest_directory = {
+        let banner = text(&project.success(&["init", "--profile", "dev", "--platform", PLATFORM]));
+        let manifest: serde_json::Value = serde_json::from_str(
+            &fs::read_to_string(project.root.join("isolock.ingest.json")).unwrap(),
+        )
+        .unwrap();
+        let source = manifest["artifacts"][0]["source"].as_str().unwrap();
+        assert!(banner.contains("--artifacts"), "{banner}");
+        Path::new(source.trim_start_matches("file://"))
+            .parent()
+            .unwrap()
+            .to_path_buf()
+    };
+    project.success(&["plan", "--profile", "dev", "--platform", PLATFORM]);
+    project.success(&["seed-manifest", "--profile", "dev", "--platform", PLATFORM]);
+    let ingested = project.success(&[
+        "ingest",
+        "--artifacts",
+        &manifest_directory.display().to_string(),
+    ]);
+    assert!(
+        text(&ingested).contains("Verified 1 reviewed artifact"),
+        "{}",
+        text(&ingested)
+    );
+    let synced = project.success(&["sync", "--profile", "dev", "--platform", PLATFORM]);
+    assert!(
+        text(&synced).contains("ready:"),
+        "the loop did not reach a materialised profile: {}",
+        text(&synced)
+    );
+}
+
+/// A missing original names the path, so the failure is actionable.
+#[test]
+fn a_missing_original_names_the_directory_it_searched() {
+    let project = Project::new();
+    init(&project);
+    let failed = project.run(&["ingest", "--artifacts", "."]);
+    assert!(!failed.status.success(), "{failed:?}");
+    let message = text(&failed);
+    assert!(
+        message.contains("--artifacts"),
+        "the failure must name the remedy: {message}"
+    );
+    assert!(
+        message.contains("isolock"),
+        "the failure must name the artifact: {message}"
+    );
 }
