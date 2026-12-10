@@ -50,7 +50,8 @@ pub fn install(
         .as_deref()
         .unwrap_or(environment);
     let public_prefix = public.join(published);
-    refuse_unmanaged(&public_prefix)?;
+    let marker = published_marker(&workspace.root, published);
+    refuse_unmanaged(&public_prefix, &marker)?;
     run_pixi(
         processes,
         workspace,
@@ -63,6 +64,7 @@ pub fn install(
     )?;
     verify_prefix(&prefix, manifest)?;
     publish_prefix(&prefix, &public_prefix)?;
+    mark_published(&workspace.root, published)?;
     publish_tool(&workspace.root, manifest.platform.as_str(), "pixi", pixi)?;
     Ok(public_prefix)
 }
@@ -119,15 +121,6 @@ fn publish_tool(root: &Path, platform: &str, name: &str, executable: &Path) -> R
 /// the verified prefix plus one path substitution, so a digest over it would attest to the
 /// substitution rather than to the derivation, and would fail the moment the project moved.
 fn publish_prefix(prefix: &Path, public_prefix: &Path) -> Result<(), String> {
-    // A symlink here is this module's own earlier output, so replacing it is a refresh. A
-    // real directory is somebody's environment, and writing through it would adopt it.
-    if fs::symlink_metadata(public_prefix).is_ok_and(|metadata| !metadata.file_type().is_symlink())
-    {
-        return Err(format!(
-            "refusing to replace the existing path {}; move it aside before restoring the profile",
-            public_prefix.display()
-        ));
-    }
     let parent = public_prefix
         .parent()
         .ok_or("published prefix has no parent")?;
@@ -143,22 +136,56 @@ fn publish_prefix(prefix: &Path, public_prefix: &Path) -> Result<(), String> {
         // better than publishing in silence and having the operator wonder.
         eprintln!("published prefix recorded no absolute references to relocate");
     }
+    // `refuse_unmanaged` already decided this path is ours to replace, and `rename` cannot
+    // overwrite an existing directory, so the previous publication is cleared first.
+    match fs::symlink_metadata(public_prefix) {
+        Ok(metadata) if metadata.is_dir() => fs::remove_dir_all(public_prefix),
+        Ok(_) => fs::remove_file(public_prefix),
+        Err(_) => Ok(()),
+    }
+    .map_err(|error| error.to_string())?;
     fs::rename(&staged, public_prefix).map_err(|error| error.to_string())?;
     Ok(())
 }
 
-/// Refuses a public environment path that is a real directory rather than a link.
+/// Refuses a public environment path this workspace did not publish.
 ///
-/// A restored prefix is never written into (decision-12), and a directory here is not
-/// something this derivation made: `publish_prefix` refuses it too, but saying so before an
-/// install runs is the difference between a stalled restore and a named refusal.
-fn refuse_unmanaged(public_prefix: &Path) -> Result<(), String> {
-    if let Ok(metadata) = fs::symlink_metadata(public_prefix) {
-        if !metadata.file_type().is_symlink() {
-            return Err("refusing to overwrite an unmanaged Pixi environment; move it aside before restoring the profile".into());
-        }
+/// A restored prefix is never written into (decision-12), so replacing a tree here means
+/// deleting somebody's environment. Two shapes are this workspace's own: the link older
+/// releases published, and a directory recorded in `marker` by a previous restore. Anything
+/// else is refused by name before an install runs, which is the difference between a stalled
+/// restore and a refusal that says what to do about it.
+fn refuse_unmanaged(public_prefix: &Path, marker: &Path) -> Result<(), String> {
+    let Ok(metadata) = fs::symlink_metadata(public_prefix) else {
+        return Ok(());
+    };
+    if metadata.file_type().is_symlink() || marker.is_file() {
+        return Ok(());
     }
-    Ok(())
+    Err("refusing to overwrite an unmanaged Pixi environment; move it aside before restoring the profile".into())
+}
+
+/// Records that `published` was produced by this workspace, so a later restore may refresh it.
+///
+/// The recorded name is the whole of the claim: it says which environment this workspace
+/// publishes, not that any directory claiming that name is ours. The marker is removed by
+/// nothing, because losing it only means the next restore asks the operator to move the tree
+/// aside, which is the safe direction.
+fn mark_published(root: &Path, published: &str) -> Result<(), String> {
+    let marker = published_marker(root, published);
+    if let Some(parent) = marker.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    profile_store::write_file(
+        &marker,
+        b"{\"schema-version\":1,\n \"published-by\":\"isolock\"}\n",
+        true,
+    )
+}
+
+fn published_marker(root: &Path, published: &str) -> PathBuf {
+    root.join(".isolock/published")
+        .join(format!("{published}.json"))
 }
 
 /// The isolated workspace one derived Pixi install runs inside.
@@ -708,10 +735,11 @@ mod tests {
 
     #[test]
     fn an_unmanaged_public_environment_is_refused_before_anything_is_installed() {
-        let (_root, public) = project_with("ci");
+        let (root, public) = project_with("ci");
         std::fs::remove_dir(&public).expect("removed placeholder");
         std::fs::write(&public, b"not a directory").expect("unmanaged file");
-        let error = refuse_unmanaged(&public).expect_err("refused");
+        let error =
+            refuse_unmanaged(&public, &published_marker(root.path(), "ci")).expect_err("refused");
         assert!(error.contains("unmanaged Pixi environment"), "{error}");
     }
 
@@ -721,8 +749,24 @@ mod tests {
         std::fs::remove_dir(&public).expect("removed placeholder");
         std::os::unix::fs::symlink(root.path().join(".pixi/envs/elsewhere"), &public)
             .expect("link");
-        // What this function restores is exactly this shape, so re-syncing must not fail.
-        refuse_unmanaged(&public).expect("a link is the managed shape");
+        // What older releases restored is exactly this shape, so re-syncing must not fail.
+        refuse_unmanaged(&public, &published_marker(root.path(), "ci"))
+            .expect("a link is a managed shape");
+    }
+
+    #[test]
+    fn a_published_directory_is_refreshed_instead_of_refused() {
+        let (root, public) = project_with("ci");
+        std::fs::remove_dir(&public).expect("removed placeholder");
+        std::fs::create_dir(&public).expect("published directory");
+        // A real directory is what the relocation publishes, so the next restore has to
+        // accept it. Without the marker the same shape is refused -- see the test above --
+        // which is what keeps this from becoming "any directory is ours".
+        let marker = published_marker(root.path(), "ci");
+        let error = refuse_unmanaged(&public, &marker).expect_err("refused before publishing");
+        assert!(error.contains("unmanaged Pixi environment"), "{error}");
+        mark_published(root.path(), "ci").expect("marker");
+        refuse_unmanaged(&public, &marker).expect("a published directory is a managed shape");
     }
 
     /// A manifest with the one Conda record a fake pixi will "install".

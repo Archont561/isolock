@@ -29,7 +29,7 @@ pub fn copy_prefix(source: &Path, target: &Path) -> Result<(), String> {
             copy_prefix(&entry.path(), &destination)?;
         } else if kind.is_symlink() {
             let link = fs::read_link(entry.path()).map_err(|error| error.to_string())?;
-            std::os::unix::fs::symlink(&link, &destination).map_err(|error| error.to_string())?;
+            symlink(&link, &destination)?;
         } else if kind.is_file() {
             fs::copy(entry.path(), &destination).map_err(|error| error.to_string())?;
         } else {
@@ -40,6 +40,26 @@ pub fn copy_prefix(source: &Path, target: &Path) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Recreates `link` at `at`, so a copied prefix keeps the links it was built with.
+///
+/// Windows draws the file/directory distinction at link creation time and does not report
+/// which one a relocatable Conda prefix will need, so a prefix cannot be reproduced there.
+/// Saying so is better than failing with a raw OS error the operator cannot act on; the
+/// Unix path is the one every published profile uses.
+#[cfg(unix)]
+fn symlink(link: &Path, at: &Path) -> Result<(), String> {
+    std::os::unix::fs::symlink(link, at).map_err(|error| error.to_string())
+}
+
+#[cfg(not(unix))]
+fn symlink(link: &Path, _: &Path) -> Result<(), String> {
+    Err(format!(
+        "a Conda prefix containing the link {} cannot be republished on this host: \
+         recreating it needs the link kind, which is not readable here",
+        link.display()
+    ))
 }
 
 /// Rewrites every textual reference to `recorded` inside the tree at `tree` to `final`.
@@ -243,6 +263,7 @@ mod tests {
     /// Conda marks much of a prefix read-only. A relocation that skipped those would leave
     /// the prefix naming a directory that no longer exists.
     #[test]
+    #[cfg(unix)]
     fn a_read_only_file_is_relocated_and_keeps_its_mode() {
         use std::os::unix::fs::PermissionsExt as _;
         let recorded = tree("recorded");
@@ -269,6 +290,7 @@ mod tests {
     /// Prefixes contain hundreds of links, some pointing outside themselves. Descending
     /// through one would rewrite files the caller never asked to change.
     #[test]
+    #[cfg(unix)]
     fn a_symlink_is_neither_followed_nor_rewritten() {
         let recorded = tree("recorded");
         let staged = tree("staged");
@@ -304,6 +326,7 @@ mod tests {
     /// `bin/python3` is a link in every real prefix; copying it as a file would produce a
     /// tree that is not the prefix, and a seal over it would describe the wrong thing.
     #[test]
+    #[cfg(unix)]
     fn copying_a_prefix_preserves_its_links() {
         let source = tree("source");
         write(source.path(), "bin/python3.15", "interpreter");
