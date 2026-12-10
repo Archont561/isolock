@@ -8,6 +8,7 @@ use crate::application::use_cases::{
     SeedOutcome, SeedPin, SeedPinsOutcome, SyncOutcome,
 };
 use std::fmt::Write as _;
+use std::path::Path;
 
 /// Renders a configuration outcome.
 #[must_use]
@@ -114,11 +115,22 @@ pub fn init(outcome: &InitOutcome, seed: &SeedPin) -> String {
         // The one pin in the manifest is the running executable, because it is the only
         // artifact whose bytes the project already holds. Say that, so a reviewer knows
         // the record is derived rather than invented, and knows to add their own.
+        // Ingestion addresses each pin by basename inside one directory, and the executable
+        // this pinned is wherever the operator ran it from -- not the project being
+        // scaffolded. Without saying so, the next verb in the documented loop fails on a
+        // path the operator never chose.
         lines.push(
             "The manifest pins the running isolock executable, the one artifact whose \n\
              bytes are already on disk; add every other original before ingesting."
                 .into(),
         );
+        if let Some(directory) = Path::new(&seed.source.trim_start_matches("file://")).parent() {
+            lines.push(format!(
+                "Those bytes are outside this project, so ingest addresses them by basename: \n\
+                 run `isolock ingest --artifacts {}`.",
+                directory.display()
+            ));
+        }
     }
     if seed.exceeds_acquisition_limit() {
         // A debug build is several times a release one. Pinning it produces a manifest the

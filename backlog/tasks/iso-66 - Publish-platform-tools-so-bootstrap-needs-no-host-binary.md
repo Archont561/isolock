@@ -46,7 +46,7 @@ the bytes and then cannot execute them.
 - [x] #1 A command emits `platform-tools.<platform>.seeds.*` into the published generation, with pins derived from CAS-verified bytes rather than transcribed by hand.
 - [x] #2 A consumer restore on a tree with no `isolock` on `PATH` reaches `isolock sync` using only the published seed.
 - [ ] #3 The seeded `isolock` executes on a host whose glibc is older than the build's floor; a non-portable seed is refused with a named verdict, not a traceback.
-- [ ] #4 The restored layout provides `.pixi/tools/<platform>/pixi` (done) and a `default` environment (blocked; see Implementation Notes), so `tools/_quality.py` resolves both hardcoded paths unchanged.
+- [ ] #4 The restored layout provides `.pixi/tools/<platform>/pixi` (done) and a `default` environment, so `tools/_quality.py` resolves both hardcoded paths unchanged. *Route found: a packed prefix is restorable by rewriting its recorded paths, which needs no channel and no `pixi install`; see ISO-68a. Not yet implemented.*
 - [x] #5 `bootstrap.sh` still fails `verified Isolock seed is required; host fallback is forbidden` when no seed is published; no `PATH` fallback is introduced.
 - [x] #6 A transcript shows the full path from a clean clone, and the measured numbers are recorded.
 <!-- SECTION:ACCEPTANCE:END -->
@@ -192,3 +192,21 @@ The scaffolded project's seed is the running `isolock` executable — an `init` 
 a published release artifact. AC-2 and AC-6 are therefore proven for the seed *mechanism*;
 proving them against a published `isolock/v1` generation is what the release rehearsal in
 `ISO-68b` AC-5 covers.
+
+## The loop's first two verbs did not compose
+
+Found 2026-11-23 by running the documented loop in a scratch project rather than reading it:
+`init`, `plan` and `seed-manifest` succeeded, `ingest` failed with
+`cannot read reviewed original artifact`, and `sync` then reported no artifact source.
+
+The cause is not the HTTPS rule this task was once thought to be blocked on. `init` pins the
+executable it was run from, which lives outside the scaffolded project, while `ingest`
+addresses every pin by basename inside **one** directory defaulting to `.`. So the first
+artifact a new project ever pins is unreachable by the command that consumes it, and the
+message named neither the path nor the flag.
+
+Fixed in the same change as a loop transcript: `init` now names the directory that holds the
+bytes it pinned, and a failed acquisition names the path it searched and the flag that
+redirects it. A test runs `init` through `plan`, `seed-manifest`, `ingest` and `sync` in order
+and asserts the profile reaches `ready`, because each verb's output is the next one's input and
+that coupling is what broke.

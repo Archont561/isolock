@@ -63,7 +63,7 @@ pub fn stage(
             originals.join(&artifact.filename)
         };
         let metadata =
-            fs::symlink_metadata(&path).map_err(|_| "cannot read reviewed original artifact")?;
+            fs::symlink_metadata(&path).map_err(|_| missing_original(&path, &artifact.filename))?;
         if !metadata.file_type().is_file() {
             return Err("reviewed original artifact must be a regular file, not a symlink".into());
         }
@@ -100,6 +100,20 @@ pub fn stage(
 /// A git dependency is acquired as an exported commit tree, never as a
 /// downloaded file: the pin is the digest of `git archive` output, so a supplied
 /// original cannot stand in for it.
+/// Explains a missing original by naming the path that was searched.
+///
+/// Ingestion addresses every artifact by basename inside one artifacts directory, so a pin
+/// whose bytes live elsewhere -- which is what `init` writes, because the executable it pins
+/// is wherever the operator ran it from -- fails here with no hint about where the bytes are.
+/// Naming the searched path turns "cannot read" into something an operator can act on.
+fn missing_original(path: &Path, filename: &str) -> String {
+    format!(
+        "cannot read reviewed original artifact {filename} at {}; pass --artifacts with the \
+         directory that holds it",
+        path.display()
+    )
+}
+
 fn stage_git(
     processes: &dyn ProcessRunner,
     staging: &Staging<'_>,
