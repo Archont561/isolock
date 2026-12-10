@@ -171,10 +171,36 @@ Two implementation facts worth keeping:
   profile prefixes, the derived workspace, and the package cache; a first attempt that only
   consulted `.pixi/` failed exactly when it was needed.
 
-**Still open, AC-1 and AC-2.** The channel is machine-independent once built, but `pixi.toml`
-must name it, and a `file://` channel URL has to be absolute -- a relative
-`file://.isolock/channels/root` is rejected as if it were a UNC path. That makes the channel
-line machine-specific and prevents `pixi.toml` from carrying it directly. The remaining work is
-a launcher that generates the channel, writes the machine-local channel line, and installs the
-root environment, together with the regenerated `pixi.lock` that a `file://` channel implies.
+**The blocker dissolved once the sandbox was read instead of reasoned about.** The remaining
+question had looked like a lockfile-and-channel design fork: `pixi.toml` must name the channel,
+a `file://` channel must be absolute, and therefore a committed lock would carry a machine
+path. Reading `Archont561/pixi-sandbox` showed it never encounters the problem, because it
+never runs `pixi install`.
+
+Its `restore` unpacks a pre-packed prefix into a scratch directory, then rewrites every textual
+occurrence of the scratch path to the final destination before the prefix is moved into place
+(`relocate_text_prefixes`), skipping binary files by testing for a NUL byte. Verified here
+against a copy of the derived `default` prefix: **190 files relocated**, after which
+`pixi run --as-is --offline -e default rustc --version` printed `rustc 1.100.0` and
+`pixi run --as-is --offline tools quality lint` ran `alint` to `All 59 rule(s) passed`.
+
+So a restored prefix needs no channel, no repodata, and no `pixi install` — which means AC-1
+and AC-2 are reachable without touching `pixi.toml` or regenerating `pixi.lock` at all. The
+channel work in `tools/_channel.py` is still worth keeping for the `isolock add` path, but it
+is no longer on the critical path for the root toolset.
+
+**PyPI half, and what pixi-sandbox does about it.** A packed prefix carries conda packages but
+not uv's install metadata, so pixi-sandbox transports each PyPI dependency as a **wheel** and
+reinstalls it with uv at restore time. This prefix carried no PyPI install at all, so both
+wheels were extracted from the sealed wheelhouse and their entry-point scripts copied into
+`bin/`; `alint 0.22.1` and `rumdl 0.3.4` then ran from the relocated prefix. A real
+implementation should follow the sandbox's split rather than hand-extract: install the wheels
+with the prefix's own interpreter so `RECORD` and `direct_url.json` describe a real install.
+
+**One caveat the sandbox documents and this will meet too.** `uv` rewrites
+`*.dist-info/uv_cache.json`, `direct_url.json`, and `RECORD` on every install, and console
+scripts carry the install prefix in their shebang. A tree verification that hashes those files
+fails for every project with a PyPI dependency, so presence — not digest — is the honest
+check for them.
+
 <!-- SECTION:IMPLEMENTATION:END -->
