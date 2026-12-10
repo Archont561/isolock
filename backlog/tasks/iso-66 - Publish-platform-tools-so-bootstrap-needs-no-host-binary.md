@@ -45,7 +45,8 @@ the bytes and then cannot execute them.
 <!-- SECTION:ACCEPTANCE:BEGIN -->
 - [x] #1 A command emits `platform-tools.<platform>.seeds.*` into the published generation, with pins derived from CAS-verified bytes rather than transcribed by hand.
 - [x] #2 A consumer restore on a tree with no `isolock` on `PATH` reaches `isolock sync` using only the published seed.
-- [ ] #3 The seeded `isolock` executes on a host whose glibc is older than the build's floor; a non-portable seed is refused with a named verdict, not a traceback.
+- [x] #3 The seeded `isolock` executes on a host whose glibc is older than the build's floor; a non-portable seed is refused with a named verdict, not a traceback.
+  *Both halves are now grounded in bytes rather than in a successful run.* The seed is a static musl build — `readelf` reports no `PT_INTERP`, no `DT_NEEDED`, and no `GLIBC_` version in its dynamic symbols — so it names no interpreter and no library for a host to resolve, which is what makes the runtime claim true instead of merely observed. The refusal is `assert_portable` in `tools/_release.py`, wired into `release verify-binary` for `linux-x86_64`, and it now requires **both** properties: a requested dynamic loader is refused, and a floor at or above `GLIBC_CEILING` is refused, quoting the version. Previously only the floor was checked, so a `gnu` build needing 2.14 passed a gate that could not have refused anything on an older host — the exact case that cannot be tested by running the binary. Nine tests in `tools/test_release.py` pin it, and the published seeds are fixtures rather than synthetic files, so the test approves the artefact that actually ships.
 - [x] #4 The restored layout provides `.pixi/tools/<platform>/pixi` and a `default` environment, so `tools/_quality.py` resolves both hardcoded paths unchanged. Implemented as a relocated copy: `isolock sync` copies the verified prefix, rewrites the recorded path in every text file that names it, and moves it to `.pixi/envs/default`. A link and a bare copy both fail with `the environment directory has moved`, because Pixi compares the recorded directory against the requested path and resolves links first. Verified from a deleted `.pixi/`: `pixi run --as-is --offline -e default rustc --version` reports `rustc 1.100.0`. One gap is recorded, not fixed: the two PyPI packages in `default` do not reach a restored prefix (see ISO-68a).
 - [x] #5 `bootstrap.sh` still fails `verified Isolock seed is required; host fallback is forbidden` when no seed is published; no `PATH` fallback is introduced.
 - [x] #6 A transcript shows the full path from a clean clone, and the measured numbers are recorded.
@@ -98,6 +99,34 @@ extracted seed that the install used, as a real executable rather than a link in
 
 Still open: AC-2 (no-`isolock`-on-`PATH` restore), AC-3 (glibc floor), the `default`
 environment half of AC-4, AC-5, AC-6.
+## Portability measured from the published seeds (AC-3)
+
+Measured 2026-11-23 against the seeds this profile publishes, on a host whose glibc is 2.36.
+The point of reading the artefacts is that a successful run on one machine cannot separate
+"portable" from "works here".
+
+| Seed | `PT_INTERP` | `DT_NEEDED` | `GLIBC_` symbols | Verdict |
+| --- | --- | --- | --- | --- |
+| `isolock` `69b19a3a…` | 0 | 0 | none | accepted |
+| `pixi` `2cc95316…` | 0 | 0 | none | accepted |
+| `target/debug/isolock` (gnu build) | 1 | 6 | 2.34 | refused |
+
+The `isolock` seed is static-PIE, which is why it carries a `PT_DYNAMIC` while naming no
+library: that segment also holds the relocations it applies to itself. An earlier version of
+the check refused on the presence of `PT_DYNAMIC` and would have rejected the binary it
+exists to approve. The condition is now "no interpreter and no named library", which is what
+"carries its own dependencies" actually means.
+
+`assert_portable` had no tests before this change, and testing it found the gap it had: a
+`gnu` build needing 2.14 was accepted, because the only rule was a floor of 2.39 that predates
+any glibc in use. A gate whose sole condition is unreachable refuses nothing. The interpreter
+rule is the general one; the floor stays as the narrower check it is.
+
+One deliberate limit: `assert_portable` runs at **release** time, not inside the seed. A
+consuming host cannot run a seed that is wrong for it, so nothing running from inside that
+seed could refuse it — the refusal has to happen where the artefact is produced. That is what
+`release verify-binary` is gated on for `linux-x86_64`.
+
 <!-- SECTION:IMPLEMENTATION:END -->
 
 ## Why `.pixi/envs/default` is not simply published

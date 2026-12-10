@@ -16,6 +16,10 @@ from _shared import capture, fail, log, read_sums, run, sha256_file, verify_sums
 
 PLATFORM_COUNT = 3
 
+# The newest glibc a seed may require: `ubuntu-latest` shipped 2.39, and a `gnu` build there
+# names it, so anything at or above this floor is loadable only on that generation of host.
+GLIBC_CEILING = (2, 39)
+
 
 def extract(archive: Path, destination: Path) -> None:
     """Extract a tar archive, using the safe data filter when available."""
@@ -279,13 +283,19 @@ def smoke(args: argparse.Namespace | None = None, binary_path: Path | None = Non
 
 
 def assert_portable(binary_path: Path) -> None:
-    """Refuse a published seed that a stock Linux runner cannot load.
+    """Refuse a published seed that a host older than its builder cannot load.
 
     The seed is the one artifact a cold consumer executes before anything else, so it has to
-    run on the oldest glibc a supported runner ships, not on the glibc of the host that built
+    run on the oldest glibc a supported host ships, not on the glibc of the machine that built
     it. `ubuntu-latest` is now 24.04 and its glibc is 2.39; a `gnu` build there needs 2.39 and
     every older host prints a loader warning — the warning goes to stderr of every invocation,
     so a caller that reads stderr sees an error where there is none.
+
+    Two properties are required, and the second is what makes the first true rather than
+    usually true. A seed must name no dynamic loader, because a loader is what the host's
+    glibc resolves; and it must need no glibc version at or above the ceiling, which catches
+    the case a version number alone would miss. A seed that satisfies both carries its own
+    dependencies, and then which host built it stops mattering.
 
     Only the undefined version references are inspected: a versioned *definition* is the
     symbol's own label and says nothing about the host that has to resolve it.
@@ -301,9 +311,52 @@ def assert_portable(binary_path: Path) -> None:
     )
     if symbols.returncode != 0:
         fail(f"cannot inspect {binary_path.name} for a host floor: not a readable ELF binary")
+    # A seed that asks a loader to start it is portable only as far as that loader's glibc
+    # reaches, and the ceiling below is one host's -- so the general claim would be false
+    # while the check said nothing. Requiring no interpreter is what makes the criterion true
+    # rather than merely usually true, and it is the remedy the refusal already recommends.
+    if " INTERP " in readelf_interpreter(binary_path):
+        fail(
+            f"the published seed {binary_path.name} requests a dynamic loader, so it cannot "
+            "run on a host older than the one that built it; build the published seed for a "
+            "static musl target instead"
+        )
     undefined = [line for line in symbols.stdout.splitlines() if " UND " in line]
-    # Compared as a tuple, not a string: "GLIBC_2.9" sorts after "GLIBC_2.39" textually,
-    # and a floor that reads backwards is exactly how this limit stayed invisible.
+    floor = glibc_floor(undefined)
+    if floor is None:
+        return
+    if floor >= GLIBC_CEILING:
+        fail(
+            f"release binary needs GLIBC_{'.'.join(str(part) for part in floor)}, which only a "
+            "24.04-or-newer host provides; build the published seed for a static musl target "
+            "instead"
+        )
+    log(f"release binary glibc floor: GLIBC_{'.'.join(str(part) for part in floor)}")
+
+
+def readelf_interpreter(binary_path: Path) -> str:
+    """Return the `readelf` program-header report, which names a requested loader if any.
+
+    Named as a function rather than inlined so the two conditions this gate enforces can be
+    exercised separately: on a typical host the loader refusal fires first, and a floor
+    comparison nobody can reach is a comparison nobody tests.
+    """
+    program = subprocess.run(
+        ["readelf", "-l", "--wide", str(binary_path)],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    return program.stdout
+
+
+def glibc_floor(undefined: list[str]) -> tuple[int, ...] | None:
+    """Return the highest glibc version the given `readelf` symbol lines require.
+
+    Compared as a tuple rather than as text: `GLIBC_2.9` sorts after `GLIBC_2.39`, and a
+    floor that reads backwards is exactly how this limit stayed invisible. `None` means the
+    binary requires no glibc version at all, which a static seed is expected to do.
+    """
     needed = sorted(
         {
             tuple(int(part) for part in match.group(1).split("."))
@@ -312,17 +365,7 @@ def assert_portable(binary_path: Path) -> None:
             if match
         }
     )
-    if not needed:
-        return
-    ceiling = (2, 39)
-    floor = ".".join(str(part) for part in needed[-1])
-    if needed[-1] >= ceiling:
-        fail(
-            "release binary needs GLIBC_2.39, which only a 24.04-or-newer host provides; "
-            "build the published seed for a static musl target instead "
-            f"(floor: {floor}, needs: {len(needed)} versions)"
-        )
-    log(f"release binary glibc floor: GLIBC_{floor}")
+    return needed[-1] if needed else None
 
 
 def host_smoke(args: argparse.Namespace) -> None:
