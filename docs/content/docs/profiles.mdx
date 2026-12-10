@@ -417,7 +417,9 @@ It is not the new profile/seed protocol.
   This works with a cold cache; merely supplying an HTTP mirror does not. The derived
   implicit default lock references the same bytes but is not installed. The installed
   Conda record set must match exactly, then `.pixi/envs/NAME` projects that prefix.
-  Existing unmanaged prefixes are never overwritten.
+  The verified Pixi seed is also published at `.pixi/tools/<platform>/pixi`, as a copy
+  rather than a link, so tooling that invokes that path runs the same verified bytes.
+  Existing unmanaged prefixes and tools are never overwritten.
 - **Cargo:** originals derive `name-version` vendor sources and `.cargo-checksum.json`.
   The shared key includes lock digest, Cargo version, target, features, all-features policy,
   and derivation schema. Profile launchers select that vendor source and offline Cargo
