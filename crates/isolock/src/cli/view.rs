@@ -189,10 +189,23 @@ pub fn seed(outcome: &SeedOutcome) -> String {
 /// Renders derived pins, plus the block a reviewer pastes into the configuration.
 #[must_use]
 pub fn seed_pins(outcome: &SeedPinsOutcome) -> String {
-    format!(
-        "Derived {} pin(s) for {}/{}; every digest was verified in CAS.\n\n{}",
-        outcome.pins, outcome.profile, outcome.platform, outcome.text
-    )
+    let mut text = format!(
+        "Derived {} pin(s) for {}/{}; every digest was verified in CAS.\n",
+        outcome.pins, outcome.profile, outcome.platform
+    );
+    if let Some(path) = &outcome.written {
+        let _ = write!(text, "\nWrote {path}.\n");
+        if !outcome.moved.is_empty() {
+            let _ = write!(
+                text,
+                "Moved {} into platform-tools: a seed declared in both places is the same key \n\
+                 twice, and the profile-level copy would collide with the derived one.\n",
+                outcome.moved.join(", ")
+            );
+        }
+    }
+    let _ = write!(text, "\n{}", outcome.text);
+    text
 }
 
 /// Renders a collection report.

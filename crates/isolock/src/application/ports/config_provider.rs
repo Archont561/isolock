@@ -72,6 +72,19 @@ pub trait ConfigProvenance {
     /// # Errors
     /// Returns a [`crate::configuration::ConfigurationError`] when the settings cannot be serialized.
     fn render(&self) -> UseCaseResult<String>;
+
+    /// The reviewed project file a derived block is written into.
+    ///
+    /// Seeding reports the block it derived and can only be acted on by editing a file, so
+    /// the path the operator edits has to come from the layer that actually supplied the
+    /// settings rather than from a default the caller re-invents.
+    fn project_file(&self) -> &std::path::Path;
+
+    /// Reads the project file's current text, or `None` when it does not exist yet.
+    ///
+    /// # Errors
+    /// Returns a [`crate::configuration::ConfigurationError`] when the file exists but is unreadable.
+    fn read_project(&self) -> UseCaseResult<Option<String>>;
 }
 
 /// The validated settings plus the provenance a source-aware view needs.

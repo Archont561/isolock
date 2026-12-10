@@ -35,6 +35,9 @@ impl<P: Provider> Provider for Named<P> {
 #[derive(Debug)]
 pub struct Provenance {
     figment: Figment,
+    /// The reviewed project file this load resolved, so a derived block is written where
+    /// the settings were read from rather than into a path the caller assumed.
+    project: PathBuf,
 }
 
 impl ConfigProvenance for Provenance {
@@ -60,6 +63,21 @@ impl ConfigProvenance for Provenance {
             .extract::<Settings>()
             .map_err(|error| ConfigurationError::new(error.to_string()))
             .and_then(|settings| render_settings(&settings))
+    }
+
+    fn project_file(&self) -> &Path {
+        &self.project
+    }
+
+    fn read_project(&self) -> UseCaseResult<Option<String>> {
+        if !self.project.exists() {
+            return Ok(None);
+        }
+        std::fs::read_to_string(&self.project)
+            .map(Some)
+            .map_err(|error| {
+                ConfigurationError::new(format!("cannot read {}: {error}", self.project.display()))
+            })
     }
 }
 
@@ -162,7 +180,10 @@ pub fn load(
     validate(&settings)?;
     Ok(LoadedConfiguration {
         settings,
-        provenance: Provenance { figment },
+        provenance: Provenance {
+            figment,
+            project: config_path,
+        },
     })
 }
 

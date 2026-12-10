@@ -267,6 +267,12 @@ impl ConfigProvenance for FakeProvenance {
     fn render(&self) -> UseCaseResult<String> {
         Ok("{ \"schema-version\": 1 }".into())
     }
+    fn project_file(&self) -> &Path {
+        Path::new("isolock.toml")
+    }
+    fn read_project(&self) -> UseCaseResult<Option<String>> {
+        Ok(None)
+    }
 }
 
 struct FakeConfiguration;

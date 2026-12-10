@@ -25,6 +25,12 @@ pub struct SeedPins {
     /// Emit only these artifact names; the default is every seed the plan holds.
     #[clifacet(long, value_delimiter = ',')]
     pub(crate) adapter: Vec<String>,
+    /// Apply the derived block to the configuration instead of printing it.
+    ///
+    /// A seed the profile already declares beside its own settings is moved into
+    /// `platform-tools`, because declaring it in both places is the same key twice.
+    #[clifacet(long)]
+    pub(crate) write: bool,
 }
 
 /// Derive the reviewed ingestion manifest from the locked plan.
