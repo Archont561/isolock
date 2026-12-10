@@ -46,7 +46,7 @@ the bytes and then cannot execute them.
 - [x] #1 A command emits `platform-tools.<platform>.seeds.*` into the published generation, with pins derived from CAS-verified bytes rather than transcribed by hand.
 - [ ] #2 A consumer restore on a tree with no `isolock` on `PATH` reaches `isolock sync` using only the published seed.
 - [ ] #3 The seeded `isolock` executes on a host whose glibc is older than the build's floor; a non-portable seed is refused with a named verdict, not a traceback.
-- [ ] #4 The restored layout provides `.pixi/tools/<platform>/pixi` and a `default` environment, so `tools/_quality.py` resolves both hardcoded paths unchanged.
+- [ ] #4 The restored layout provides `.pixi/tools/<platform>/pixi` (done) and a `default` environment (blocked; see Implementation Notes), so `tools/_quality.py` resolves both hardcoded paths unchanged.
 - [ ] #5 `bootstrap.sh` still fails `verified Isolock seed is required; host fallback is forbidden` when no seed is published; no `PATH` fallback is introduced.
 - [ ] #6 A transcript shows the full path from a clean clone, and the measured numbers are recorded.
 <!-- SECTION:ACCEPTANCE:END -->
@@ -92,6 +92,40 @@ And the pins were already reaching a consumer through the committed
 `.isolock/seeds/<profile>-<platform>.manifest`; `--write` closes the configuration gap, not
 the delivery gap.
 
-Still open: AC-2 (no-`isolock`-on-`PATH` restore), AC-3 (glibc floor), AC-4 (`.pixi/tools`
-and a `default` environment), AC-5, AC-6.
+AC-4 is half done: `.pixi/tools/<platform>/pixi` is now published from the same verified,
+extracted seed that the install used, as a real executable rather than a link into
+`.isolock/`. The `default` environment is **blocked by a measurement**, recorded below.
+
+Still open: AC-2 (no-`isolock`-on-`PATH` restore), AC-3 (glibc floor), the `default`
+environment half of AC-4, AC-5, AC-6.
 <!-- SECTION:IMPLEMENTATION:END -->
+
+## Why `.pixi/envs/default` is not simply published
+
+Measured here, each point reproduced against the pinned Pixi 0.86 seed.
+
+1. `pixi install --environment ci` does **not** create `default`. The derived workspace
+   runs one install for the selected environment; `envs/default` never appears.
+2. Installing it explicitly from the same lock works offline and is cheap:
+   `pixi install --environment default --locked --offline` against the derived workspace
+   produced a working prefix with the full 106-tool closure in **59 MB**, because a warm
+   cache hard-links the package files. The earlier 2 GB `envs/default` under
+   `.isolock/workspaces/233cd092…` came from a different path, not from this install.
+3. Publishing it as a link does not work. Pixi resolves a prefix and compares the
+   environment directory recorded inside it, so a link at `.pixi/envs/default` pointing at
+   the selected prefix fails with *"the environment directory has moved from … to …"*.
+4. **A real `.pixi/envs/default` is worse than a missing one.** Every `pixi run` at the
+   project root fails with the same relocation error once that path exists, including the
+   CI steps `.pixi/tools/<platform>/pixi run --as-is --offline tools …`. Breaking the
+   restore path to satisfy a test variable is not a trade this task should make.
+
+`Profile::resolve`/`derive_workspace` keep `default` in the *derived* workspace's lock
+because Pixi validates its implicit environment; that is not a statement that the public
+layout should carry one.
+
+What would close it without the breakage: either the workflow stops routing through
+`pixi run` at the root (it would invoke the environment's binaries directly, which is what
+`_quality.py` already does with `ISOLOCK_TEST_RUST_PREFIX`), or the public `default`
+environment is accepted as a real prefix and `ISOLOCK_TEST_*` is pointed at it. Both change
+how CI enters the toolset, so they belong in ISO-68, where the sandbox and its CI coupling
+are already being removed — not in a task about seed publication.

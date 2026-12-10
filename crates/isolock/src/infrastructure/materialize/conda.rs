@@ -32,7 +32,7 @@ pub fn install(
         .join(manifest.digest()?.as_str());
     derive_workspace(&project, &channel, manifest)?;
     let prefix = project.join(".pixi/envs").join(environment);
-    let public_prefix = workspace
+    let public = workspace
         .root
         .join(
             manifest
@@ -43,13 +43,9 @@ pub fn install(
         )
         .parent()
         .ok_or("Pixi manifest has no parent")?
-        .join(".pixi/envs")
-        .join(environment);
-    if let Ok(metadata) = fs::symlink_metadata(&public_prefix) {
-        if !metadata.file_type().is_symlink() {
-            return Err("refusing to overwrite an unmanaged Pixi environment; move it aside before restoring the profile".into());
-        }
-    }
+        .join(".pixi/envs");
+    let public_prefix = public.join(environment);
+    refuse_unmanaged(&public_prefix)?;
     run_pixi(
         processes,
         workspace,
@@ -62,7 +58,58 @@ pub fn install(
     )?;
     verify_prefix(&prefix, manifest)?;
     seeds::link(&prefix, &public_prefix)?;
+    publish_tool(&workspace.root, manifest.platform.as_str(), "pixi", pixi)?;
     Ok(public_prefix)
+}
+
+/// Exposes a verified seed at `.pixi/tools/<platform>/<name>`, beside the environments.
+///
+/// This is the path developer tooling has always invoked, and nothing wrote it. It is a
+/// real executable rather than a link into `.isolock/`: the tool directory is the public
+/// surface of a restored toolset, and a link there would make the airlock an implementation
+/// detail an operator has to resolve to understand what they are running.
+///
+/// The bytes are the executable `seeds::provision` already verified and extracted, so the
+/// provenance is the seed's archive digest rather than this copy's own. An archived seed
+/// hashes differently once unpacked, which is why the published tool is not compared
+/// against the pinned digest directly.
+fn publish_tool(root: &Path, platform: &str, name: &str, executable: &Path) -> Result<(), String> {
+    // Taken as the project directory rather than the environment path it sits beside: an
+    // implicit `default` environment makes "the environment path" ambiguous, and getting
+    // it wrong publishes the tool one level away from where tooling looks for it.
+    let directory = root.join(".pixi/tools").join(platform);
+    let destination = directory.join(name);
+    if destination.is_dir() {
+        return Err(format!(
+            "refusing to overwrite an unmanaged tool at {}; move it aside before restoring the profile",
+            destination.display()
+        ));
+    }
+    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
+    let temporary =
+        tempfile::NamedTempFile::new_in(&directory).map_err(|error| error.to_string())?;
+    fs::copy(executable, temporary.path()).map_err(|error| error.to_string())?;
+    // The copy carries the seed's mode; re-asserting it keeps a restrictive umask from
+    // producing a tool that exists but cannot be executed.
+    super::archive::executable(temporary.path())?;
+    temporary
+        .persist(&destination)
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+/// Refuses a public environment path that is a real directory rather than a link.
+///
+/// A restored prefix is never written into (decision-12), and a directory here is not
+/// something this derivation made: link refuses it, but saying so before an install runs
+/// is the difference between a stalled restore and a named refusal.
+fn refuse_unmanaged(public_prefix: &Path) -> Result<(), String> {
+    if let Ok(metadata) = fs::symlink_metadata(public_prefix) {
+        if !metadata.file_type().is_symlink() {
+            return Err("refusing to overwrite an unmanaged Pixi environment; move it aside before restoring the profile".into());
+        }
+    }
+    Ok(())
 }
 
 /// The isolated workspace one derived Pixi install runs inside.
@@ -541,6 +588,188 @@ mod tests {
     /// they start; the queue's head is its answer, not a `pixi install` exit.
     fn processes_reporting(blocks: u64) -> FakeProcesses {
         FakeProcesses::new().printing(df_with(blocks))
+    }
+
+    /// A project root with a restored `ci` environment in place.
+    fn project_with(environment: &str) -> (tempfile::TempDir, PathBuf) {
+        let root = tempfile::tempdir().expect("temp dir");
+        let public = root.path().join(".pixi/envs").join(environment);
+        std::fs::create_dir_all(&public).expect("public environment");
+        (root, public)
+    }
+
+    #[test]
+    fn a_verified_seed_is_published_beside_the_environments() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let (root, _public) = project_with("ci");
+        let seed = root.path().join("pixi");
+        std::fs::write(&seed, b"#!/bin/sh\necho pixi 0.0.0\n").expect("seed");
+        publish_tool(root.path(), "linux-64", "pixi", &seed).expect("published");
+        let published = root.path().join(".pixi/tools/linux-64/pixi");
+        assert!(published.is_file(), "{published:?}");
+        // A copy, not a link into `.isolock/`: the tool directory is the public surface of
+        // a restored toolset, so what an operator runs is what is there.
+        assert!(!std::fs::symlink_metadata(&published)
+            .expect("metadata")
+            .file_type()
+            .is_symlink());
+        assert_eq!(
+            std::fs::read(&published).expect("published bytes"),
+            std::fs::read(&seed).expect("seed bytes")
+        );
+        // The seed's own mode is what makes it executable, whatever the umask was.
+        assert!(
+            std::fs::metadata(&published)
+                .expect("metadata")
+                .permissions()
+                .mode()
+                & 0o111
+                != 0
+        );
+    }
+
+    #[test]
+    fn publishing_a_tool_twice_leaves_one_current_copy() {
+        let (root, _public) = project_with("ci");
+        let seed = root.path().join("pixi");
+        std::fs::write(&seed, b"old\n").expect("seed");
+        publish_tool(root.path(), "linux-64", "pixi", &seed).expect("published");
+        // A re-sync restores from a seed that may have been re-derived, so the published
+        // tool must follow it rather than keep the bytes from the first restore.
+        std::fs::write(&seed, b"new\n").expect("seed");
+        publish_tool(root.path(), "linux-64", "pixi", &seed).expect("republished");
+        assert_eq!(
+            std::fs::read(root.path().join(".pixi/tools/linux-64/pixi")).expect("published"),
+            b"new\n"
+        );
+    }
+
+    #[test]
+    fn publishing_refuses_to_replace_an_unmanaged_tool_directory() {
+        let (root, _public) = project_with("ci");
+        let occupied = root.path().join(".pixi/tools/linux-64/pixi");
+        std::fs::create_dir_all(&occupied).expect("unmanaged directory");
+        let seed = root.path().join("seed");
+        std::fs::write(&seed, b"bytes\n").expect("seed");
+        let error = publish_tool(root.path(), "linux-64", "pixi", &seed).expect_err("refused");
+        // The message names the path and the remedy: whoever put it there has to move it.
+        assert!(error.contains("unmanaged tool"), "{error}");
+        assert!(error.contains("pixi"), "{error}");
+    }
+
+    #[test]
+    fn an_unmanaged_public_environment_is_refused_before_anything_is_installed() {
+        let (_root, public) = project_with("ci");
+        std::fs::remove_dir(&public).expect("removed placeholder");
+        std::fs::write(&public, b"not a directory").expect("unmanaged file");
+        let error = refuse_unmanaged(&public).expect_err("refused");
+        assert!(error.contains("unmanaged Pixi environment"), "{error}");
+    }
+
+    #[test]
+    fn a_linked_public_environment_is_accepted() {
+        let (root, public) = project_with("ci");
+        std::fs::remove_dir(&public).expect("removed placeholder");
+        std::os::unix::fs::symlink(root.path().join(".pixi/envs/elsewhere"), &public)
+            .expect("link");
+        // What this function restores is exactly this shape, so re-syncing must not fail.
+        refuse_unmanaged(&public).expect("a link is the managed shape");
+    }
+
+    /// A manifest with the one Conda record a fake pixi will "install".
+    fn manifest_with_conda_package() -> ProfileManifest {
+        let mut specification: isolock_plan::profile::Profile = serde_json::from_str(
+            r#"{"platforms":["linux-64"],"compose":[],"cargo":{},"environment":"ci",
+                "pixi-lock":"pixi.lock","pixi-manifest":"pixi.toml"}"#,
+        )
+        .expect("reviewed profile");
+        specification.provider = isolock_plan::profile::Provider::Pixi;
+        let mut manifest = ProfileManifest {
+            schema_version: isolock_plan::profile::PROFILE_SCHEMA_VERSION,
+            profile: "dev".into(),
+            platform: "linux-64".into(),
+            configuration_digest: isolock_cas::Sha256Digest::from_bytes(b"reviewed"),
+            specification,
+            storage: Default::default(),
+            inputs: Default::default(),
+            artifacts: Vec::new(),
+            cargo_payloads: Default::default(),
+            constituents: Default::default(),
+            materializers: Default::default(),
+        };
+        manifest.artifacts.push(Artifact {
+            kind: ArtifactKind::Conda,
+            name: "rust".into(),
+            version: "1.0.0".into(),
+            platform: "linux-64".into(),
+            digest: isolock_cas::Sha256Digest::from_bytes(b"conda bytes"),
+            filename: "rust-1.0.0-0.conda".into(),
+            source: "https://conda.anaconda.org/conda-forge/linux-64/rust-1.0.0-0.conda".into(),
+            // The checksum the derived channel record carries has to be the artifact's
+            // own digest, so the fixture states it where the other record fields go.
+            metadata: serde_json::json!({
+                "record": {
+                    "name": "rust",
+                    "version": "1.0.0",
+                    "build": "0",
+                    "build_number": 0,
+                    "subdir": "linux-64",
+                    "sha256": isolock_cas::Sha256Digest::from_bytes(b"conda bytes").as_str(),
+                }
+            }),
+            integrity: None,
+            destinations: Vec::new(),
+        });
+        manifest
+    }
+
+    #[test]
+    fn an_install_publishes_the_verified_seed_as_a_platform_tool() {
+        let root = tempfile::tempdir().expect("temp dir");
+        let workspace = workspace_at(root.path());
+        let manifest = manifest_with_conda_package();
+        let digest = manifest.digest().expect("digest");
+        // A fake pixi stands in for the install: this asserts what Isolock publishes
+        // around it, not what Conda does.
+        let pixi = root.path().join("pixi-seed");
+        std::fs::write(&pixi, b"#!/bin/sh\nexit 0\n").expect("seed");
+        // The Conda artifact has to be a verified CAS object, because the derived channel
+        // is built by copying the locked bytes rather than by trusting the record.
+        let archive = root.path().join("rust-1.0.0-0.conda");
+        std::fs::write(&archive, b"conda bytes").expect("archive");
+        workspace
+            .cas
+            .put_file(&manifest.artifacts[0].digest, &archive)
+            .expect("cas");
+        let prefix = root
+            .path()
+            .join(".isolock/workspaces")
+            .join(digest.as_str())
+            .join(".pixi/envs/ci");
+        std::fs::create_dir_all(prefix.join("conda-meta")).expect("prefix");
+        std::fs::write(
+            prefix.join("conda-meta/rust-1.0.0-0.json"),
+            serde_json::json!({
+                "name": "rust",
+                "sha256": manifest.artifacts[0].digest.as_str(),
+            })
+            .to_string(),
+        )
+        .expect("record");
+        install(
+            &FakeProcesses::new().succeeding(),
+            &workspace,
+            &manifest,
+            &pixi,
+        )
+        .expect("install");
+        // The path developer tooling invokes; nothing wrote it before ISO-66 AC-4.
+        let published = root.path().join(".pixi/tools/linux-64/pixi");
+        assert!(published.is_file(), "{published:?}");
+        assert_eq!(
+            std::fs::read(&published).expect("published"),
+            std::fs::read(&pixi).expect("seed")
+        );
     }
 
     #[test]
