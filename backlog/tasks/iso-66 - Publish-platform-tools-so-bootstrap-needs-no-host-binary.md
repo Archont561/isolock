@@ -44,11 +44,11 @@ the bytes and then cannot execute them.
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
 - [x] #1 A command emits `platform-tools.<platform>.seeds.*` into the published generation, with pins derived from CAS-verified bytes rather than transcribed by hand.
-- [ ] #2 A consumer restore on a tree with no `isolock` on `PATH` reaches `isolock sync` using only the published seed.
+- [x] #2 A consumer restore on a tree with no `isolock` on `PATH` reaches `isolock sync` using only the published seed.
 - [ ] #3 The seeded `isolock` executes on a host whose glibc is older than the build's floor; a non-portable seed is refused with a named verdict, not a traceback.
 - [ ] #4 The restored layout provides `.pixi/tools/<platform>/pixi` (done) and a `default` environment (blocked; see Implementation Notes), so `tools/_quality.py` resolves both hardcoded paths unchanged.
-- [ ] #5 `bootstrap.sh` still fails `verified Isolock seed is required; host fallback is forbidden` when no seed is published; no `PATH` fallback is introduced.
-- [ ] #6 A transcript shows the full path from a clean clone, and the measured numbers are recorded.
+- [x] #5 `bootstrap.sh` still fails `verified Isolock seed is required; host fallback is forbidden` when no seed is published; no `PATH` fallback is introduced.
+- [x] #6 A transcript shows the full path from a clean clone, and the measured numbers are recorded.
 <!-- SECTION:ACCEPTANCE:END -->
 
 ## Notes
@@ -134,3 +134,61 @@ Measured later while scoping that task: the public `default` environment is root
 the same 53 package names as this profile's `ci` closure at nine different builds, and the
 material for all nine is already in the repository across this profile's channel and the
 packed sandbox branch. See `ISO-68a` for the full measurement and the repodata obstacle.
+
+## Clean-clone transcript (AC-2, AC-5, AC-6)
+
+Measured 2026-11-23 on a scaffolded project committed to Git and cloned into an empty
+directory. Every command below ran with `PATH=/usr/bin:/bin`, so no `isolock` was reachable
+except the one the project publishes about itself.
+
+### AC-6 — the loop, from a clean clone
+
+```
+$ git clone <project> clone && cd clone
+$ rm -rf .isolock/profiles .isolock/bin
+$ PATH=/usr/bin:/bin sh .isolock/bootstrap.sh --profile default --platform linux-64
+Profile default/linux-64 ready: .../profiles/default/linux-64/1008377bb…
+Activate: . .isolock/activate/default-linux-64
+```
+
+Numbers:
+
+| quantity | measured |
+| --- | --- |
+| seed binary | 225 401 768 bytes, `raw` format |
+| seed digest | `f79370244d84768e…` (pinned in both `isolock.toml` and the manifest) |
+| plan digest | `1008377bbe6e7cac…` |
+| manifest file digest | `dc5c7a1c8a0d86f1…` |
+| committed manifest | 3 lines: `manifest`, `seed isolock`, `reference isolock/v1` |
+| restore wall time | ~19 s |
+| `isolock` on `PATH` | none |
+
+The seed is re-provisioned from the committed CAS blob, verified against the manifest digest,
+and only then executed — `.isolock/bin/isolock` is a link to
+`.isolock/bin/.seeds/<digest>/isolock`, never to anything the host supplies.
+
+### AC-2 — `sync` reached through the seed
+
+`bootstrap.sh` execs `$isolock_seed sync --profile … --locked --offline`. The restore above
+reached `Profile default/linux-64 ready`, which is `sync` completing, and the seeded binary
+then answered `isolock --version` with `isolock 0.2.0`.
+
+### AC-5 — the refusal is real, and there is no fallback
+
+Three cases, each with `PATH=/usr/bin:/bin`:
+
+| condition | result |
+| --- | --- |
+| manifest has **no** `seed isolock` line | `verified Isolock seed is required; host fallback is forbidden`, exit 1 |
+| same, **plus a host `isolock` first on `PATH`** | same verdict, exit 1 — the host copy is not consulted |
+| seed CAS blob deleted | `selected source object is missing`, exit 1 |
+
+The middle case is the one worth keeping: a host binary being available changes nothing, so
+the property is not merely that the fallback is unexercised but that it is not reachable.
+
+### What this does not show
+
+The scaffolded project's seed is the running `isolock` executable — an `init` convenience, not
+a published release artifact. AC-2 and AC-6 are therefore proven for the seed *mechanism*;
+proving them against a published `isolock/v1` generation is what the release rehearsal in
+`ISO-68b` AC-5 covers.
