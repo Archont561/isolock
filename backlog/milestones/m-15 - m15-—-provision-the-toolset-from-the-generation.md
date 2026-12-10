@@ -49,7 +49,9 @@ Not a second remote or a second seed channel. `storage.source` stays singular.
 
 - **ISO-66**: Publish platform-tools so bootstrap needs no host binary - To Do.
 - **ISO-67**: Commit the seed manifest so the shell bootstrap can run at all - Done.
-- **ISO-68**: Retire pixi-sandbox once a profile provides the developer toolset - To Do.
+- **ISO-68a**: Provide the root toolset so gates need no sandbox - To Do.
+- **ISO-68b**: Delete pixi-sandbox once the root toolset is provisioned - To Do.
+- **ISO-68**: Retire pixi-sandbox once a profile provides the developer toolset - Done (split).
 - **ISO-75**: Keep a restored profile reusable after a real toolchain runs in it - Done.
 - **ISO-76**: Point a pixi child at the locked workspace inside exec - Done.
 - **ISO-77**: Keep cargo install out of the sealed profile prefix - Done.
@@ -67,6 +69,12 @@ did not cover. Recording them here rather than reopening m-13 keeps a closed mil
 without losing the work.
 
 Ordering is by dependency rather than by number. ISO-66 lands the layout the call sites
-assume; ISO-67 is independent and can go in parallel; ISO-68 removes the sandbox and cannot
-precede ISO-66, because until a profile provisions its own toolset the sandbox is the only
-restore path that works. ISO-75 is independent of all three, which is why it can go first.
+assume; ISO-67 is independent and can go in parallel; ISO-75 is independent of all three,
+which is why it can go first.
+
+ISO-68 was split on 2026-11-23, before any of it was implemented, because investigating it
+showed it bundled two jobs of different size and risk. Its first half needs no profile at all:
+the gates run against the repository's own root environment, which is a separate provisioning
+concern that no profile can supply. **ISO-68a** builds that; **ISO-68b** deletes the sandbox
+once it is green. The dependency runs 66 → 68a → 68b, and the original ISO-68 is closed as
+split rather than completed.
