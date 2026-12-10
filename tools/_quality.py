@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import sys
 
 from _shared import REPO, merged_env, run
 
@@ -76,9 +77,19 @@ def links(_: argparse.Namespace) -> None:
     run(["lychee", "--config", "lychee.toml", "--offline", "docs", "README.md", "AGENTS.md"])
 
 
+def toolchain(_: argparse.Namespace) -> None:
+    """Run the repository tool CLI's own unit tests.
+
+    These cover the Python that decides what enters the repository, so they run
+    in the quality gate rather than relying on someone remembering to invoke
+    `unittest` by hand.
+    """
+    run([sys.executable, "-B", "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"])
+
+
 def quality(_: argparse.Namespace) -> None:
     """Run the complete blocking quality gate."""
-    for command in (fmt, clippy, deny, lint, prose, links):
+    for command in (fmt, clippy, deny, lint, toolchain, prose, links):
         command(argparse.Namespace())
 
 
@@ -189,6 +200,7 @@ def register(groups: argparse._SubParsersAction) -> None:
         ("deny", deny, "Audit bans, licenses, and sources."),
         ("advisories", advisories, "Check RustSec advisories, fetching the database."),
         ("lint", lint, "Enforce repository and workflow policy."),
+        ("toolchain", toolchain, "Run the repository tool CLI's unit tests."),
         ("prose", prose, "Lint the project's Markdown with rumdl."),
         ("links", links, "Resolve documentation links with lychee."),
         ("all", quality, "Run every blocking quality gate."),
