@@ -4,7 +4,7 @@
 //! derive (and retain) local lock/manifest inputs from the verified selected records. The
 //! original project inputs and archives remain immutable and locked in the profile plan.
 
-use super::{archive, payloads, seeds};
+use super::{archive, payloads};
 use crate::application::ports::{ProcessOutput, ProcessRequest, ProcessRunner};
 use crate::infrastructure::profile_store::{self, Workspace};
 use isolock_plan::profile::{
@@ -44,7 +44,12 @@ pub fn install(
         .parent()
         .ok_or("Pixi manifest has no parent")?
         .join(".pixi/envs");
-    let public_prefix = public.join(environment);
+    let published = manifest
+        .specification
+        .published_environment
+        .as_deref()
+        .unwrap_or(environment);
+    let public_prefix = public.join(published);
     refuse_unmanaged(&public_prefix)?;
     run_pixi(
         processes,
@@ -57,7 +62,7 @@ pub fn install(
         },
     )?;
     verify_prefix(&prefix, manifest)?;
-    seeds::link(&prefix, &public_prefix)?;
+    publish_prefix(&prefix, &public_prefix)?;
     publish_tool(&workspace.root, manifest.platform.as_str(), "pixi", pixi)?;
     Ok(public_prefix)
 }
@@ -98,11 +103,55 @@ fn publish_tool(root: &Path, platform: &str, name: &str, executable: &Path) -> R
     Ok(())
 }
 
+/// Publishes the verified prefix at its public path as a relocated copy.
+///
+/// The verified prefix stays where Pixi built it and keeps its own receipt. This is a
+/// second materialisation: a copy at the path developer tooling invokes, with the recorded
+/// prefix rewritten to that path.
+///
+/// It is a copy rather than a link because Pixi compares the directory recorded inside a
+/// prefix against the path it was asked about, and a link is resolved before that comparison.
+/// A copy alone is not enough either -- it is the relocation that makes the recorded path
+/// agree with the new location. Publishing nothing is what `ISO-66` AC-4 recorded as blocked;
+/// publishing a link is what made every `pixi run` at the project root fail.
+///
+/// The public copy is deliberately *not* covered by the receipt. Its content is a function of
+/// the verified prefix plus one path substitution, so a digest over it would attest to the
+/// substitution rather than to the derivation, and would fail the moment the project moved.
+fn publish_prefix(prefix: &Path, public_prefix: &Path) -> Result<(), String> {
+    // A symlink here is this module's own earlier output, so replacing it is a refresh. A
+    // real directory is somebody's environment, and writing through it would adopt it.
+    if fs::symlink_metadata(public_prefix).is_ok_and(|metadata| !metadata.file_type().is_symlink())
+    {
+        return Err(format!(
+            "refusing to replace the existing path {}; move it aside before restoring the profile",
+            public_prefix.display()
+        ));
+    }
+    let parent = public_prefix
+        .parent()
+        .ok_or("published prefix has no parent")?;
+    fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    let staging = tempfile::tempdir_in(parent).map_err(|error| error.to_string())?;
+    let staged = staging.path().join("prefix");
+    super::relocation::copy_prefix(prefix, &staged)?;
+    // Relocation searches for the canonical prefix path, so the staged copy has to be
+    // canonicalised before the substitution is attempted.
+    let relocated = super::relocation::relocate(&staged, prefix, public_prefix)?;
+    if relocated == 0 {
+        // A prefix that names nowhere it was built is already relocatable; saying so is
+        // better than publishing in silence and having the operator wonder.
+        eprintln!("published prefix recorded no absolute references to relocate");
+    }
+    fs::rename(&staged, public_prefix).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 /// Refuses a public environment path that is a real directory rather than a link.
 ///
 /// A restored prefix is never written into (decision-12), and a directory here is not
-/// something this derivation made: link refuses it, but saying so before an install runs
-/// is the difference between a stalled restore and a named refusal.
+/// something this derivation made: `publish_prefix` refuses it too, but saying so before an
+/// install runs is the difference between a stalled restore and a named refusal.
 fn refuse_unmanaged(public_prefix: &Path) -> Result<(), String> {
     if let Ok(metadata) = fs::symlink_metadata(public_prefix) {
         if !metadata.file_type().is_symlink() {

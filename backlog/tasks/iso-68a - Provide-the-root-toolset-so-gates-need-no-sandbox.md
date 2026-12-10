@@ -55,6 +55,30 @@ make Pixi *use* them.
 - [ ] #6 The disk cost is measured and stated, and does not exceed the gates' own 3072 MiB requirement on a host that already holds the cache.
 <!-- SECTION:ACCEPTANCE:END -->
 
+**Found on 2026-11-23 while verifying ISO-66 AC-4: the restored `default` has no PyPI half.**
+`pixi.lock` puts two packages in `default` as **PyPI** entries, not Conda ones: `alint 0.22.1`
+and `rumdl 0.3.4`. `conda::derive_workspace` emits only a Conda `dependencies` table, so a
+restored prefix contains neither. `python -m pip` is absent from that prefix as well
+(`ModuleNotFoundError: No module named pip`), because the profile pins a Conda Python and the
+wheel closure is installed by the `bin/pip` launcher into `.isolock/python-sites/<digest>`,
+never into the environment.
+
+This is **pre-existing and not caused by the AC-4 relocation**: `derive_workspace` has never
+emitted `pypi-dependencies`, and the unchanged `git diff` of that function confirms it. It is
+latent today only because CI still runs `scripts/restore.sh`, which builds a real Pixi
+environment and therefore does install both wheels.
+
+It becomes blocking for **AC-4** the moment the restored layout is the only layout, because
+`tools quality lint` and `tools quality prose` exec `alint` and `rumdl` by name. Two routes:
+
+1. emit `[pypi-dependencies]` into the derived manifest plus the wheel entries already in the
+   lock, so Pixi installs them into the prefix itself; or
+2. publish the two wheel script shims beside the prefix and put them on the task `PATH`,
+   which is what the launcher already does for `.isolock/pdf` tooling.
+
+Route 1 keeps the environment real and is the one AC-5 describes. The two wheels are already
+in CAS and in the plan (digests `2300a034…` for `alint`, `506f3bf6…` for `rumdl`).
+
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->

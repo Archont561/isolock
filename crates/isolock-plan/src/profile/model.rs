@@ -93,6 +93,15 @@ pub struct Profile {
     pub provider: Provider,
     pub platforms: Vec<String>,
     pub environment: Option<String>,
+    /// The name the verified environment is published under, when that differs.
+    ///
+    /// A profile installs the environment its lock names, but developer tooling addresses a
+    /// fixed path. Restating the name separately keeps the installed prefix a function of the
+    /// lock while letting the published one answer to whatever the call sites already use.
+    /// Absent means "publish under `environment`", which keeps every existing plan's
+    /// configuration digest unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub published_environment: Option<String>,
     pub pixi_lock: Option<String>,
     pub pixi_manifest: Option<String>,
     pub cargo_lock: Option<String>,

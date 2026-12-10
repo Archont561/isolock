@@ -521,10 +521,12 @@ fn alternate_cargo_registries_are_replaced_by_the_same_verified_offline_vendor_s
 fn a_pixi_install_failure_repeats_the_childs_reason_instead_of_a_bare_verdict() {
     // A failing `pixi install` is the one place a restore loses its explanation: the child is
     // the only thing that knows why, and `conda.rs` used to discard its streams. The fixture
-    // seed is a shell script, so the reason can be chosen exactly. The test volume is roomy,
-    // so the disk branch is not taken here and the child keeps the last word -- which is the
-    // property that proves the streams are no longer discarded.
+    // seed is a shell script, so the reason can be chosen exactly. The volume is declared
+    // roomy rather than assumed roomy, so the disk branch is not taken here and the child
+    // keeps the last word -- which is the property that proves the streams are no longer
+    // discarded, on any host running the suite.
     let mut project = Fixture::new();
+    project.available_mib(64 * 1024);
     let seed = project.tool(
         "pixi-seed",
         "pixi",

@@ -4,6 +4,7 @@ pub(crate) mod archive;
 mod conda;
 mod launchers;
 mod payloads;
+mod relocation;
 mod seeds;
 
 pub use seeds::bootstrap_manifest;

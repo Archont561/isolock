@@ -23,6 +23,8 @@ pub struct Fixture {
     pub profiles: BTreeMap<String, Profile>,
     pub blobs: BTreeMap<String, Vec<u8>>,
     pub catalog: Vec<CatalogEntry>,
+    /// Free space the CLI is told the volume has, when a test cares about the disk gate.
+    pub available_mib: Option<u64>,
 }
 
 #[derive(Serialize)]
@@ -51,6 +53,7 @@ impl Fixture {
             profiles: BTreeMap::new(),
             blobs: BTreeMap::new(),
             catalog: Vec::new(),
+            available_mib: None,
         };
         let cargo_bytes = archive(
             &[
@@ -414,13 +417,51 @@ impl Fixture {
         )
         .unwrap();
     }
+    /// Declares the free space the CLI measures, instead of inheriting the test host's.
+    ///
+    /// The disk gate lives on the process port, so a `df` earlier on `PATH` is what the CLI
+    /// reaches. Without this the gate's verdict follows whatever the machine running the
+    /// suite happens to have free, and a test about a child's reason would pass or fail on
+    /// unrelated housekeeping.
+    pub fn available_mib(&mut self, mib: u64) {
+        self.available_mib = Some(mib);
+    }
+
+    /// The `PATH` the CLI runs with, holding the `df` stand-in when one was asked for.
+    fn path(&self) -> std::ffi::OsString {
+        let inherited = std::env::var_os("PATH").unwrap_or_default();
+        let Some(mib) = self.available_mib else {
+            return inherited;
+        };
+        let directory = self.temp.path().join("bin");
+        let df = directory.join("df");
+        if fs::create_dir_all(&directory).is_ok() {
+            // `-Pk` asks for 1024-byte blocks, so the column is MiB * 1024.
+            let script = format!(
+                "#!/bin/sh\nprintf 'Filesystem 1024-blocks Used Available Capacity Mounted on\\n'\n\
+                 printf 'fixture {} 0 {} 0%% /\\n' {} {}\n",
+                mib * 1024,
+                mib * 1024,
+                mib * 1024,
+                mib * 1024
+            );
+            if fs::write(&df, script).is_ok() {
+                let _ = fs::set_permissions(&df, fs::Permissions::from_mode(0o755));
+            }
+        }
+        let mut paths = vec![directory];
+        paths.extend(std::env::split_paths(&inherited));
+        std::env::join_paths(paths).unwrap_or(inherited)
+    }
+
     pub fn command(&self, arguments: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_isolock"));
         command
             .args(arguments)
             .current_dir(&self.root)
             .env("HOME", self.temp.path().join("empty-home"))
-            .env("XDG_CONFIG_HOME", self.temp.path().join("empty-config"));
+            .env("XDG_CONFIG_HOME", self.temp.path().join("empty-config"))
+            .env("PATH", self.path());
         for (key, _) in std::env::vars().filter(|(key, _)| key.starts_with("ISOLOCK_")) {
             command.env_remove(key);
         }
