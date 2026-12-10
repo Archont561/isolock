@@ -45,6 +45,35 @@ profile's absence as its own error, which is the confusion this flag exists to r
 The restore's own report goes to **stderr**, so the child's stdout stays clean for
 redirection.
 
+### Pixi resolves the locked workspace, not the project root
+
+A profile's environment is materialized under `.isolock/workspaces/<digest>/.pixi/envs`, and
+the project root holds a symlink to it. Pixi resolves an environment relative to the manifest
+it finds, so at the root it sees that symlink as a *relocated* environment and refuses:
+
+```text
+the environment directory has moved from '.isolock/workspaces/<digest>/.pixi/envs/ci'
+  to '/project/.pixi/envs/ci'
+```
+
+`exec` therefore points a `pixi` child at the locked workspace, by inserting
+`--manifest-path <workspace>/pixi.toml` after the subcommand. Your command line does not
+change, the child's working directory stays where you invoked it, and the transform applies
+only to `pixi`:
+
+```sh
+isolock exec --profile rust-pixi --platform linux-64 -- pixi run cargo --version
+isolock exec --profile rust-pixi --platform linux-64 -- pixi install
+```
+
+An explicit `-m`/`--manifest-path` is left alone, because an operator naming a manifest
+outranks this. Subcommands that read no workspace manifest — `pixi exec`, `pixi global`, and
+anything without a workspace command — pass through untouched.
+
+`pixi install` succeeds here without provisioning anything new: the environment it reports as
+installed was materialized from verified bytes by `sync`, and its lock is the reviewed lock.
+It is not a second restore path.
+
 ### Package managers resolve from the reviewed snapshot
 
 `cargo add` and `pixi add` work inside a profile session, and both resolve only from
