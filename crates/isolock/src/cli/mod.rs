@@ -10,7 +10,7 @@ mod error;
 mod options;
 mod view;
 
-use crate::application::ports::{Ingestion, ProfileSnapshot, Progress};
+use crate::application::ports::{ConfigurationProvider, Ingestion, ProfileSnapshot, Progress};
 use crate::application::use_cases::bootstrap::Workspace;
 use crate::application::use_cases::{
     check_airlock_plan, check_locked_profile, derive_pins, exec_child, export_profile,
@@ -240,12 +240,19 @@ impl Isolock {
 
     /// Derive reviewed seed and runtime pins from the locked plan.
     pub fn seed_pins(&self, #[clifacet(subcommand)] options: SeedPins) -> Result<String, Failure> {
+        let loaded = self
+            .context
+            .configuration()
+            .load(self.context.root())
+            .map_err(error::execution)?;
         let outcome = derive_pins(
             &self.context.store(),
             self.settings(),
+            &loaded.provenance,
             self.context.selection(),
             &SeedPinsRequest {
                 adapters: options.adapter,
+                write: options.write,
             },
         )
         .map_err(error::execution)?;

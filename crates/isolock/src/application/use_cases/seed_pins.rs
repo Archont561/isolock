@@ -22,9 +22,10 @@ use std::fmt::Write as _;
 /// Returns a [`ConfigurationError`] when no plan is locked for the selection, an
 /// artifact's bytes are absent from CAS, or the artifact's metadata cannot be
 /// represented in the emitted block.
-pub fn derive_pins<S: PlanStore>(
+pub fn derive_pins<S: PlanStore, P: crate::application::ports::ConfigProvenance>(
     store: &S,
     settings: &crate::configuration::Settings,
+    provenance: &P,
     selection: &WorkspaceSelection,
     request: &SeedPinsRequest,
 ) -> UseCaseResult<SeedPinsOutcome> {
@@ -35,7 +36,9 @@ pub fn derive_pins<S: PlanStore>(
 
     let names = requested_names(request, manifest)?;
     let mut emitted = 0;
-    let mut text = format!("[profiles.{profile}.platform-tools.{platform}]\n");
+    // No bare `platform-tools.<platform>` header: the merged table has no values of its
+    // own, and a header with nothing under it is noise in a file a reviewer reads.
+    let mut text = String::new();
     for (section, kind) in [
         ("seeds", ArtifactKind::Seed),
         ("runtimes", ArtifactKind::Runtime),
@@ -64,12 +67,148 @@ pub fn derive_pins<S: PlanStore>(
             "the locked plan holds no seed or runtime for the requested names",
         ));
     }
+    let (written, moved) = if request.write {
+        apply(provenance, profile, &text)?
+    } else {
+        (None, Vec::new())
+    };
     Ok(SeedPinsOutcome {
         profile: profile.into(),
         platform: platform.into(),
         pins: emitted,
         text,
+        written,
+        moved,
     })
+}
+
+/// Writes the derived block into the reviewed configuration.
+///
+/// The block cannot simply be appended. `Profile::resolve` extends a profile's own seeds
+/// with the ones `platform-tools` adds, so a seed declared in both places is the same key
+/// twice and the merge reports a conflict rather than a pin. A profile that already names
+/// the seed beside its settings is therefore *moved* into `platform-tools`, which is where
+/// the plan says a seed belongs, and the move is returned so the report can name it.
+///
+/// The edit is textual rather than a re-serialization. `init` renders configuration by hand
+/// for the same reason: a pretty-printer rewrites the comments and ordering a reviewer put
+/// in the file, and neither is recoverable from the parsed document.
+fn apply<P: crate::application::ports::ConfigProvenance>(
+    provenance: &P,
+    profile: &str,
+    block: &str,
+) -> UseCaseResult<(Option<String>, Vec<String>)> {
+    let path = provenance.project_file();
+    let Some(current) = provenance.read_project()? else {
+        return Err(ConfigurationError::new(format!(
+            "cannot write platform-tools: {} does not exist; run isolock init first",
+            path.display()
+        )));
+    };
+    let derived: toml::Value = block.parse().map_err(|error| {
+        ConfigurationError::new(format!("derived block is not valid TOML: {error}"))
+    })?;
+    let names = pinned_names(&derived, profile);
+    let mut lines: Vec<String> = current.lines().map(str::to_owned).collect();
+    // Re-deriving must be a no-op, so a block this command already wrote is replaced
+    // rather than appended: two copies of one header is not a second pin, it is a file
+    // that no longer parses.
+    remove_block(&mut lines, &format!("[profiles.{profile}.platform-tools."));
+    let mut moved = Vec::new();
+    for name in &names {
+        if remove_section(&mut lines, &format!("[profiles.{profile}.seeds.{name}]")) {
+            moved.push(format!("seeds.{name}"));
+        }
+    }
+    tidy(&mut lines);
+    let mut rendered = lines.join("\n");
+    rendered.push('\n');
+    rendered.push('\n');
+    // Each pin block is emitted with a leading blank line so it reads well on stdout;
+    // the separator is already written above, so it is trimmed here or the file gains two.
+    rendered.push_str(block.trim());
+    rendered.push('\n');
+    // A file that will not load is worse than one that was not written. The edit is
+    // parsed as the same typed document every other command reads before it is saved.
+    rendered.parse::<toml::Value>().map_err(|error| {
+        ConfigurationError::new(format!("refusing to write invalid TOML: {error}"))
+    })?;
+    std::fs::write(path, &rendered).map_err(|error| {
+        ConfigurationError::new(format!("cannot write {}: {error}", path.display()))
+    })?;
+    Ok((Some(path.display().to_string()), moved))
+}
+
+/// The seed names a derived block pins for one profile.
+fn pinned_names(derived: &toml::Value, profile: &str) -> Vec<String> {
+    derived
+        .get("profiles")
+        .and_then(|profiles| profiles.get(profile))
+        .and_then(|identity| identity.get("platform-tools"))
+        .and_then(|platforms| platforms.as_table())
+        .map(|platforms| {
+            platforms
+                .values()
+                .filter_map(|tools| tools.get("seeds"))
+                .filter_map(toml::Value::as_table)
+                .flat_map(|seeds| seeds.keys().cloned())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Deletes one `[header]` section, from its line up to the next section header.
+///
+/// A TOML table owns every key beneath its header until the next one, and `init` never emits
+/// inline or dotted keys, so a line range is the whole section. The header is matched
+/// exactly: a `[profiles.p.seeds.x]` header is a different table from `[profiles.p]`.
+fn remove_section(lines: &mut Vec<String>, header: &str) -> bool {
+    let Some(start) = lines.iter().position(|line| line.trim_end() == header) else {
+        return false;
+    };
+    let mut end = start + 1;
+    while end < lines.len() && !lines[end].starts_with('[') {
+        end += 1;
+    }
+    lines.drain(start..end);
+    true
+}
+
+/// Deletes every section whose header starts with `prefix`, up to the next unrelated header.
+///
+/// `platform-tools` is emitted as one section per platform, and a re-derivation replaces all
+/// of them: the command was asked for one platform, but a stale block for another platform
+/// in the same table would survive a section-by-section rewrite and quietly keep its pins.
+fn remove_block(lines: &mut Vec<String>, prefix: &str) {
+    while let Some(start) = lines
+        .iter()
+        .position(|line| line.trim_end().starts_with(prefix))
+    {
+        let mut end = start + 1;
+        while end < lines.len() && !lines[end].starts_with('[') {
+            end += 1;
+        }
+        lines.drain(start..end);
+    }
+}
+
+/// Collapses the blank runs a removal leaves behind and trims the file's trailing blanks.
+fn tidy(lines: &mut Vec<String>) {
+    let mut result: Vec<String> = Vec::with_capacity(lines.len());
+    for line in lines.drain(..) {
+        if line.trim().is_empty()
+            && result
+                .last()
+                .is_some_and(|last: &String| last.trim().is_empty())
+        {
+            continue;
+        }
+        result.push(line);
+    }
+    while result.last().is_some_and(|last| last.trim().is_empty()) {
+        result.pop();
+    }
+    *lines = result;
 }
 
 /// The artifact names to emit: the explicit list, or every seed the plan holds.
@@ -191,6 +330,65 @@ mod tests {
             integrity: None,
             destinations: Vec::new(),
         }
+    }
+
+    fn lines(text: &str) -> Vec<String> {
+        text.lines().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn a_section_is_removed_up_to_the_next_header_only() {
+        let mut doc = lines(
+            "[profiles.p]\n\
+             provider = \"pixi\"\n\
+             \n\
+             [profiles.p.seeds.isolock]\n\
+             version = \"1.0.0\"\n\
+             \n\
+             [profiles.p.seeds.pixi]\n\
+             version = \"2.0.0\"\n",
+        );
+        assert!(remove_section(&mut doc, "[profiles.p.seeds.isolock]"));
+        let text = doc.join("\n");
+        // The neighbouring seed is a different table and must survive: deleting it would
+        // silently unpin a tool the operator declared.
+        assert!(!text.contains("isolock"), "{text}");
+        assert!(text.contains("[profiles.p.seeds.pixi]"), "{text}");
+        assert!(text.contains("[profiles.p]"), "{text}");
+    }
+
+    #[test]
+    fn a_header_that_is_a_prefix_of_a_table_is_not_a_section_match() {
+        let mut doc = lines(
+            "[profiles.p.seeds]\n\
+             isolock = {}\n\
+             [profiles.p.seeds.pixi]\n\
+             version = \"2.0.0\"\n",
+        );
+        // `[profiles.p.seeds]` is not `[profiles.p.seeds.isolock]`; matching by prefix
+        // would take the whole table with it.
+        assert!(!remove_section(&mut doc, "[profiles.p.seeds.isolock]"));
+        assert_eq!(doc.len(), 4);
+    }
+
+    #[test]
+    fn every_platform_block_is_replaced_not_just_the_selected_one() {
+        let mut doc = lines(
+            "[profiles.p]\n\
+             provider = \"pixi\"\n\
+             [profiles.p.platform-tools.linux-64.seeds.isolock]\n\
+             version = \"1.0.0\"\n\
+             [profiles.p.cargo]\n\
+             cargo-version = \"1.0.0\"\n\
+             [profiles.p.platform-tools.osx-arm64.seeds.isolock]\n\
+             version = \"0.9.0\"\n",
+        );
+        remove_block(&mut doc, "[profiles.p.platform-tools.");
+        let text = doc.join("\n");
+        // A stale block for another platform would keep pins the recomputed plan may no
+        // longer name, and nothing else would ever look at them.
+        assert!(!text.contains("platform-tools"), "{text}");
+        assert!(text.contains("[profiles.p.cargo]"), "{text}");
     }
 
     #[test]

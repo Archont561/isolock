@@ -1,7 +1,7 @@
 ---
 id: ISO-66
 title: Publish platform-tools so bootstrap needs no host binary
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23 12:00'
 labels: []
@@ -43,7 +43,7 @@ the bytes and then cannot execute them.
 ## Acceptance Criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 A command emits `platform-tools.<platform>.seeds.*` into the published generation, with pins derived from CAS-verified bytes rather than transcribed by hand.
+- [x] #1 A command emits `platform-tools.<platform>.seeds.*` into the published generation, with pins derived from CAS-verified bytes rather than transcribed by hand.
 - [ ] #2 A consumer restore on a tree with no `isolock` on `PATH` reaches `isolock sync` using only the published seed.
 - [ ] #3 The seeded `isolock` executes on a host whose glibc is older than the build's floor; a non-portable seed is refused with a named verdict, not a traceback.
 - [ ] #4 The restored layout provides `.pixi/tools/<platform>/pixi` and a `default` environment, so `tools/_quality.py` resolves both hardcoded paths unchanged.
@@ -71,3 +71,27 @@ The shell bootstrap is separately broken in this repository and is tracked by IS
 `.isolock/seeds/` and `.isolock/bootstrap.sh` are not committed, so `bootstrap.sh:92` fails
 before any seed is read.
 <!-- SECTION:NOTES:END -->
+
+## Implementation Notes
+
+<!-- SECTION:IMPLEMENTATION:BEGIN -->
+AC-1 is closed by `isolock seed-pins --write`. The pins were already derived correctly
+from CAS-verified bytes; nothing reached the reviewed file, because the emitted key
+collided with the seed the profile already declared. `--write` therefore moves a
+profile-level seed it also pins, and reports the move.
+
+Verified on this repository: the configuration now declares both seeds under
+`[profiles.rust-pixi.platform-tools.linux-64.seeds.*]`, the only diff is the two headers,
+and the resolved plan is provably unchanged — a field-by-field comparison of the old and
+new plan objects differs only in `configuration-digest` and `storage.commit`.
+
+Two things this is *not*. The committed plan still carries `"platform-tools": {}`, and that
+is correct: `Profile::resolve` clears the table after merging it into the profile closure,
+so the lock records where the seeds ended up rather than the syntax they were written in.
+And the pins were already reaching a consumer through the committed
+`.isolock/seeds/<profile>-<platform>.manifest`; `--write` closes the configuration gap, not
+the delivery gap.
+
+Still open: AC-2 (no-`isolock`-on-`PATH` restore), AC-3 (glibc floor), AC-4 (`.pixi/tools`
+and a `default` environment), AC-5, AC-6.
+<!-- SECTION:IMPLEMENTATION:END -->

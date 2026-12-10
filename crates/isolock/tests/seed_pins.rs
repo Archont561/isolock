@@ -302,3 +302,203 @@ fn a_published_generation_classifies_a_path_by_its_directory() {
     assert_eq!(tools, 0, "{listed}");
     assert!(artifacts >= 1, "{listed}");
 }
+
+/// A project that declares its seed beside the profile, which is the layout the
+/// configuration in this repository shipped with until the derivation replaced it.
+struct Seeded {
+    temp: TempDir,
+}
+
+impl Seeded {
+    fn new() -> Self {
+        let temp = tempfile::tempdir().unwrap();
+        let digest = Sha256Digest::from_bytes(BINARY);
+        fs::create_dir_all(temp.path().join("originals")).unwrap();
+        fs::write(temp.path().join("originals/isolock"), BINARY).unwrap();
+        // The comment is deliberate: the point of the edit is that a reviewer's prose
+        // survives it, and a re-serializing writer would drop this line.
+        fs::write(
+            temp.path().join("isolock.toml"),
+            format!(
+                "[storage]\n\n\
+                 # Reviewed by a person.\n\
+                 [profiles.default]\n\
+                 provider = \"standalone\"\n\
+                 platforms = [\"linux-64\"]\n\n\
+                 [profiles.default.seeds.isolock]\n\
+                 version = \"0.1.0\"\n\
+                 platform = \"linux-64\"\n\
+                 digest = \"{digest}\"\n\
+                 filename = \"isolock\"\n\
+                 source = \"file:///nonexistent/isolock\"\n\
+                 format = \"raw\"\n",
+                digest = digest.as_str()
+            ),
+        )
+        .unwrap();
+        fs::write(
+            temp.path().join("isolock.ingest.json"),
+            format!(
+                r#"{{
+  "schema-version": 1,
+  "artifacts": [{{
+    "registry": "generic",
+    "name": "isolock",
+    "version": "0.1.0",
+    "sha256": "{}",
+    "filename": "isolock",
+    "source": "file:///nonexistent/isolock"
+  }}]
+}}"#,
+                digest.as_str()
+            ),
+        )
+        .unwrap();
+        Self { temp }
+    }
+
+    fn root(&self) -> &Path {
+        self.temp.path()
+    }
+
+    fn ok(&self, arguments: &[&str]) -> String {
+        let output = Command::new(env!("CARGO_BIN_EXE_isolock"))
+            .args(arguments)
+            .current_dir(self.root())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    }
+
+    fn config(&self) -> String {
+        fs::read_to_string(self.root().join("isolock.toml")).unwrap()
+    }
+
+    /// The project declared its seed beside the profile; the derivation moves it.
+    fn ready(&self) {
+        self.ok(&["ingest", "--artifacts", "originals"]);
+        self.ok(&["plan", "--profile", "default", "--platform", "linux-64"]);
+    }
+}
+
+#[test]
+fn writing_replaces_a_profile_level_seed_instead_of_duplicating_the_key() {
+    let project = Seeded::new();
+    project.ready();
+    let reported = project.ok(&[
+        "seed-pins",
+        "--profile",
+        "default",
+        "--platform",
+        "linux-64",
+        "--write",
+    ]);
+    let config = project.config();
+    // `Profile::resolve` extends the profile's own seeds with the platform's, so a key
+    // present in both places is a conflict. Exactly one declaration must survive.
+    assert!(
+        !config.contains("[profiles.default.seeds.isolock]"),
+        "{config}"
+    );
+    assert!(
+        config.contains("[profiles.default.platform-tools.linux-64.seeds.isolock]"),
+        "{config}"
+    );
+    assert_eq!(config.matches("digest = ").count(), 1, "{config}");
+    // The move is reported, not silent: the operator's file lost a header.
+    assert!(reported.contains("Moved seeds.isolock"), "{reported}");
+    let check = Command::new(env!("CARGO_BIN_EXE_isolock"))
+        .args(["config", "check"])
+        .current_dir(project.root())
+        .output()
+        .unwrap();
+    assert!(check.status.success(), "{}", text(&check));
+}
+
+#[test]
+fn writing_preserves_the_comments_a_reviewer_wrote() {
+    let project = Seeded::new();
+    project.ready();
+    project.ok(&[
+        "seed-pins",
+        "--profile",
+        "default",
+        "--platform",
+        "linux-64",
+        "--write",
+    ]);
+    let config = project.config();
+    // A re-serializing writer would have dropped this line, and the reviewer would have
+    // no way to tell that the file they reviewed is not the file on disk.
+    assert!(config.contains("# Reviewed by a person."), "{config}");
+}
+
+#[test]
+fn writing_twice_leaves_one_block_and_a_loadable_file() {
+    let project = Seeded::new();
+    project.ready();
+    let arguments = [
+        "seed-pins",
+        "--profile",
+        "default",
+        "--platform",
+        "linux-64",
+        "--write",
+    ];
+    project.ok(&arguments);
+    let once = project.config();
+    // Re-deriving is the ordinary case: a seed changes, the pins are regenerated.
+    // Appending a second copy of the same header would make the file unparsable.
+    project.ok(&arguments);
+    assert_eq!(once, project.config());
+    assert_eq!(
+        project
+            .config()
+            .matches("[profiles.default.platform-tools.linux-64.seeds.isolock]")
+            .count(),
+        1,
+        "{}",
+        project.config()
+    );
+}
+
+#[test]
+fn the_move_is_neutral_for_the_locked_plan() {
+    let project = Seeded::new();
+    project.ready();
+    let before = project.ok(&["plan", "--profile", "default", "--platform", "linux-64"]);
+    project.ok(&[
+        "seed-pins",
+        "--profile",
+        "default",
+        "--platform",
+        "linux-64",
+        "--write",
+    ]);
+    // Moving a seed under `platform-tools` states where it is provisioned from; it does
+    // not change which bytes the profile is seeded with, so the plan must still verify.
+    let check = Command::new(env!("CARGO_BIN_EXE_isolock"))
+        .args([
+            "plan",
+            "--profile",
+            "default",
+            "--platform",
+            "linux-64",
+            "--ci",
+        ])
+        .current_dir(project.root())
+        .output()
+        .unwrap();
+    assert!(
+        check.status.success(),
+        "{}{}\nbefore: {before}",
+        String::from_utf8_lossy(&check.stdout),
+        String::from_utf8_lossy(&check.stderr)
+    );
+}

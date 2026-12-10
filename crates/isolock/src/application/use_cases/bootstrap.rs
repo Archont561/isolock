@@ -57,6 +57,12 @@ pub struct SeedOutcome {
 pub struct SeedPinsRequest {
     /// Explicit artifact names; empty means every seed the plan holds.
     pub adapters: Vec<String>,
+    /// Apply the derived block to the reviewed configuration instead of printing it.
+    ///
+    /// Printing was the whole gap ISO-66 names: the pins were derived correctly and
+    /// reached nobody, because acting on them was a copy-and-paste into a file that the
+    /// same key already occupied.
+    pub write: bool,
 }
 
 /// The provenance an ingestion record may claim for one artifact.
@@ -160,6 +166,14 @@ pub struct SeedPinsOutcome {
     pub pins: usize,
     /// The configuration block, ready to paste and review.
     pub text: String,
+    /// The file the block was applied to, when `write` was requested.
+    pub written: Option<String>,
+    /// Seed declarations the block superseded, as `section.name`.
+    ///
+    /// A profile that already declares a seed beside its own settings would collide with
+    /// the derived key rather than merge with it, so the move is reported rather than
+    /// done silently.
+    pub moved: Vec<String>,
 }
 
 /// Retrieves the selected manifest graph and its missing blobs.
