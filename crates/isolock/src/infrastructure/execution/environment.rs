@@ -3,7 +3,7 @@
 use crate::application::ports::ProcessRequest;
 use std::collections::BTreeMap;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 #[derive(Default)]
 pub struct ChildEnvironment(BTreeMap<OsString, Option<OsString>>);
@@ -14,6 +14,11 @@ impl ChildEnvironment {
     }
     pub fn remove(&mut self, key: &str) {
         self.0.insert(key.into(), None);
+    }
+    /// The value a previous contribution set, so a later one can extend it.
+    #[must_use]
+    pub fn get(&self, key: &str) -> Option<&OsString> {
+        self.0.get(&OsString::from(key)).and_then(Option::as_ref)
     }
     pub fn include(&mut self, contribution: &impl EnvironmentContribution) {
         contribution.contribute(self);
@@ -72,6 +77,52 @@ impl EnvironmentContribution for ProfileEnvironment {
                 format!("{prefix}:{inherited}")
             },
         );
+    }
+}
+
+/// Keeps `cargo install` output out of the sealed prefix.
+///
+/// A profile prefix is digest-verified, so a program installed into it breaks the receipt and
+/// the next `sync` refuses with `existing derived tree was modified`. The install succeeds and
+/// the *following* command fails, which is the worst shape a failure can take.
+///
+/// Cargo still needs `CARGO_HOME` for its registry and lock files, so only the install root
+/// moves. The resulting `bin` is appended to `PATH`, after the sealed prefix: a program the
+/// operator chose to install may not shadow the toolchain the profile was verified to provide.
+pub struct InstallEnvironment {
+    /// Where installed programs live, outside any sealed tree.
+    pub root: PathBuf,
+    /// The `PATH` to append `root/bin` to.
+    pub path: String,
+}
+
+impl EnvironmentContribution for InstallEnvironment {
+    fn contribute(&self, environment: &mut ChildEnvironment) {
+        environment.set("CARGO_INSTALL_ROOT", self.root.clone());
+        let bin = self.root.join("bin");
+        environment.set(
+            "PATH",
+            if self.path.is_empty() {
+                bin.to_string_lossy().into_owned()
+            } else {
+                format!("{}:{}", self.path, bin.to_string_lossy())
+            },
+        );
+    }
+}
+
+impl InstallEnvironment {
+    /// Appends the install root to a `PATH` a profile contribution already produced.
+    ///
+    /// Rebuilding `PATH` from the process environment here would drop the verified prefix,
+    /// which is how a host tool ends up shadowing the profile's own.
+    #[must_use]
+    pub fn appended_to(root: PathBuf, environment: &ChildEnvironment) -> Self {
+        let path = environment.get("PATH").map_or_else(
+            || std::env::var("PATH").unwrap_or_default(),
+            |value| value.to_string_lossy().into_owned(),
+        );
+        Self { root, path }
     }
 }
 

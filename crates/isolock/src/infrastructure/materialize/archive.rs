@@ -157,13 +157,18 @@ pub fn seal(path: &Path, key: &str) -> Result<(), String> {
 /// Paths inside a restored profile a toolchain owns and may write to.
 ///
 /// A profile prefix is `CARGO_HOME` and `PIXI_HOME` for whatever runs inside it, so a tool
-/// writing here is doing what it was told. Cargo creates these four on its first run: two
-/// cache locks, a registry cache tag, and the global cache marker.
-const TOOL_OWNED: [&str; 4] = [
+/// writing here is doing what it was told. Cargo creates these on its first run: two cache
+/// locks, the global cache marker, and one `CACHEDIR.TAG` per cache directory it touches.
+///
+/// The tag list is per *directory*, not per package: a git dependency creates `git/` and its
+/// tag, which a registry-only run never would. Listing exact paths rather than a pattern keeps
+/// the allowance to paths Cargo itself defines.
+const TOOL_OWNED: [&str; 5] = [
     "cargo-home/.package-cache",
     "cargo-home/.package-cache-mutate",
-    "cargo-home/registry/CACHEDIR.TAG",
     "cargo-home/.global-cache",
+    "cargo-home/registry/CACHEDIR.TAG",
+    "cargo-home/git/CACHEDIR.TAG",
 ];
 
 /// Whether a restored profile may be reused, given what its toolchains wrote into it.
@@ -331,10 +336,11 @@ mod tests {
         let scratch = tempfile::tempdir().unwrap();
         let dir = scratch.path().join("prefix");
         sealed(&dir);
-        // What a real `cargo --version` leaves behind.
-        fs::create_dir_all(dir.join("cargo-home/registry")).unwrap();
+        // What a real `cargo --version` leaves behind, including the per-cache tags.
         for path in TOOL_OWNED {
-            fs::write(dir.join(path), b"tool bookkeeping").unwrap();
+            let file = dir.join(path);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, b"tool bookkeeping").unwrap();
         }
         assert!(reusable_profile(&dir, "key").unwrap());
         // The receipt still describes the derivation, not the tree's history.

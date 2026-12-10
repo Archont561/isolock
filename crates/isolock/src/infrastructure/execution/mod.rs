@@ -11,8 +11,8 @@ use crate::application::ports::{ChildOutcome, ProcessRequest, ProcessRunner};
 use crate::infrastructure::process::SystemProcesses;
 use cargo::CargoConfigError;
 use environment::{
-    CargoEnvironment, ChildEnvironment, NpmEnvironment, PixiEnvironment, ProfileEnvironment,
-    ProxyEnvironment, PypiEnvironment,
+    CargoEnvironment, ChildEnvironment, InstallEnvironment, NpmEnvironment, PixiEnvironment,
+    ProfileEnvironment, ProxyEnvironment, PypiEnvironment,
 };
 use isolock_proxy::{ProxyHandle, ProxyServer};
 use pixi::{PixiConfig, PixiConfigError};
@@ -194,6 +194,14 @@ impl ExecutionSession {
             session.environment.include(&ProfileEnvironment {
                 bin: profile_session::prefix_bin(profile),
             });
+            // Installs land beside the profile rather than inside its sealed prefix, and their
+            // `bin` is appended after it, so an installed program cannot shadow a verified one.
+            session
+                .environment
+                .include(&InstallEnvironment::appended_to(
+                    profile_session::install_root(profile),
+                    &session.environment,
+                ));
         }
         session.pixi = Some(pixi);
         Ok(session)
