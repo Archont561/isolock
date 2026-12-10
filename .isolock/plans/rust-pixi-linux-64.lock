@@ -2,13 +2,14 @@
   "schema-version": 1,
   "profile": "rust-pixi",
   "platform": "linux-64",
-  "configuration-digest": "c636c0aae0b7601f5f579ab5e5251547e9630e0fa0c41c8bf7b461e40f88f418",
+  "configuration-digest": "46a6accf168d237c3c5244d4c723da80b0afc09e8d00c8dd4f0b21d904eb05e0",
   "specification": {
     "provider": "pixi",
     "platforms": [
       "linux-64"
     ],
     "environment": "ci",
+    "published-environment": "default",
     "pixi-lock": "pixi.lock",
     "pixi-manifest": "pixi.toml",
     "cargo-lock": "Cargo.lock",
