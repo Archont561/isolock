@@ -160,6 +160,19 @@ profile_bootstrap() {
     [ -n "$isolock_seed" ] || fail 'verified Isolock seed is required; host fallback is forbidden'
     # Only the verified, version-owned path is executed, never a PATH/Conda tool.
     cd "$project_root"
+    # The seed is a published binary and the configuration moves with the project, so a seed
+    # can predate a field this checkout declares and refuse the file before it does any work.
+    # That is fail-closed but unreadable: the operator sees a schema complaint about a file
+    # they did not write, with no way to tell the two cases apart. Naming the cause here keeps
+    # the failure closed and makes it actionable.
+    if ! "$isolock_seed" config check >/dev/null 2>&1; then
+        printf '%s\n' \
+            'isolock profile bootstrap: the published Isolock seed cannot read this project'"'"'s' \
+            'configuration. The seed is a released binary and the configuration is newer than it,' \
+            'so this checkout needs a seed that knows the fields it declares. Run `isolock' \
+            'config check` with a current binary to see which field it rejects.' >&2
+        exit 1
+    fi
     if [ "$offline" -eq 1 ]; then
         "$isolock_seed" sync --profile "$profile" --platform "$platform" --locked --offline
     else

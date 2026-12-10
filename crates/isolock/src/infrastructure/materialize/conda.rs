@@ -65,6 +65,10 @@ pub fn install(
     )?;
     verify_prefix(&prefix, manifest)?;
     publish_prefix(&prefix, &public_prefix)?;
+    // Published and checked byte for byte, the derived prefix is a second copy of the same
+    // 2 GB. Leaving it behind doubled the cost of a restore against a ceiling the gates set
+    // themselves, so it goes — but only after the copy proves it holds every file.
+    reclaim_derived_prefix(&project, environment, &prefix, &public_prefix)?;
     mark_published(&workspace.root, published)?;
     publish_tool(&workspace.root, manifest.platform.as_str(), "pixi", pixi)?;
     Ok(public_prefix)
@@ -182,6 +186,39 @@ fn mark_published(root: &Path, published: &str) -> Result<(), String> {
         b"{\"schema-version\":1,\n \"published-by\":\"isolock\"}\n",
         true,
     )
+}
+
+/// Removes the derived workspace's own environment after a successful publication.
+///
+/// The workspace directory itself stays: its `pixi.toml`, `pixi.lock`, and `pixi-config.toml`
+/// are the immutable inputs a later run compares against, and clearing them would make every
+/// sync look like a first sync. Only the installed environment under it is a duplicate of the
+/// published one, and only that is removed.
+///
+/// The removal is guarded by a comparison first. If the published prefix is somehow not the
+/// tree that was just verified, deleting the source would destroy the only good copy, so a
+/// mismatch leaves both in place and fails the sync loudly instead.
+fn reclaim_derived_prefix(
+    project: &Path,
+    environment: &str,
+    prefix: &Path,
+    public_prefix: &Path,
+) -> Result<(), String> {
+    if !super::relocation::is_relocated_copy(prefix, public_prefix, prefix, public_prefix)? {
+        return Err(format!(
+            "published prefix {} is not the verified tree at {}; leaving both in place",
+            public_prefix.display(),
+            prefix.display()
+        ));
+    }
+    let path = project.join(".pixi/envs").join(environment);
+    if path != prefix {
+        return Ok(());
+    }
+    if path.is_dir() {
+        fs::remove_dir_all(&path).map_err(|error| error.to_string())?;
+    }
+    Ok(())
 }
 
 fn published_marker(root: &Path, published: &str) -> PathBuf {
