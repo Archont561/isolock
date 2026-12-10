@@ -30,6 +30,7 @@ serde.workspace = true
 thiserror.workspace = true
 tempfile = "3.27.0"
 serde_json.workspace = true
+serde_yaml = "0.9.34"
 toml.workspace = true
 
 [dev-dependencies]
@@ -39,7 +40,6 @@ proc-macro2.workspace = true
 rstest.workspace = true
 rstest-bdd.workspace = true
 rstest-bdd-macros.workspace = true
-serde_yaml = "0.9.34"
 
 [lints]
 workspace = true
