@@ -1,7 +1,7 @@
 ---
 id: ISO-68
 title: Retire pixi-sandbox once a profile provides the developer toolset
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23 12:00'
 labels: []
@@ -60,3 +60,79 @@ only `tools`, a pixi task, or `scripts/restore.sh`. Removing the script without 
 rule turns every workflow edit into a policy failure, which is exactly the kind of breakage
 that looks unrelated to the change that caused it.
 <!-- SECTION:NOTES:END -->
+
+## Implementation Notes
+
+<!-- SECTION:IMPLEMENTATION:BEGIN -->
+### Measured on 2026-11-23: the environment, not the ordering, is the actual blocker
+
+The two notes above are real but both are downstream of a harder fact this task did not
+record. A restored profile does **not** produce the developer toolset these gates run in, and
+no amount of reordering changes that.
+
+**AC-1's two paths come from two different sources.** `.pixi/tools/<platform>/pixi` is the
+`pixi` seed, which `ISO-66` now publishes (`04a025c`). `.pixi/envs/default` is a **Pixi
+environment** named by `pixi-sandbox.toml` (`environments = ["default"]`), with its own 53
+conda packages. A profile's 53-package closure and the root toolset's 53-package closure are
+*not the same set*: four names appear only in the profile —
+
+    cargo-audit  cargo-deny  convco  rattler-build
+
+— and one appears only at the root: `vale`.
+
+**The root lock needs two different builds of the same nine packages.** `ci` resolves them at
+one build and `default` at another, e.g. `patchelf` `0.19.3` (ci) and `0.19.2` (default),
+`bun` `_1` and `_0`. The two sealed sources that exist locally cover the union exactly:
+
+| source | packages |
+| --- | --- |
+| Isolock profile channel (all `_1` builds) | 53 |
+| packed `sandbox/url-2-5-9-linux-64` branch | 44 (stale `_0` builds) |
+| **union** | **62 — covers the root lock completely** |
+
+So the material is all present in the repository; what is missing is a way to make Pixi use
+it. That distinction matters for scoping: this is not a "fetch 9 more packages" task.
+
+**A prefix cannot be projected, only built at its path.** All three routes to
+`.pixi/envs/default` were tried:
+
+1. a symlink to the derived prefix — `the environment directory has moved`;
+2. a byte-identical copy of a prefix built elsewhere — *same error*, because a prefix records
+   the directory it was created in;
+3. installing at the project root — works, and is the only route.
+
+Route 3 needs Pixi to accept the root lock offline, which it does not here: `pixi install
+--offline -e default` fails with `failed to fetch …` even with every archive placed in the
+package cache by hand. Pixi resolves from **repodata**, and its cached repodata does not
+contain the `_0` builds. `pixi lock --offline` will not re-resolve either; it reports
+"Lock-file was already up-to-date" without consulting the cache.
+
+**Consequence for AC-2.** The gate command is
+`.pixi/tools/linux-64/pixi run --as-is --offline tools test nextest`. That `pixi run` needs an
+environment *at the project root* — its manifest is the root `pixi.toml`, not a profile
+manifest. A profile provisions `.isolock/profiles/…`, `.isolock/bin`, `.pixi/tools`, and the
+derived workspace; it does not and should not install the repository's own dev environment.
+Deleting `scripts/restore.sh` therefore removes the only thing that installs the root
+environment, and `ISO-66` cannot close that gap because it is out of scope for a profile.
+
+**Native-tool gates are separate.** `docs` runs `sh tools/run docs verify`, which at
+`.github/workflows/ci.yml:37-42` installs Bun via `oven-sh/setup-bun` and then builds
+`docs/content` with Bun. Those steps do not take the restore path today, so they do not block
+removal, but they do mean "every gate enters through the profile" is not accurate.
+
+### Proposed split
+
+Removing the sandbox is currently bundled with building a root-environment provisioner,
+which is the largest and least designed part. Recommend splitting:
+
+- **ISO-68a — root toolset provisioner.** A committed seed that installs the root `pixi`
+  environment before any gate runs, replacing `restore.sh`'s provisioning role. Must decide
+  the repodata question above; hard-linking from a warm cache costs ~759 MB, a cold install
+  ~2.0 GB.
+- **ISO-68b — delete the sandbox.** Only after 68a is green on every leg of AC-2: remove the
+  workflow, the TOML, the four `_sandbox.py` verbs, and update `.alint.yml` in the same
+  change.
+
+`ISO-66` AC-4 stays blocked on the same environment question and is not a prerequisite for
+68a; the two share a solution, not an order.
+<!-- SECTION:IMPLEMENTATION:END -->
