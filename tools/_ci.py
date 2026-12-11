@@ -1,4 +1,5 @@
-"""Workflow gates that decide whether an expensive job should run at all."""
+"""Workflow gates that decide whether an expensive job should run at all,
+and the profile provisioning those jobs depend on."""
 
 from __future__ import annotations
 
@@ -7,7 +8,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from _shared import fail, log
+from _shared import fail, log, run
 
 # Paths whose contents the standalone smoke actually exercises: it builds a release binary
 # from this workspace and runs it. Documentation, backlog notes, and workflow wiring cannot
@@ -90,6 +91,54 @@ def smoke_scope(_: argparse.Namespace) -> None:
     _output({"required": "false"})
 
 
+PROFILE = "rust-pixi"
+PLATFORM = "linux-64"
+# Where the profile publishes its launchers, which carry the session environment.
+PROFILE_BIN = f".isolock/profiles/{PROFILE}/{PLATFORM}/bin"
+
+
+def restore(_: argparse.Namespace) -> None:
+    """Provision the reviewed profile and publish its launchers to later workflow steps.
+
+    Each workflow step is a fresh shell, so the environment a profile needs cannot travel
+    between them on its own. The profile's `cargo-home` carries a vendored source for all 417
+    crates; without `CARGO_HOME` naming it, `cargo` reads the runner's real home, finds nothing
+    offline, and fails with "no matching package named `serde` found" -- an error that names a
+    crate and never the variable. The sandbox restore set this globally; this does the same,
+    explicitly, for every step that follows.
+    """
+    run(["sh", ".isolock/bootstrap.sh", "--profile", PROFILE, "--platform", PLATFORM, "--remote"])
+    # The profile is materialized under its own digest, so the launcher directory is found by
+    # walking the activation the restore printed rather than by assuming a layout.
+    profile = _profile_root()
+    if profile is None:
+        fail(f"the restore reported success but found no materialized {PROFILE}/{PLATFORM} profile")
+    target = os.environ.get("GITHUB_ENV")
+    if not target:
+        # A local run has no following step to inform; the restore itself is the whole job.
+        return
+    # `GITHUB_PATH` is not enough on its own: `pixi run` puts the environment's own prefix
+    # first, so the launcher on `PATH` is shadowed by `pixi`'s `cargo`, which reads the
+    # runner's real Cargo home and fails offline with "no matching package named `serde`
+    # found". `CARGO_HOME` is what actually decides, so it is exported for every later step.
+    with open(target, "a", encoding="utf-8") as handle:
+        for name, value in (("CARGO_HOME", profile / "cargo-home"), ("CARGO_NET_OFFLINE", "true")):
+            handle.write(f"{name}={value}\n")
+
+
+def _profile_root() -> Path | None:
+    """Return the materialized profile directory the activation points at."""
+    activation = Path.cwd() / f".isolock/activate/{PROFILE}-{PLATFORM}"
+    if not activation.is_file():
+        return None
+    for line in activation.read_text(encoding="utf-8").splitlines():
+        # `. '<profile>/activate'` -- one line, written by the materializer.
+        stripped = line.strip()
+        if stripped.startswith(". ") and stripped.endswith("/activate'"):
+            return Path(stripped[3:-len("/activate'")])
+    return None
+
+
 def register(groups: argparse._SubParsersAction) -> None:
     """Attach the CI gating commands to the root parser."""
     group = groups.add_parser("ci", help="Workflow gating decisions.")
@@ -97,3 +146,6 @@ def register(groups: argparse._SubParsersAction) -> None:
     commands.add_parser(
         "smoke-scope", help="Decide whether the native standalone smoke is required."
     ).set_defaults(handler=smoke_scope)
+    commands.add_parser(
+        "restore", help="Provision the reviewed profile for the following workflow steps."
+    ).set_defaults(handler=restore)

@@ -23,7 +23,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Restore reviewed developer tooling from CAS
-        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
+        run: sh tools/run ci restore
       - name: Formatting, Clippy, supply chain, and repository policy
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools quality all
 
@@ -49,7 +49,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Restore reviewed developer tooling from CAS
-        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
+        run: sh tools/run ci restore
       - name: Run Nextest Suite
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools test nextest
       - name: Run BDD and Property Tests
@@ -79,7 +79,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Restore reviewed developer tooling from CAS
-        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
+        run: sh tools/run ci restore
       - name: Materialize only the selected locked profile
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools test profile-materialize
 
@@ -91,7 +91,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       - name: Restore reviewed developer tooling from CAS
-        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
+        run: sh tools/run ci restore
       - name: Exercise real-CLI registry and cold-storage journeys
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools test acceptance
 

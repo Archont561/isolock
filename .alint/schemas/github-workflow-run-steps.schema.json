@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://isolock.local/schemas/github-workflow-run-steps.schema.json",
   "title": "GitHub Actions Single-Line Run Step Policy",
-  "description": "Every workflow run step must be one line that delegates to the repository tool task, the reviewed bootstrap, or a pixi task; multi-line shell logic belongs in tools/*.py.",
+  "description": "Every workflow run step must be one line that delegates to the repository tool task, a pixi task, or the sandbox restore; profile provisioning is `sh tools/run ci restore`.",
   "type": "object",
   "properties": {
     "jobs": {
@@ -20,7 +20,7 @@
                 },
                 "run": {
                   "type": "string",
-                  "pattern": "^(sh tools/run [a-z][^\\n]*|\\.pixi/tools/linux-64/pixi run --as-is --offline tools [a-z][^\\n]*|pixi run --as-is tools [a-z][^\\n]*|sh \\.isolock/bootstrap\\.sh [^\\n]*|bash scripts/restore\\.sh)$"
+                  "pattern": "^(sh tools/run [a-z][^\\n]*|\\.pixi/tools/linux-64/pixi run --as-is --offline tools [a-z][^\\n]*|pixi run --as-is tools [a-z][^\\n]*|bash scripts/restore\\.sh)$"
                 }
               }
             }
