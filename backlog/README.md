@@ -59,6 +59,7 @@ Open work, all unmilestoned because none belongs to a scoped milestone:
 | :--- | :--- | :--- |
 | `ISO-81` | Make a release runnable against the tree it builds | A tag-scoped run executes the dispatched ref's workflow against the tag's tree; tags before `89f7df0` cannot be re-run at all |
 | `ISO-82` | Move the macOS smoke leg out of the CI run | A cancelled job fails its whole run and `continue-on-error` does not prevent it, so `main` can be red for a queue event |
+| `ISO-85` | `init` generates a configuration that pins bytes only one machine has | The scaffolded seed names a `file://` path in the generating machine's `target/`, and validates anyway |
 | `ISO-84` | A released tag cannot be restored | `v0.2.1` pins a plan the generation never held, so a cold consumer's bootstrap fails; no gate compares a tag's pin against the generation |
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
