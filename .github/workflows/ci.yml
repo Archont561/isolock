@@ -100,6 +100,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
       # A cancelled job fails its run even under continue-on-error, so the smoke moved out.
       - name: Say where the native smoke went, so its absence here is not silent
         run: sh tools/run ci note "the native release smoke moved to native-smoke.yml"
