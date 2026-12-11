@@ -326,6 +326,152 @@ def check_plan_published(args: argparse.Namespace) -> None:
     log(f"plan objects named by the seed manifests are present in {commit[:12]} on {reference}")
 
 
+def published_seeds(commit: str, profile: str, platform: str) -> dict[str, dict[str, str]]:
+    """Read one profile's seed pins out of the published lock in the generation.
+
+    The generation is the only place these facts are already decided: `push --profile` wrote a
+    plan whose seed entries carry the digest, filename, format and entry that a configuration
+    block would otherwise ask a human to retype. Reading them back is not an inference -- it is
+    the same document the restore path resolves against.
+
+    Returns an empty mapping when the generation carries no lock for this selection, which the
+    caller reports rather than treating as "no seeds needed".
+    """
+    path = f"plans/{profile}-{platform}.lock"
+    completed = subprocess.run(
+        ["git", "cat-file", "-p", f"{commit}:{path}"],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        return {}
+    try:
+        lock = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return {}
+    seeds: dict[str, dict[str, str]] = {}
+    for artifact in lock.get("artifacts", []):
+        if artifact.get("kind") not in ("seed", "runtime"):
+            continue
+        metadata = artifact.get("metadata") or {}
+        name = artifact.get("name", "")
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9._-]*[a-z0-9])?", name):
+            continue
+        entry = {
+            "version": str(artifact.get("version", "")),
+            "platform": str(artifact.get("platform", platform)),
+            "digest": str(artifact.get("digest", "")),
+            "filename": str(artifact.get("filename", "")),
+            "source": str(artifact.get("source", "")),
+            "format": str(metadata.get("format") or "raw"),
+        }
+        if metadata.get("entry"):
+            entry["entry"] = str(metadata["entry"])
+        seeds[name] = entry
+    return seeds
+
+
+def _seed_block(profile: str, section: str, platform: str, name: str, entry: dict[str, str]) -> str:
+    lines = [
+        "",
+        f"[profiles.{profile}.platform-tools.{platform}.{section}.{name}]",
+        f'version = "{entry["version"]}"',
+        f'platform = "{entry["platform"]}"',
+        f'digest = "{entry["digest"]}"',
+        f'filename = "{entry["filename"]}"',
+        f'source = "{entry["source"]}"',
+        f'format = "{entry["format"]}"',
+    ]
+    if entry.get("entry"):
+        lines.append(f'entry = "{entry["entry"]}"')
+    return "\n".join(lines) + "\n"
+
+
+def derive_seeds(args: argparse.Namespace) -> None:
+    """Emit the seed blocks the generation already holds for one profile and platform.
+
+    The alternative is transcription. A seed block is five or six values, one of which is a
+    64-character digest, and getting one character wrong fails a restore with an identity
+    mismatch that names no field. `seed-pins` already derives a block from a *locked* plan,
+    which is circular for a new project: the plan cannot be locked until the seeds are declared.
+
+    This reads the generation instead, so it works before any local lock exists. Nothing is
+    inferred and nothing is defaulted: a seed the generation does not carry is named and the
+    command fails, because a block emitted from a guess is the defect this replaces.
+    """
+    root = Path(os.environ.get("ISOLOCK_PROJECT_ROOT", REPO))
+    plans = pinned_plans(root)
+    profile = args.profile
+    platform = args.platform or "linux-64"
+    config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
+    reference = storage_reference(config)
+    if args.fetch:
+        run(
+            [
+                "git",
+                "fetch",
+                "--depth=1",
+                "--no-tags",
+                "origin",
+                f"+refs/heads/{reference}:{STORAGE_REF}",
+            ]
+        )
+    commit = _resolved(STORAGE_REF)
+    if not commit:
+        fail(f"no fetched {reference} to read; run with --fetch to derive from the generation")
+    # A committed seed manifest is the reviewed statement of which plan the profile restores.
+    # Checking it here means the emitted blocks cannot describe a lock the generation does not
+    # actually serve.
+    pinned = plans.get(f"{profile}/{platform}")
+    if pinned and not _object_present(commit, f"plans/objects/{pinned}.json"):
+        fail(
+            f"{profile}/{platform} pins the plan {pinned[:16]}…, which {commit[:12]} on "
+            f"{reference} does not carry. Publish the profile plan before deriving its seeds."
+        )
+    seeds = published_seeds(commit, profile, platform)
+    if not seeds:
+        fail(
+            f"{commit[:12]} on {reference} carries no plans/{profile}-{platform}.lock. Publish "
+            "the profile before deriving its seeds; there is nothing to read and nothing to guess."
+        )
+    emitted = 0
+    for name, entry in sorted(seeds.items()):
+        if args.adapter and name not in args.adapter:
+            continue
+        if not entry["digest"] or not _seed_object(commit, entry["digest"]):
+            fail(
+                f"{name} is pinned to {entry['digest'][:16]}… by the published lock, and "
+                f"{commit[:12]} on {reference} does not carry those bytes. Publish the seed "
+                "before deriving a pin that names it."
+            )
+        section = "seeds"
+        log(_seed_block(profile, section, entry["platform"], name, entry).strip("\n"))
+        emitted += 1
+    if emitted == 0:
+        fail(
+            f"{commit[:12]} on {reference} carries no seed for {profile}/{platform} matching "
+            f"{args.adapter or 'any adapter'}"
+        )
+    log(f"derived {emitted} seed block(s) for {profile}/{platform} from {commit[:12]}")
+
+
+def _seed_object(commit: str, digest: str) -> bool:
+    """Whether the generation serves a seed's bytes under either CAS layout.
+
+    A seed is a tool, so it lives under `cas/tools/`; a generation published before that split
+    keeps every blob under `cas/`. Either delivers the bytes.
+    """
+    return any(
+        _object_present(commit, path)
+        for path in (
+            f"cas/tools/sha256/{digest[:2]}/{digest[2:4]}/{digest}",
+            f"cas/sha256/{digest[:2]}/{digest[2:4]}/{digest}",
+        )
+    )
+
+
 def check_seed_published(args: argparse.Namespace) -> None:
     """Fail when a pinned seed digest is not present in the published storage generation.
 
@@ -905,6 +1051,25 @@ def register(groups: argparse._SubParsersAction) -> None:
         help="Fetch the storage reference first instead of reading an existing FETCH_HEAD.",
     )
     published.set_defaults(handler=check_seed_published)
+
+    derive = commands.add_parser(
+        "derive-seeds",
+        help="Emit the seed blocks the storage generation already holds for a profile.",
+    )
+    derive.add_argument("--profile", required=True, help="Profile whose seeds are emitted.")
+    derive.add_argument("--platform", default="linux-64", help="Platform to emit blocks for.")
+    derive.add_argument(
+        "--adapter",
+        action="append",
+        default=[],
+        help="Emit only this adapter name; repeatable. Default is every seed the lock holds.",
+    )
+    derive.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch the storage reference first instead of reading an existing ref.",
+    )
+    derive.set_defaults(handler=derive_seeds)
 
     plans = commands.add_parser(
         "check-plan-published",

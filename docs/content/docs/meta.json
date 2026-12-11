@@ -13,6 +13,7 @@
     "architecture",
     "architecture-layers",
     "loop-evidence",
-    "release-publication-order"
+    "release-publication-order",
+    "minimum-configuration"
   ]
 }

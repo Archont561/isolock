@@ -384,6 +384,21 @@ isolock seed-pins --profile rust-pixi --platform linux-64 --write
 isolock plan --profile rust-pixi --platform linux-64 --ci
 ```
 
+#### Before the first lock exists
+
+`seed-pins` reads the *locked* plan, so it cannot bootstrap a project that has no lock: the plan
+cannot be locked until the seeds are declared, and the seeds are what `seed-pins` emits. For that
+first step, read the generation instead:
+
+```sh
+sh tools/run release derive-seeds --profile rust-pixi --platform linux-64 --fetch
+```
+
+It reads `plans/PROFILE-PLATFORM.lock` out of the storage generation and prints the same blocks.
+A seed the generation does not carry is reported and the command fails, so it never emits a digest
+it could not find bytes for. The
+[minimum viable configuration](./minimum-configuration.mdx) records the measured field list.
+
 Declaring the seed under `platform-tools` rather than beside the profile is not
 cosmetic. `Profile::resolve` extends a profile's own seeds with the platform's, so one
 seed named in both places is the same key twice and the merge reports a conflict. The
