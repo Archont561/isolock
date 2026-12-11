@@ -53,6 +53,13 @@ backlog/
 | **m-14** | Field Reports Against 0.2.0 | `ISO-69` through `ISO-74` | Complete |
 | **m-15** | Provision the Toolset from the Generation | `ISO-66` through `ISO-68b`, `ISO-75` through `ISO-79` | Complete |
 
+Open work, both unmilestoned because neither belongs to a scoped milestone:
+
+| Task | Title | Why it is open |
+| :--- | :--- | :--- |
+| `ISO-80` | Make a release publish its own seed to the storage generation | A release produces a digest that is correct, published, and undeliverable until the ingestion dispatch is run by hand |
+| `ISO-81` | Make a release runnable against the tree it builds | A tag-scoped run executes the dispatched ref's workflow against the tag's tree; tags before `89f7df0` cannot be re-run at all |
+
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
 conservative GC roots, and a cold offline consumer. ISO-24 adds reviewed, source-pinned
