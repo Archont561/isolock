@@ -137,7 +137,7 @@ rules:
     format: yaml
     schema_path: .alint/schemas/github-workflow-run-steps.schema.json
     level: error
-    message: "Workflow run steps must be single-line calls to the tools task, a pixi task, or scripts/restore.sh."
+    message: "Workflow run steps must be single-line calls to the tools task or a pixi task."
 
   - id: max-one-line-comment-configs
     kind: file_content_forbidden

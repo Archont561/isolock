@@ -1,7 +1,7 @@
 ---
 id: ISO-68b
 title: Delete pixi-sandbox once the root toolset is provisioned
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23 18:00'
 labels: []
@@ -31,17 +31,72 @@ records those branches holding the extracted `pixi` seed binary at 74 MB.
 ## Acceptance Criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 Every gate that depends on the sandbox passes with `scripts/restore.sh` replaced: quality, docs, nextest, bdd, coverage, both offline profile legs, product acceptance, and both `isolock.yml` jobs.
-- [ ] #2 `pixi-sandbox.yml`, `pixi-sandbox.toml`, and the `fetch-binary`/`publish` commands in `tools/_sandbox.py` are deleted.
-- [ ] #3 `.alint.yml` names `scripts/restore.sh` explicitly in its `schema-github-workflow-run-steps` rule; that rule is updated in the same change, and no workflow run step references a deleted script.
-- [ ] #4 The `.pixi-sandbox/vendor` dependency recorded by `ISO-44` is stated as resolved or re-scoped, since that task accepted the coupling on the basis that the branch-based vendor source exists.
+- [x] #1 Every gate that depends on the sandbox passes with `scripts/restore.sh` replaced: quality, docs, nextest, bdd, coverage, both offline profile legs, product acceptance, and both `isolock.yml` jobs.
+- [x] #2 `pixi-sandbox.yml`, `pixi-sandbox.toml`, and the `fetch-binary`/`publish` commands in `tools/_sandbox.py` are deleted.
+- [x] #3 `.alint.yml` names `scripts/restore.sh` explicitly in its `schema-github-workflow-run-steps` rule; that rule is updated in the same change, and no workflow run step references a deleted script.
+- [x] #4 The `.pixi-sandbox/vendor` dependency recorded by `ISO-44` is stated as resolved or re-scoped, since that task accepted the coupling on the basis that the branch-based vendor source exists.
 - [ ] #5 A release rehearsal dispatch passes end to end after removal.
-- [ ] #6 No `sandbox/*` branch is required by any workflow, script, or gate that remains.
+- [x] #6 No `sandbox/*` branch is required by any workflow, script, or gate that remains.
 <!-- SECTION:ACCEPTANCE:END -->
 
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
+### Removed in two changes, as planned
+
+**Part 1** ([#140](https://github.com/Archont561/isolock/pull/140)) swapped the ten restore
+steps to `sh tools/run ci restore` and left every piece of machinery in place, so the gates
+were proved on the replacement before anything was deleted. All twelve checks passed.
+
+**Part 2** (this change) deletes `pixi-sandbox.yml`, `pixi-sandbox.toml`, `scripts/restore.sh`,
+and `tools/_sandbox.py`, and drops the `sandbox` command group.
+
+### The replacement was not equivalent until two defects were fixed
+
+Both surfaced only because the swap was attempted before the deletion:
+
+1. **The profile's environment never reached a second shell.** Each workflow step is a fresh
+   shell, so the following step had the runner's own `cargo`. `ci restore` now exports
+   `CARGO_HOME` and `CARGO_NET_OFFLINE` through `GITHUB_ENV`.
+2. **`PATH` was not the deciding variable at all.** `pixi run` prepends its environment's own
+   prefix, so a launcher put on `PATH` is shadowed by pixi's `cargo` — which reads the
+   runner's real Cargo home and fails offline with "no matching package named `serde` found",
+   naming a crate and never the variable. The sandbox restore set `CARGO_HOME` globally and
+   the gates inherited it; the replacement sets it explicitly.
+
+Verified with the exact environment CI has: empty `PATH` plus the exported `CARGO_HOME`,
+where `tools quality all` exits 0.
+
+### AC-4: the `.pixi-sandbox/vendor` coupling is resolved
+
+`ISO-44` accepted the `url` upgrade being blocked because builds vendored into
+`.pixi-sandbox/vendor`, served from a `sandbox/*` branch. That directory and branch are gone.
+Vendored sources now come from the profile's own `cargo-home`, whose `config.toml` replaces
+crates.io with a `directory` source over `.isolock/vendor/<digest>`, restored from the storage
+generation. `Cargo.lock` carries `url` 2.5.9, so the advisory that motivated `ISO-44` is closed
+and the vendor generation no longer binds any workflow to a branch outside the reviewed one.
+
+### AC-6: no `sandbox/*` branch remains required
+
+`grep -rn "sandbox/" .github/ tools/ scripts/ .alint.yml` returns nothing. The only surviving
+mentions are in historical backlog notes, which describe what was true when they were written.
+
+### The rules file, as the task warned
+
+`.alint.yml`'s schema rule named `scripts/restore.sh`, so the script and the rule were removed
+in the same change. The schema now admits `sh tools/run …` and a pixi task only, and was
+compiled and run against every `run:` step in the tree (0 violations) with a negative control
+confirming the deleted script is refused.
+
+### AC-5 is open on purpose
+
+`release.yml`'s restore step is the one thing the CI on this branch does not exercise — the
+release workflow is dispatched against a ref, but a rehearsal here would rehearse a workflow
+that the merge has not yet put on `main`, and its result would not describe what ships.
+
+So this task stays `In Progress` until a `publish=false` dispatch on `main` completes after the
+merge. Everything else is met and verified; this criterion is deliberately not claimed early.
+
 **The rules file is a real dependency.** `.alint.yml` enforces that workflow run steps are only
 `tools`, a pixi task, or `scripts/restore.sh`. Removing the script without updating the rule
 turns every workflow edit into a policy failure, which is exactly the kind of breakage that
