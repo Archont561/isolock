@@ -13,6 +13,7 @@ handmade ELF headers would pass while the published artifact was refused.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -530,6 +531,125 @@ class PlanDeliveryTests(unittest.TestCase):
                             _release.argparse.Namespace(fetch=False)
                         )
         self.assertIn("--fetch", logged.call_args_list[0].args[0])
+
+
+class ReleasePublishesItsSeedTests(unittest.TestCase):
+    """A release used to publish the binaries and the Conda packages and nothing else.
+
+    The pin names a *delivery*, and the delivery is the storage generation, so every release
+    left a hand-run ingestion dispatch between the artifact existing and any consumer being
+    able to fetch it. `v0.2.1` is what happens when that was forgotten: published, announced,
+    unrestorable.
+    """
+
+    def project(self, root: Path, digest: str, asset: str = "isolock-linux-x86_64") -> None:
+        release = root / "dist" / "release"
+        release.mkdir(parents=True)
+        (release / asset).write_bytes(b"seed bytes")
+        (release / "SHA256SUMS").write_text(f"{digest}  {asset}\n", encoding="utf-8")
+
+    def run_publish(
+        self,
+        root: Path,
+        commands: list[list[str]],
+        manifests: list[dict] | None = None,
+    ) -> None:
+        """Run `publish_seed`, recording commands and any manifest body it handed `ingest`.
+
+        The manifest lives in a temporary directory that does not outlive the call, so its
+        bytes are read while the fake is still being invoked rather than afterwards.
+        """
+
+        def record(argv: list[str]) -> None:
+            commands.append(argv)
+            if manifests is not None and "--manifest" in argv:
+                path = Path(argv[argv.index("--manifest") + 1])
+                manifests.append(json.loads(path.read_text(encoding="utf-8")))
+
+        arguments = _release.argparse.Namespace(
+            platform="linux-x86_64",
+            directory=str(root / "dist" / "release"),
+            remote="origin",
+        )
+        with mock.patch.object(_release, "workspace_version", return_value="0.2.2"):
+            with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
+                with mock.patch.dict(os.environ, {"ISOLOCK_BIN": "/bin/isolock"}, clear=False):
+                    with mock.patch.object(_release, "run", side_effect=record):
+                        _release.publish_seed(arguments)
+
+    def test_the_released_seed_is_ingested_and_pushed(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "a" * 64)
+            commands: list[list[str]] = []
+            self.run_publish(root, commands)
+        verbs = [argv[1] for argv in commands]
+        self.assertEqual(
+            verbs,
+            ["ingest", "push"],
+            "the bytes are verified into CAS before anything is published",
+        )
+
+    def test_the_selection_is_derived_from_the_artifact_the_run_staged(self) -> None:
+        # The release publishes one file: the seed it just built. Making a reviewer type a
+        # selection for it would be the same hand transcription the pin derive step removed.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "b" * 64)
+            commands: list[list[str]] = []
+            manifests: list[dict] = []
+            self.run_publish(root, commands, manifests)
+        record = manifests[0]["artifacts"][0]
+        self.assertEqual(record["sha256"], "b" * 64)
+        self.assertEqual(record["version"], "0.2.2")
+        self.assertEqual(
+            record["source"],
+            "https://github.com/owner/project/releases/download/v0.2.2/isolock-linux-x86_64",
+        )
+
+    def test_the_artifact_directory_is_the_candidate_bundle(self) -> None:
+        # A publication job downloads one artifact, so it must not depend on the per-platform
+        # staging layout the build jobs happened to produce.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "c" * 64)
+            commands: list[list[str]] = []
+            self.run_publish(root, commands)
+        self.assertEqual(
+            commands[0][commands[0].index("--artifacts") + 1],
+            str(root / "dist" / "release"),
+        )
+
+    def test_no_download_is_requested(self) -> None:
+        # The bytes are on the runner and the manifest names their digest. Refetching the
+        # release asset would move the decision from a file the run holds to whatever the URL
+        # serves, and make publication depend on the release API being readable.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "d" * 64)
+            commands: list[list[str]] = []
+            self.run_publish(root, commands)
+        self.assertNotIn("--download", commands[0])
+
+    def test_a_candidate_without_the_seed_fails_rather_than_publishing_nothing(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "e" * 64, asset="isolock-macos-arm64")
+            with self.assertRaises(SystemExit) as raised:
+                self.run_publish(root, [])
+        self.assertIn("isolock-linux-x86_64", str(raised.exception))
+
+    def test_no_plan_is_published_beside_the_seed(self) -> None:
+        # A plan published here would have to be locked against a commit this step creates,
+        # which is exactly the shape that made v0.2.1 unrestorable. Payloads only, always.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "f" * 64)
+            commands: list[list[str]] = []
+            self.run_publish(root, commands)
+        for argv in commands:
+            self.assertNotIn("--profile", argv)
+            self.assertNotIn("push-inputs", argv)
 
 
 if __name__ == "__main__":

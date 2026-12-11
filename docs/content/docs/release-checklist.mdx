@@ -179,6 +179,11 @@ tags, no consumer could have resolved a different artifact.
 
 ## Re-pinning the seed
 
+**The order for every step below is stated once, in
+[Publication order for a release](./release-publication-order.mdx).** That page carries the
+sequence, the reason two of its steps are automated and one cannot be, and what each mis-ordering
+looks like when it fails. Do not restate it here; a second copy of an order is a second order.
+
 The profiles in `isolock.toml` pin the `isolock` binary this project releases, so every profile
 gate restores and executes that seed. The pin therefore has to move with each release, and it
 cannot move *during* the release: the digest of an artifact is only known once the run has built
@@ -192,13 +197,19 @@ generation. So a release on its own produces a digest that is correct, matches a
 artifact, and is still undeliverable — and re-pinning to it fails the gates at `selected source
 object is missing`, which reads exactly like a corrupt download.
 
-Publish the seed to the storage generation first, then re-pin:
+`release.yml` now publishes the released seed into the generation as the last step of
+`publish-github` (`release publish-seed`), so step 1 below happens on its own. What remains is
+re-pinning, which needs a maintainer. If that step failed, the release job is red — do not re-pin
+against it, because the digest would name a seed no consumer can fetch.
 
 1. Publish the new `isolock-linux-x86_64` to the generation as a `generic` record, through the
    `Isolock Airlock Guard & Ingestion` dispatch. Do not re-pin before this step.
 2. Confirm delivery: `sh tools/run release check-seed-published --fetch` must pass. It compares
    the pinned digest against the blobs the storage commit actually carries, under either
-   `cas/tools/` or the pre-split `cas/` layout.
+   `cas/tools/` or the pre-split `cas/` layout. Then confirm the plan the seed manifest names is
+   there too: `sh tools/run release check-plan-published --fetch`. Both run in
+   `verify-release-assets` on every release, so a candidate that would not restore fails there
+   rather than at a consumer.
 3. Take the finished block from the `Build (linux-x86_64)` job's **Emit the seed pin block** step,
    or the same block in that job's summary. It is derived from `sha256sum` of the binary the run
    staged; do not retype the digest.

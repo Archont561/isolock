@@ -1,7 +1,7 @@
 ---
 id: ISO-80
 title: Make a release publish its own seed to the storage generation
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 13:00'
 labels: []
@@ -50,13 +50,13 @@ seed it just built.
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 The ordering is stated once, in a place the release workflow and the checklist both
+- [x] #1 The ordering is stated once, in a place the release workflow and the checklist both
   point at, rather than restated in each.
-- [ ] #2 A release whose seed is not yet in the storage generation does not report success —
+- [x] #2 A release whose seed is not yet in the storage generation does not report success —
   either the workflow publishes it, or it fails naming `check-seed-published`.
-- [ ] #3 The choice between "release publishes the generation" and "release requires a separate
+- [x] #3 The choice between "release publishes the generation" and "release requires a separate
   dispatch" is recorded with its cost, the way `decision` records elsewhere in this backlog do.
-- [ ] #4 The `locked payload lookup failed` diagnostic names the pinned commit and the missing
+- [x] #4 The `locked payload lookup failed` diagnostic names the pinned commit and the missing
   path, so a stale pin is distinguishable from an unpublished payload without a second attempt.
 <!-- SECTION:ACCEPTANCE:END -->
 
@@ -75,7 +75,35 @@ is still publishing. So the pin can never name the version being released, and a
 cannot end with the tree in a self-consistent state. Whatever `release.yml` does here has to
 leave the *next* release correctly pinned, not this one.
 
-### What is already in place
+### Resolution: the release publishes the seed, and never the plan
+
+`release.yml`'s `publish-github` job now ends with `release publish-seed`, after the GitHub
+Release exists. It derives a one-record `generic` selection from the seed the run just built,
+verifies those bytes into CAS against the digest `SHA256SUMS` records, and pushes them to the
+generation. Payloads only — no `--profile` — so the existing payload-only branch in `ingest` is
+what runs.
+
+Measured, not assumed. Against a throwaway bare repository standing in for the generation, the
+step publishes and the seed lands where `check-seed-published` looks for it:
+
+```
++ isolock ingest --manifest …/seed.json --registry generic --artifacts dist/release --
+Verified 1 reviewed artifact(s) in CAS; publication requires isolock push
++ isolock push --manifest …/seed.json --registry generic --remote push --
+Published 0bf38c92… to refs/heads/isolock/v1
+  cas/sha256/36/1e/361edd40c6143fdd…
+```
+
+The plan is deliberately not published. A plan naming this seed can only be locked after the seed
+exists and against a commit that already carries its payloads; doing it inside the release means
+planning against a commit the release is still creating. That is the shape of the `v0.2.1` defect,
+and a gate cannot catch it from inside the run that caused it. `decision-14` records this against
+the alternatives and their costs.
+
+What the task assumed was expensive is not: `publish-github` already held `contents: write` and
+`fetch-depth: 0`, so the step needed no new credential, secret, or dispatch input.
+
+### What was already in place
 
 - `release seed-pins` emits the pin block from the staged artifact's `SHA256SUMS`.
 - `release check-seed-pin` fails when the pin names an older release than the newest published.

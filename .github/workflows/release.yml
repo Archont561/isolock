@@ -24,6 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Publication order, and why the plan is not published here, is in docs/content/docs/release-publication-order.mdx.
   release-acceptance:
     name: Required release acceptance
     runs-on: ubuntu-latest
@@ -332,3 +333,10 @@ jobs:
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # Runs last because the seed's source URL is the release asset published above.
+      - name: Publish the released seed into the storage generation
+        shell: bash
+        env:
+          ISOLOCK_BIN: ${{ github.workspace }}/dist/release/isolock-linux-x86_64
+        run: sh tools/run release publish-seed --platform linux-x86_64 --directory dist/release

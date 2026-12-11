@@ -586,14 +586,28 @@ impl<'a> Publisher<'a> {
         path: &str,
         expected: &str,
     ) -> Result<(), String> {
-        let actual = object_id(&self.run(
-            &["rev-parse", "--verify", &format!("{commit}:{path}")],
-            "locked payload lookup (publish reviewed originals before locking a profile)",
-        )?)?;
+        // Named rather than left to `rev-parse`, which reports a missing path and a bad
+        // revision identically ("fatal: invalid object name"). A stale pin and an
+        // unpublished payload need opposite remedies, so the error states both values the
+        // reader would otherwise have to go and find: the commit that was read, and the
+        // path that was not there.
+        let lookup = checked(
+            self.output(&["rev-parse", "--verify", &format!("{commit}:{path}")])?,
+            "locked payload lookup",
+        );
+        let Ok(lookup) = lookup else {
+            return Err(format!(
+                "locked payload lookup failed: commit {commit} does not carry {path}; publish \
+                 these bytes to that commit, or re-lock the profile against a generation that \
+                 already holds them"
+            ));
+        };
+        let actual = object_id(&lookup)?;
         if actual != expected {
-            return Err(
-                "locked storage commit does not contain the selected verified payload bytes".into(),
-            );
+            return Err(format!(
+                "locked storage commit {commit} carries {path}, but with different bytes than \
+                 the verified payload: expected {expected}, found {actual}"
+            ));
         }
         Ok(())
     }
@@ -1002,6 +1016,65 @@ fn allowed_path(path: &str) -> bool {
     path.strip_prefix("plans/")
         .and_then(|name| name.strip_suffix(".lock"))
         .is_some_and(|name| identifier(name).is_ok())
+}
+
+#[cfg(test)]
+mod lookup_tests {
+    use super::Publisher;
+    use crate::application::ports::fakes::FakeProcesses;
+    use std::collections::BTreeMap;
+    use std::path::PathBuf;
+
+    fn publisher(processes: &FakeProcesses) -> Publisher<'_> {
+        Publisher {
+            processes,
+            root: PathBuf::from("/code"),
+            staging: tempfile::TempDir::new().expect("private index"),
+            hooks: PathBuf::from("/hooks"),
+            remote: "https://example.test/project.git".into(),
+            reference: "refs/heads/isolock/v1".into(),
+            parent: None,
+            entries: BTreeMap::new(),
+        }
+    }
+
+    /// `rev-parse` rejects a missing path and a bad revision with the same one-line message,
+    /// so a caller reading only Git's stderr cannot tell an unpublished payload from a pin
+    /// that points at the wrong commit -- and the remedies are opposite. The message must
+    /// name both values.
+    #[test]
+    fn a_missing_payload_names_the_commit_and_the_path() {
+        let processes = FakeProcesses::new().failing_because(128, "fatal: invalid object name");
+        let commit = "a".repeat(40);
+        let path = format!("cas/tools/sha256/{}/{}/{}", "b".repeat(2), "c".repeat(2), "b".repeat(32));
+        let error = publisher(&processes)
+            .verify_object(&commit, &path, &"d".repeat(40))
+            .expect_err("a missing path is an error");
+        assert!(error.contains(&commit), "the pinned commit is named: {error}");
+        assert!(error.contains(&path), "the missing path is named: {error}");
+        assert!(
+            error.contains("re-lock"),
+            "the two remedies are distinguished: {error}"
+        );
+    }
+
+    /// A path that exists with other bytes is a different failure from one that is absent,
+    /// and only the second is a publication problem. Reporting the same sentence for both
+    /// is what made a stale pin read as a corrupt download.
+    #[test]
+    fn a_payload_with_other_bytes_is_not_reported_as_unpublished() {
+        let found = "e".repeat(40);
+        let processes = FakeProcesses::new().printing(format!("{found}\n"));
+        let commit = "a".repeat(40);
+        let error = publisher(&processes)
+            .verify_object(&commit, "cas/sha256/bb/cc/payload", &"d".repeat(40))
+            .expect_err("differing bytes are an error");
+        assert!(error.contains(&found), "the found object is named: {error}");
+        assert!(
+            !error.contains("does not carry"),
+            "an existing path with other bytes is not called missing: {error}"
+        );
+    }
 }
 
 #[cfg(test)]

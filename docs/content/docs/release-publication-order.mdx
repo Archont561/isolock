@@ -1,0 +1,83 @@
+---
+title: Publication order for a release
+description: The one sequence that delivers a release to the storage generation, and which step cannot be automated.
+---
+
+A release publishes artifacts to two destinations that look equivalent and are not. The GitHub
+Release and prefix.dev are where a user *finds* a file. The storage generation — the
+`isolock/v1` branch — is where a consumer *gets* it. `bootstrap.sh --remote` fetches
+`refs/heads/<storage reference>` and reads the blob out of that commit; the `source` URL in a pin
+records only availability. So a release that skips the generation produces a digest that is
+correct, matches a real published artifact, and is undeliverable.
+
+This page is the single statement of the order. The release workflow and the release checklist
+both point here rather than restating it, because two copies of an order disagree the moment one
+is edited.
+
+## The sequence
+
+Two of these steps happen in `release.yml` and need nothing from a maintainer. One cannot be
+automated, and that is a property of the pin rather than a gap in the workflow.
+
+1. **The plan reaches the generation, locked against a commit that holds its payloads.** Startup
+   tooling plus this project's own profile. This is `Isolock Airlock Guard & Ingestion` building
+   the plan; it is a `workflow_dispatch` because the plan it publishes is reviewed data.
+2. **A release is tagged and published.** `release.yml` builds the binaries, publishes the Conda
+   packages, creates the GitHub Release, and — since this page was written — publishes the
+   released seed into the generation as a final step of `publish-github`. The seed is available
+   the moment the release reports success.
+3. **A maintainer re-pins, re-locks, and regenerates the seed manifest.** `isolock.toml` names
+   the seed the release just published; the plan is re-locked against the generation that now
+   carries that seed; the manifest is regenerated from the new plan. The three land together.
+4. **The next release's gates confirm it.** `check-seed-pin` fails if the pin names an older
+   release than the newest published one. `check-seed-published` fails if the pinned digest is
+   absent from the generation. `check-plan-published` fails if a committed seed manifest names a
+   plan object the generation does not carry.
+
+Steps 1 and 4 are checks on state that already exists. Step 2 is the release. Step 3 is the one
+that needs a human, and the rest of this page is why.
+
+## Why the release cannot do step 3
+
+A tag names a commit. The digest of the artifact built from that commit is only known once the
+build has finished, so a commit can never carry a pin naming the release it is part of. The best
+a release run can do is publish its seed and leave the pin for the *next* release — which is what
+step 2 now does.
+
+Step 3 also edits reviewed data. `isolock.toml`'s pin, the locked plan, and the seed manifest must
+agree exactly, or the next `isolock sync --locked` refuses with a specification change. The plan
+is a function of the pinned digest, so re-pinning changes the plan; regenerating the manifest by
+hand would invent a derivation the client already owns. Automating that means an automation
+deciding what a maintainer reviews, and a wrong decision there publishes a plan naming bytes the
+generation does not carry — the defect this page exists to prevent.
+
+So the release publishes its seed and fails loudly rather than silently if it cannot. What is
+*not* accepted is a release reporting success while step 3 is still undone and nothing says so:
+that is how `v0.2.1` shipped unrestorable.
+
+## What a mis-ordered run looks like
+
+Each symptom names something other than its cause, which is why they are worth recognizing:
+
+| Symptom | Actual cause |
+| --- | --- |
+| `selected source object is missing` | The seed was never delivered to the generation. |
+| `plans/objects/<digest>.json does not exist in '<commit>'` | The plan was published without its payloads, or locked against a commit that predates them. |
+| `locked payload lookup failed: commit <sha> does not carry <path>` | The plan's pinned commit predates the payload, so it is a stale pin rather than an unpublished payload. |
+| `locked storage commit <sha> carries <path>, but with different bytes` | The payload at that path is genuinely not the verified one. |
+
+The third and fourth are deliberately different sentences. `rev-parse` reports a missing path and
+a bad revision identically, so before this was split, a stale pin and a corrupt publication read
+the same and needed opposite fixes.
+
+## Checking the order took effect
+
+```bash
+sh tools/run release check-seed-pin
+sh tools/run release check-seed-published --fetch
+sh tools/run release check-plan-published --fetch
+```
+
+All three run in `release.yml`'s `verify-release-assets` job on every release, so a candidate that
+would not be restorable fails there rather than at a consumer. Running them locally after step 3
+is the same comparison against the same generation.

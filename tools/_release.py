@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import shutil
@@ -605,6 +606,79 @@ def seed_pins(args: argparse.Namespace) -> None:
             handle.write(f"\n### Seed pin for {args.profile}/{platform}\n\n```toml{block}```\n")
 
 
+def publish_seed(args: argparse.Namespace) -> None:
+    """Publish the seed this run built into the storage generation.
+
+    Until this existed, a release delivered its artifact to the GitHub Release and to
+    prefix.dev and published nothing to the generation, so `bootstrap.sh --remote` could not
+    read a seed the release had announced. The manual recovery was a separate
+    `Isolock Airlock Guard & Ingestion` dispatch with `payloads-only=true`, run after the
+    release and remembered by whoever cut it.
+
+    The selection is derived rather than reviewed because it is one artifact that this run
+    just built and checksummed. `ingest` reads the staged bytes from `--artifacts` and refuses
+    any file whose digest is not the one `SHA256SUMS` records, so nothing is fetched and no
+    network is involved in deciding what enters the generation. The `source` field is the
+    URL the artifact will be available at, which is the release this job is publishing.
+
+    Deliberately payloads-only. A plan cannot be published here: it would have to be locked
+    against a commit this step is about to create, and a plan that names a closure the
+    generation does not yet carry is the `v0.2.1` defect. The plan follows the next release,
+    in the reviewed order `docs/content/docs/release-publication-order.mdx` states.
+    """
+    platform = SEED_PLATFORMS.get(args.platform)
+    if platform is None:
+        known = ", ".join(sorted(SEED_PLATFORMS))
+        fail(f"no profile platform maps to {args.platform!r}; known: {known}")
+    asset = f"isolock-{args.platform}"
+    # The verified candidate bundle, not the per-platform staging directory: a publication
+    # job downloads one artifact and must not need the layout the build jobs happened to use.
+    artifacts = Path(args.directory).resolve()
+    sums = artifacts / "SHA256SUMS"
+    if not sums.is_file():
+        fail(f"missing checksum manifest: {sums}; the release candidate did not include it")
+    digests = {name: digest for digest, name in read_sums(sums)}
+    digest = digests.get(asset)
+    if digest is None:
+        fail(f"{sums} does not checksum {asset}; found {sorted(digests)}")
+    version = workspace_version()
+    source = f"https://github.com/{repository_slug()}/releases/download/v{version}/{asset}"
+    binary = os.environ.get("ISOLOCK_BIN", "")
+    if not binary:
+        fail("ISOLOCK_BIN is required to publish the released seed")
+    record = {
+        "schema-version": 1,
+        "artifacts": [
+            {
+                "registry": "generic",
+                "name": "isolock",
+                "version": version,
+                "sha256": digest,
+                "filename": asset,
+                "source": source,
+                "metadata": {
+                    "filename": None,
+                    "subdir": None,
+                    "registry_metadata": None,
+                    "requires_python": None,
+                },
+            }
+        ],
+    }
+    with tempfile.TemporaryDirectory(prefix="isolock-release-seed.") as scratch:
+        staging = Path(scratch)
+        manifest = staging / "seed.json"
+        manifest.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
+        selection = ["--manifest", str(manifest), "--registry", "generic"]
+        # No `--download`: the bytes are on this machine, verified against the digest the
+        # manifest names. Fetching them back over HTTPS would move the decision from a file
+        # the run holds to whatever the URL serves, and make the publication depend on the
+        # release API being readable before the release reports success.
+        run([binary, "ingest", *selection, "--artifacts", str(artifacts), "--"])
+        run([binary, "push", *selection, "--remote", args.remote, "--"])
+    log(f"published the {version} seed {digest[:16]}… to the storage generation")
+
+
 def verify_oidc(_: argparse.Namespace) -> None:
     """Fail fast when the publishing job lacks GitHub OIDC token permissions."""
     missing = [
@@ -895,6 +969,23 @@ def register(groups: argparse._SubParsersAction) -> None:
     publish = commands.add_parser("publish-conda", help="Upload Conda packages to prefix.dev.")
     publish.add_argument("--channel", default="archont561/archont561", help="Target prefix.dev channel.")
     publish.set_defaults(handler=publish_conda)
+
+    seed = commands.add_parser(
+        "publish-seed",
+        help="Publish the released seed into the storage generation.",
+    )
+    seed.add_argument(
+        "--platform",
+        required=True,
+        help="Release platform label whose seed is published (linux-x86_64).",
+    )
+    seed.add_argument(
+        "--directory",
+        required=True,
+        help="Verified release candidate directory holding the seed and SHA256SUMS.",
+    )
+    seed.add_argument("--remote", default="origin", help="Publication remote.")
+    seed.set_defaults(handler=publish_seed)
 
     smoke_command = commands.add_parser("smoke", help="Smoke-test a standalone binary.")
     smoke_command.add_argument("--binary", required=True, help="Path to the binary under test.")
