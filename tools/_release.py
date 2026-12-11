@@ -12,7 +12,18 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from _shared import capture, fail, log, read_sums, run, sha256_file, verify_sums, workspace_version, write_sums
+from _shared import (
+    REPO,
+    capture,
+    fail,
+    log,
+    read_sums,
+    run,
+    sha256_file,
+    verify_sums,
+    workspace_version,
+    write_sums,
+)
 
 PLATFORM_COUNT = 3
 
@@ -89,6 +100,149 @@ def check_tag(_: argparse.Namespace) -> None:
     if mismatched:
         detail = ", ".join(f"{source} says {version}" for source, version in mismatched.items())
         fail(f"tag {tag!r} names {tagged}, but {detail}")
+
+
+def seed_pin_versions(config: Path) -> dict[str, str]:
+    """Read every `seeds.isolock.version` the project config pins, keyed by profile/platform.
+
+    Parsed by hand rather than with a TOML library: this script runs on the runner's stock
+    Python, and `_shared` already reads `Cargo.toml` the same way for the same reason.
+    """
+    try:
+        text = config.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read {config}: {error}")
+    pins: dict[str, str] = {}
+    # Track the table path so a `version` under a different seed is never mistaken for ours.
+    table: list[str] = []
+    pending: str | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            table = [part.strip().strip('"') for part in stripped[1:-1].split(".")]
+            # Record where a seed block starts so a version line below can be attributed.
+            pending = _seed_owner(table)
+            continue
+        if pending is None:
+            continue
+        match = re.fullmatch(r'version\s*=\s*"([^"]+)"', stripped)
+        if match:
+            pins[pending] = match.group(1)
+            pending = None
+    return pins
+
+
+def _seed_owner(table: list[str]) -> str | None:
+    """Return `profile/platform` when the table is that platform's `seeds.isolock` block."""
+    # `profiles.<profile>.platform-tools.<platform>.seeds.isolock`
+    if len(table) == 6 and table[0] == "profiles" and table[2] == "platform-tools":
+        if table[4] == "seeds" and table[5] == "isolock":
+            return f"{table[1]}/{table[3]}"
+    return None
+
+
+def check_seed_pin(_: argparse.Namespace) -> None:
+    """Fail when a seed pin names an older release than the newest published one.
+
+    The seed is the binary this project publishes, and every profile gate restores and runs
+    the seed its pin names. A pin left behind by a release therefore means the gates are
+    exercising the previous binary while CI stays green, because nothing compared them:
+    `check-tag` guards the tag against `Cargo.toml` and the recipe, and the seed pin was never
+    in that set. That is exactly what happened -- `v0.2.1` published with the pin still on
+    `0.2.0`.
+
+    Comparing against the *workspace version* would be wrong, and an earlier draft of this
+    check did it. A tag cannot pin the release it is still building, so the run for version N
+    can only pin N-1; equality would fail every release by construction. What matters is that
+    the pin names a release which has already been published. A newer pin is likewise not
+    drift: a tree may carry the version of an unreleased change.
+
+    Deliberately *not* a failure when there is no pin at all: a project that does not pin this
+    seed is not making the claim this check defends.
+    """
+    config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
+    pins = seed_pin_versions(config)
+    if not pins:
+        log("no seeds.isolock pin to check")
+        return
+    building = tag_under_build()
+    released = [version for version in released_versions() if version != building]
+    if not released:
+        log("no published v* tags resolve here; cannot tell whether a seed pin is stale")
+        return
+    newest = released[0]
+    stale = {owner: pin for owner, pin in pins.items() if _older(pin, newest)}
+    if stale:
+        detail = ", ".join(f"{owner} pins {pin}" for owner, pin in sorted(stale.items()))
+        fail(
+            f"v{newest} is published, but {detail}. The gate profiles would restore an older "
+            "seed than the one released: run `sh tools/run release seed-pins` after the release "
+            "run, which derives the block from the artifact it staged."
+        )
+    log(f"seed pins are current: newest release is v{newest}")
+
+
+def tag_under_build() -> str:
+    """Return the bare version of the tag this run is building, or an empty string.
+
+    A release dispatch names its tag explicitly; a tag push arrives as `refs/tags/vX`.
+    """
+    explicit = os.environ.get("RELEASE_TAG", "")
+    if explicit.startswith("v"):
+        return explicit.removeprefix("v")
+    ref = os.environ.get("GITHUB_REF", "")
+    if ref.startswith("refs/tags/v"):
+        return ref.removeprefix("refs/tags/v")
+    return ""
+
+
+def repository_slug() -> str:
+    """Return `owner/repo` for this checkout, so a fork's pin names the fork.
+
+    Deriving it rather than hardcoding means the emitted block cannot advertise a URL the
+    release was not published under. Actions supplies `GITHUB_REPOSITORY` directly, which is
+    preferred over the remote because a checkout need not have one configured.
+    """
+    from_env = os.environ.get("GITHUB_REPOSITORY", "")
+    if re.fullmatch(r"[^/\s]+/[^/\s]+", from_env):
+        return from_env
+    try:
+        remote = capture(["git", "config", "--get", "remote.origin.url"]).strip()
+        match = re.search(r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$", remote)
+    except (OSError, subprocess.CalledProcessError):
+        match = None
+    if not match:
+        fail("cannot determine the repository slug from `remote.origin.url`")
+    return match.group(1)
+
+
+def released_versions() -> list[str]:
+    """Return the published `v*` tags, newest first, as bare versions.
+
+    Read from the local tag list so the check needs no network. A shallow checkout has no
+    tags and reports nothing rather than failing, which is why the caller says so out loud.
+    """
+    try:
+        listed = capture(["git", "tag", "--list", "v*"]).split()
+    except (OSError, subprocess.CalledProcessError):
+        return []
+    versions = [tag[1:] for tag in listed if re.fullmatch(r"v\d+\.\d+\.\d+", tag)]
+    return sorted(versions, key=_version_key, reverse=True)
+
+
+def _version_key(version: str) -> tuple[int, ...]:
+    """Order versions numerically, so 0.10.0 outranks 0.9.0."""
+    return tuple(int(part) for part in version.split("."))
+
+
+def _older(pin: str, newest: str) -> bool:
+    """Report whether `pin` is superseded by `newest`; a newer pin is a mistake, not a lag."""
+    try:
+        return _version_key(pin) < _version_key(newest)
+    except ValueError:
+        # A pin that is not a dotted version cannot be compared, and silently treating it as
+        # current would let it lag forever.
+        return True
 
 
 def recipe_version(recipe: Path) -> str:
@@ -200,6 +354,53 @@ def assemble_candidate(_: argparse.Namespace) -> None:
         )
     write_sums(sorted(path for path in release.iterdir() if path.name != "SHA256SUMS"), release / "SHA256SUMS")
     verify_sums(release)
+
+
+SEED_PLATFORMS = {"linux-x86_64": "linux-64"}
+
+
+def seed_pins(args: argparse.Namespace) -> None:
+    """Write the `seeds.isolock` pin block from the artifact the run just staged.
+
+    The re-pin used to be a hand transcription off a release page, which is the step that
+    produced the lag `check-seed-pin` now catches and that left 0.2.1's pin stale for a
+    whole release. The digest here is of bytes this run built, archived, and checksummed,
+    so the pin names an object the run can account for.
+
+    Not a substitute for review: the block is printed and, with `--write`, placed into the
+    step's output file for a human to commit. Nothing publishes it.
+    """
+    # The platform is validated before the filesystem is read: a label with no profile
+    # seed must be refused for that reason, not for whatever the working directory lacks.
+    platform = SEED_PLATFORMS.get(args.platform)
+    if platform is None:
+        known = ", ".join(sorted(SEED_PLATFORMS))
+        fail(f"no profile platform maps to {args.platform!r}; known: {known}")
+    binaries = Path.cwd() / "dist" / "binaries"
+    manifest = binaries / "SHA256SUMS"
+    if not manifest.is_file():
+        fail(f"missing checksum manifest: {manifest}; run stage-binaries first")
+    version = workspace_version()
+    asset = f"isolock-{args.platform}"
+    digests = dict((name, digest) for digest, name in read_sums(manifest))
+    digest = digests.get(asset)
+    if digest is None:
+        fail(f"{manifest} does not checksum {asset}; found {sorted(digests)}")
+    source = f"https://github.com/{repository_slug()}/releases/download/v{version}/{asset}"
+    block = (
+        f"\n[profiles.{args.profile}.platform-tools.{platform}.seeds.isolock]\n"
+        f'version = "{version}"\n'
+        f'platform = "{platform}"\n'
+        f'digest = "{digest}"\n'
+        f'filename = "{asset}"\n'
+        f'source = "{source}"\n'
+        'format = "raw"\n'
+    )
+    log(block.strip())
+    output = os.environ.get("GITHUB_STEP_SUMMARY")
+    if args.write and output:
+        with open(output, "a", encoding="utf-8") as handle:
+            handle.write(f"\n### Seed pin for {args.profile}/{platform}\n\n```toml{block}```\n")
 
 
 def verify_oidc(_: argparse.Namespace) -> None:
@@ -414,6 +615,10 @@ def register(groups: argparse._SubParsersAction) -> None:
     tag = commands.add_parser("check-tag", help="Require an explicit v* tag for publication.")
     tag.set_defaults(handler=check_tag)
 
+    commands.add_parser(
+        "check-seed-pin", help="Require the seed pin to name the newest published release."
+    ).set_defaults(handler=check_seed_pin)
+
     conda = commands.add_parser("build-conda", help="Build the Conda package.")
     conda.add_argument("--platform", help="Target Conda subdir, for example linux-64.")
     conda.set_defaults(handler=build_conda)
@@ -428,6 +633,18 @@ def register(groups: argparse._SubParsersAction) -> None:
     stage.add_argument("--archive-name", required=True, help="Archive file name to produce.")
     stage.add_argument("--target", help="Cargo target triple, when cross-compiled.")
     stage.set_defaults(handler=stage_binaries)
+
+    pins = commands.add_parser(
+        "seed-pins", help="Emit the seeds.isolock pin block for the staged artifact."
+    )
+    pins.add_argument("--platform", required=True, help="Release platform label, for example linux-x86_64.")
+    pins.add_argument("--profile", default="rust-pixi", help="Profile the pin belongs to.")
+    pins.add_argument(
+        "--write",
+        action="store_true",
+        help="Also append the block to the job summary, when one is set.",
+    )
+    pins.set_defaults(handler=seed_pins)
 
     verify = commands.add_parser("verify-binary", help="Verify and smoke-test a standalone archive.")
     verify.add_argument("--directory", default="dist/binaries", help="Directory holding the artifacts.")

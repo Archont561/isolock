@@ -13,6 +13,7 @@ handmade ELF headers would pass while the published artifact was refused.
 
 from __future__ import annotations
 
+import os
 import re
 import subprocess
 import sys
@@ -24,6 +25,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _release  # noqa: E402 - path bootstrap above
+import _shared  # noqa: E402 - path bootstrap above
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -163,6 +165,171 @@ class ANonPortableSeedIsRefused(unittest.TestCase):
                 _release.assert_portable(text)
             # AC-3 rules out a traceback; the operator needs the file and the reason.
             self.assertIn(text.name, str(raised.exception))
+
+
+class SeedPinVersionTests(unittest.TestCase):
+    """`check-seed-pin` is the only thing comparing the seed pin to the tree's version.
+
+    The pin lagged for the whole of the 0.2.1 release because nothing compared them, so
+    these tests exist to make that comparison a property rather than a log line someone
+    reads once.
+    """
+
+    CONFIG = """
+[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]
+version = "{pin}"
+platform = "linux-64"
+digest = "{digest}"
+filename = "isolock-linux-x86_64"
+source = "https://github.com/Archont561/isolock/releases/download/v{pin}/isolock-linux-x86_64"
+format = "raw"
+
+[profiles.rust-pixi.platform-tools.linux-64.seeds.pixi]
+version = "0.86.0"
+"""
+
+    def test_a_pin_behind_the_newest_release_is_refused(self) -> None:
+        # This is the drift 0.2.1 shipped with: published, pin still on 0.2.0, every gate
+        # restoring the older binary. Equality with the tree is the wrong test -- a tag cannot
+        # pin the release it is building -- so the comparison is against published tags.
+        with mock.patch.object(_release, "seed_pin_versions", return_value={"p/linux-64": "0.2.0"}):
+            with mock.patch.object(_release, "released_versions", return_value=["0.2.1", "0.2.0"]):
+                with self.assertRaises(SystemExit) as raised:
+                    _release.check_seed_pin(_release.argparse.Namespace())
+        self.assertIn("0.2.0", str(raised.exception))
+
+    def test_a_pin_on_the_newest_release_passes(self) -> None:
+        # The matching case, so a check that failed unconditionally cannot pass the test above.
+        with mock.patch.object(_release, "seed_pin_versions", return_value={"p/linux-64": "0.2.1"}):
+            with mock.patch.object(_release, "released_versions", return_value=["0.2.1", "0.2.0"]):
+                with mock.patch.object(_release, "log") as logged:
+                    _release.check_seed_pin(_release.argparse.Namespace())
+        self.assertIn("current", logged.call_args_list[0].args[0])
+
+    def test_a_newer_pin_is_not_reported_as_stale(self) -> None:
+        # A tree can carry the version of an unreleased change and pin a seed ahead of the
+        # newest tag. That is not drift, and refusing it would block the commit that bumps it.
+        with mock.patch.object(_release, "seed_pin_versions", return_value={"p/linux-64": "0.3.0"}):
+            with mock.patch.object(_release, "released_versions", return_value=["0.2.1"]):
+                _release.check_seed_pin(_release.argparse.Namespace())
+
+    def test_without_tags_the_check_says_so_instead_of_passing_silently(self) -> None:
+        # A shallow checkout has no tags. Claiming the pins are current there would be a
+        # green tick for a comparison that never happened.
+        with mock.patch.object(_release, "seed_pin_versions", return_value={"p/linux-64": "0.1.0"}):
+            with mock.patch.object(_release, "released_versions", return_value=[]):
+                with mock.patch.object(_release, "log") as logged:
+                    _release.check_seed_pin(_release.argparse.Namespace())
+        self.assertIn("cannot tell", logged.call_args_list[0].args[0])
+
+    def test_the_tag_being_built_does_not_make_its_own_run_fail(self) -> None:
+        # The release run has already tagged the version it is building, and cannot pin it
+        # because the artifact does not exist yet. Comparing against that tag would make every
+        # release refuse itself -- the defect an earlier draft of this check had.
+        with mock.patch.object(_release, "seed_pin_versions", return_value={"p/linux-64": "0.2.1"}):
+            with mock.patch.object(
+                _release, "released_versions", return_value=["0.2.2", "0.2.1"]
+            ):
+                with mock.patch.dict(os.environ, {"RELEASE_TAG": "v0.2.2"}):
+                    with mock.patch.object(_release, "log") as logged:
+                        _release.check_seed_pin(_release.argparse.Namespace())
+        self.assertIn("current", logged.call_args_list[0].args[0])
+
+    def test_a_tag_push_is_recognised_as_the_run_under_build(self) -> None:
+        # A tag push arrives as `refs/tags/vX`, not as a dispatch input.
+        with mock.patch.dict(os.environ, {"GITHUB_REF": "refs/tags/v0.3.0"}, clear=False):
+            os.environ.pop("RELEASE_TAG", None)
+            self.assertEqual(_release.tag_under_build(), "0.3.0")
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(_release.tag_under_build(), "")
+
+    def test_versions_order_numerically_rather_than_lexically(self) -> None:
+        self.assertTrue(_release._older("0.9.0", "0.10.0"))
+        self.assertFalse(_release._older("0.10.0", "0.9.0"))
+
+    def test_a_config_without_a_seed_block_pins_nothing(self) -> None:
+        # A consumer project is not making the claim this check defends, and refusing it
+        # would make the gate unusable on the projects it does not describe.
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text('[profiles.dev]\nchannels = []\n', encoding="utf-8")
+            self.assertEqual(_release.seed_pin_versions(config), {})
+
+
+class SeedPinEmissionTests(unittest.TestCase):
+    """`release seed-pins` derives the block from the artifact the run staged."""
+
+    def setUp(self) -> None:
+        self.scratch = tempfile.TemporaryDirectory()
+        self.root = Path(self.scratch.name)
+        self.addCleanup(self.scratch.cleanup)
+        binaries = self.root / "dist" / "binaries"
+        binaries.mkdir(parents=True)
+        (binaries / "isolock-linux-x86_64").write_bytes(b"stand-in for the built binary\n")
+        _shared.write_sums([binaries / "isolock-linux-x86_64"], binaries / "SHA256SUMS")
+
+    def run_pins(self, *argv: str) -> str:
+        cwd = os.getcwd()
+        os.chdir(self.root)
+        try:
+            with mock.patch.object(_release, "workspace_version", return_value="0.2.1"):
+                with mock.patch.object(
+                    _release, "repository_slug", return_value="Archont561/isolock"
+                ):
+                        _release.seed_pins(
+                        _release.argparse.Namespace(
+                            platform="linux-x86_64", profile="rust-pixi", write=False
+                        )
+                    )
+        finally:
+            os.chdir(cwd)
+        return ""
+
+    def test_the_emitted_digest_is_the_digest_of_the_staged_bytes(self) -> None:
+        # The whole point of deriving the pin here: it names the bytes this run checksummed,
+        # not a value read off a web page. A stand-in digest would make that unverifiable.
+        staged = self.root / "dist" / "binaries" / "isolock-linux-x86_64"
+        expected = _shared.sha256_file(staged)
+        with mock.patch.object(_release, "log") as logged:
+            self.run_pins()
+        emitted = logged.call_args_list[0].args[0]
+        self.assertIn(f'digest = "{expected}"', emitted)
+
+    def test_the_emitted_block_parses_as_the_configuration_it_pins(self) -> None:
+        # `seed-pins` must emit what `isolock.toml` holds, so the block has to round-trip
+        # through the same table path the check reads back.
+        with mock.patch.object(_release, "log") as logged:
+            self.run_pins()
+        block = logged.call_args_list[0].args[0]
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text(block, encoding="utf-8")
+            self.assertEqual(
+                _release.seed_pin_versions(config), {"rust-pixi/linux-64": "0.2.1"}
+            )
+
+    def test_the_source_names_the_version_the_run_builds(self) -> None:
+        with mock.patch.object(_release, "log") as logged:
+            self.run_pins()
+        block = logged.call_args_list[0].args[0]
+        self.assertIn("/download/v0.2.1/isolock-linux-x86_64", block)
+
+    def test_the_slug_comes_from_actions_rather_than_a_checkout_remote(self) -> None:
+        # A release checkout has a remote, but depending on it makes the emitted URL depend
+        # on however the runner cloned. Actions states the repo outright.
+        with mock.patch.dict(os.environ, {"GITHUB_REPOSITORY": "owner/fork"}, clear=False):
+            self.assertEqual(_release.repository_slug(), "owner/fork")
+
+    def test_a_missing_flagged_platform_is_named_rather_than_mis_pinned(self) -> None:
+        # linux-x86_64 is the only profile seed. Quietly emitting nothing for macOS would
+        # look like success while leaving the pin stale.
+        with self.assertRaises(SystemExit) as raised:
+            _release.seed_pins(
+                _release.argparse.Namespace(
+                    platform="macos-arm64", profile="rust-pixi", write=False
+                )
+            )
+        self.assertIn("macos-arm64", str(raised.exception))
 
 
 if __name__ == "__main__":
