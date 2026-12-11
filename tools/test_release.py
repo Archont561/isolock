@@ -300,12 +300,19 @@ format = "raw"
             config.write_text(self.CONFIG.format(digest="c" * 64), encoding="utf-8")
             with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
                 with mock.patch.object(_release, "_object_present", return_value=False):
-                    with mock.patch.object(_release, "capture", return_value="deadbeef" * 5):
+                    with mock.patch.object(_release, "_resolved", return_value="d" * 40):
                         with self.assertRaises(SystemExit) as raised:
                             _release.check_seed_published(
                                 _release.argparse.Namespace(fetch=False)
                             )
         self.assertIn("isolock/v1", str(raised.exception))
+
+    def test_the_generation_is_read_from_its_own_ref_not_fetch_head(self) -> None:
+        # `FETCH_HEAD` is shared by every fetch in the checkout. Reading it made the check
+        # compare the pin against whatever was fetched last -- after merging, against a `main`
+        # commit -- and report the 0.2.0 seed missing from a generation that carries it.
+        self.assertNotIn("FETCH_HEAD", _release.STORAGE_REF)
+        self.assertTrue(_release.STORAGE_REF.startswith("refs/"))
 
     def test_either_cas_layout_counts_as_delivered(self) -> None:
         # A seed is a tool (`cas/tools/`); a generation published before that split keeps the
@@ -325,7 +332,7 @@ format = "raw"
 
                 with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
                     with mock.patch.object(_release, "_object_present", only(present)):
-                        with mock.patch.object(_release, "capture", return_value="deadbeef" * 5):
+                        with mock.patch.object(_release, "_resolved", return_value="d" * 40):
                             with mock.patch.object(_release, "log") as logged:
                                 _release.check_seed_published(
                                     _release.argparse.Namespace(fetch=False)
@@ -339,11 +346,7 @@ format = "raw"
             config = Path(scratch) / "isolock.toml"
             config.write_text(self.CONFIG.format(digest="e" * 64), encoding="utf-8")
             with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
-                with mock.patch.object(
-                    _release,
-                    "capture",
-                    side_effect=subprocess.CalledProcessError(1, "git"),
-                ):
+                with mock.patch.object(_release, "_resolved", return_value=""):
                     with mock.patch.object(_release, "log") as logged:
                         _release.check_seed_published(_release.argparse.Namespace(fetch=False))
         self.assertIn("--fetch", logged.call_args_list[0].args[0])

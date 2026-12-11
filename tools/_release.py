@@ -182,6 +182,23 @@ def check_seed_pin(_: argparse.Namespace) -> None:
     log(f"seed pins are current: newest release is v{newest}")
 
 
+# Where a fetched storage generation is kept. A dedicated ref survives other fetches, which
+# `FETCH_HEAD` does not.
+STORAGE_REF = "refs/isolock/storage"
+
+
+def _resolved(reference: str) -> str:
+    """Resolve `reference` to a commit id, or return an empty string when it is not present."""
+    completed = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{reference}^{{commit}}"],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return completed.stdout.strip() if completed.returncode == 0 else ""
+
+
 def _object_present(commit: str, path: str) -> bool:
     """Report whether `commit` carries `path`, without printing git's own missing-object error."""
     completed = subprocess.run(
@@ -254,8 +271,11 @@ def check_seed_published(args: argparse.Namespace) -> None:
     a digest does not upgrade the gates; it breaks them at `selected source object is missing`,
     which reads exactly like a corrupt download. That trap is why this check exists.
 
-    The branch is fetched (`--depth=1`, into `FETCH_HEAD`) when `--fetch` is given, and read from
-    an existing `FETCH_HEAD` otherwise, so the common case spends no network.
+    The branch is fetched into a dedicated ref rather than read from `FETCH_HEAD`. `FETCH_HEAD` is
+    shared by every fetch in the checkout -- an ordinary `git fetch origin main` overwrites it --
+    so reading it would compare the pin against whatever was fetched last and report a verdict
+    about the wrong commit. That happened: after merging, the check read a `main` commit and
+    claimed the 0.2.0 seed was missing from the generation when it is present.
     """
     config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
     digests = seed_digests(config)
@@ -264,10 +284,18 @@ def check_seed_published(args: argparse.Namespace) -> None:
         return
     reference = storage_reference(config)
     if args.fetch:
-        run(["git", "fetch", "--depth=1", "--no-tags", "origin", f"refs/heads/{reference}"])
-    try:
-        commit = capture(["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"]).strip()
-    except (OSError, subprocess.CalledProcessError):
+        run(
+            [
+                "git",
+                "fetch",
+                "--depth=1",
+                "--no-tags",
+                "origin",
+                f"+refs/heads/{reference}:{STORAGE_REF}",
+            ]
+        )
+    commit = _resolved(STORAGE_REF)
+    if not commit:
         log(f"no fetched {reference} to inspect; run with --fetch to check seed delivery")
         return
     missing = {}
