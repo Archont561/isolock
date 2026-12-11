@@ -98,6 +98,12 @@ reported and the command fails — it never emits a digest it could not find byt
 after a profile is published, and before the first local lock exists; `isolock seed-pins` does
 the same job *after* a lock, from the lock.
 
+It needs a lock to already be published in the generation, so it does not help a project whose
+first profile has never been published. That case still starts from a hand-written block, and
+`isolock init` is not yet a safe starting point: it emits a configuration that validates but
+pins its seed to a `file://` path in the scaffolding machine's `target/` directory, which no
+other machine can resolve. Treat this page's example as the template until that is fixed.
+
 ## Decoration versus a pin
 
 `features` and `all-features` under a Pixi profile are decoration: nothing reads them, but they
