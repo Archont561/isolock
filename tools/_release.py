@@ -259,6 +259,72 @@ def seed_digests(config: Path) -> dict[str, str]:
     return {owner: digest for owner, digest in digests.items() if owner in pins}
 
 
+def pinned_plans(root: Path) -> dict[str, str]:
+    """Return `owner -> plan digest` for every committed seed manifest under `root`.
+
+    A seed manifest's first record is `manifest <profile> <digest> <platform> <file-digest>`,
+    and that digest names the plan object under `plans/objects/`. It is the first thing
+    `bootstrap.sh` fetches after the manifest itself, so a generation without it fails a
+    consumer before any payload is verified -- which is what `v0.2.1` does.
+    """
+    plans: dict[str, str] = {}
+    for path in sorted(root.glob(".isolock/seeds/*.manifest")):
+        try:
+            first = path.read_text(encoding="utf-8").splitlines()[0]
+        except (OSError, IndexError):
+            continue
+        fields = first.split()
+        if len(fields) >= 4 and fields[0] == "manifest":
+            plans[f"{fields[1]}/{fields[3]}"] = fields[2]
+    return plans
+
+
+def check_plan_published(args: argparse.Namespace) -> None:
+    """Fail when a committed seed manifest names a plan object the generation does not carry.
+
+    `check-seed-published` covers the seed *bytes*; this covers the plan those bytes are
+    selected by. They fail differently: a missing seed fails at `selected source object is
+    missing` after the plan is verified, while a missing plan fails on the very first fetch,
+    before anything is compared. `v0.2.1` shipped in that state -- the release was announced,
+    the manifest named `e78a17f3…`, and the generation had never received it.
+    """
+    root = Path(os.environ.get("ISOLOCK_PROJECT_ROOT", REPO))
+    plans = pinned_plans(root)
+    if not plans:
+        log("no committed .isolock/seeds/*.manifest to check")
+        return
+    config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
+    reference = storage_reference(config)
+    if args.fetch:
+        run(
+            [
+                "git",
+                "fetch",
+                "--depth=1",
+                "--no-tags",
+                "origin",
+                f"+refs/heads/{reference}:{STORAGE_REF}",
+            ]
+        )
+    commit = _resolved(STORAGE_REF)
+    if not commit:
+        log(f"no fetched {reference} to inspect; run with --fetch to check plan delivery")
+        return
+    missing = {
+        owner: digest
+        for owner, digest in sorted(plans.items())
+        if not _object_present(commit, f"plans/objects/{digest}.json")
+    }
+    if missing:
+        detail = ", ".join(f"{owner} pins {digest[:16]}…" for owner, digest in missing.items())
+        fail(
+            f"{detail}, which {commit[:12]} on {reference} does not carry. Publish the profile "
+            "plan to the storage generation before tagging: bootstrap.sh fetches the plan "
+            "before any payload, so a consumer cannot restore this release."
+        )
+    log(f"plan objects named by the seed manifests are present in {commit[:12]} on {reference}")
+
+
 def check_seed_published(args: argparse.Namespace) -> None:
     """Fail when a pinned seed digest is not present in the published storage generation.
 
@@ -765,6 +831,17 @@ def register(groups: argparse._SubParsersAction) -> None:
         help="Fetch the storage reference first instead of reading an existing FETCH_HEAD.",
     )
     published.set_defaults(handler=check_seed_published)
+
+    plans = commands.add_parser(
+        "check-plan-published",
+        help="Require every committed seed manifest's plan object to be in the generation.",
+    )
+    plans.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch the storage reference first instead of reading an existing ref.",
+    )
+    plans.set_defaults(handler=check_plan_published)
 
     conda = commands.add_parser("build-conda", help="Build the Conda package.")
     conda.add_argument("--platform", help="Target Conda subdir, for example linux-64.")

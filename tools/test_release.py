@@ -428,5 +428,109 @@ class SeedPinEmissionTests(unittest.TestCase):
         self.assertIn("macos-arm64", str(raised.exception))
 
 
+class PlanDeliveryTests(unittest.TestCase):
+    """A seed manifest names a *plan* first, and the plan is fetched before any payload.
+
+    `check-seed-published` validates the bytes the manifest's fifth field digests. That gate
+    passed for `v0.2.1`, and the release still could not be restored: the manifest's third
+    field named a plan object the generation had never received, so `bootstrap.sh` died on its
+    very first fetch. Two different objects, two different failures.
+    """
+
+    MANIFEST = "manifest {profile} {digest} {platform} {file_digest}\n"
+
+    def write(self, root: Path, name: str, profile: str, digest: str, platform: str) -> None:
+        seeds = root / ".isolock" / "seeds"
+        seeds.mkdir(parents=True, exist_ok=True)
+        (seeds / f"{profile}-{platform}.manifest").write_text(
+            self.MANIFEST.format(
+                profile=profile, digest=digest, platform=platform, file_digest="e" * 64
+            ),
+            encoding="utf-8",
+        )
+
+    def test_the_plan_digest_is_read_from_the_manifest_beside_its_owner(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.write(root, "a", "rust-pixi", "f" * 64, "linux-64")
+            self.assertEqual(_release.pinned_plans(root), {"rust-pixi/linux-64": "f" * 64})
+
+    def test_a_manifest_that_is_not_a_manifest_record_is_ignored(self) -> None:
+        # The seeds directory is committed, so a stray file must not be read as a pin and
+        # turn into a phantom missing plan.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            seeds = root / ".isolock" / "seeds"
+            seeds.mkdir(parents=True)
+            (seeds / "notes.manifest").write_text("not a manifest record\n", encoding="utf-8")
+            self.assertEqual(_release.pinned_plans(root), {})
+
+    def test_an_undelivered_plan_fails_and_names_the_pinned_digest(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.write(root, "a", "rust-pixi", "a1" * 32, "linux-64")
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(Path(scratch) / "isolock.toml"),
+                },
+                clear=False,
+            ):
+                (Path(scratch) / "isolock.toml").write_text(
+                    '[storage]\nreference = "isolock/v1"\n', encoding="utf-8"
+                )
+                with mock.patch.object(_release, "_object_present", return_value=False):
+                    with mock.patch.object(_release, "_resolved", return_value="9" * 40):
+                        with self.assertRaises(SystemExit) as raised:
+                            _release.check_plan_published(
+                                _release.argparse.Namespace(fetch=False)
+                            )
+        message = str(raised.exception)
+        self.assertIn("a1" * 8, message)
+        self.assertIn("rust-pixi/linux-64", message)
+        self.assertIn("bootstrap.sh", message)
+
+    def test_a_delivered_plan_passes_and_names_the_generation(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.write(root, "a", "rust-pixi", "b2" * 32, "linux-64")
+            config = Path(scratch) / "isolock.toml"
+            config.write_text('[storage]\nreference = "isolock/v1"\n', encoding="utf-8")
+            with mock.patch.dict(
+                os.environ,
+                {"ISOLOCK_PROJECT_ROOT": str(root), "ISOLOCK_CONFIG": str(config)},
+                clear=False,
+            ):
+                with mock.patch.object(_release, "_object_present", return_value=True) as probe:
+                    with mock.patch.object(_release, "_resolved", return_value="9" * 40):
+                        with mock.patch.object(_release, "log") as logged:
+                            _release.check_plan_published(
+                                _release.argparse.Namespace(fetch=False)
+                            )
+        self.assertEqual(probe.call_args.args[1], f"plans/objects/{'b2' * 32}.json")
+        self.assertIn("isolock/v1", logged.call_args_list[-1].args[0])
+
+    def test_an_unfetched_generation_says_so_instead_of_passing_silently(self) -> None:
+        # Reading an unfetched ref must not look like a clean bill of health: that is how the
+        # 0.2.1 defect stayed invisible while a `main` checkout reported green.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.write(root, "a", "rust-pixi", "c3" * 32, "linux-64")
+            config = Path(scratch) / "isolock.toml"
+            config.write_text('[storage]\nreference = "isolock/v1"\n', encoding="utf-8")
+            with mock.patch.dict(
+                os.environ,
+                {"ISOLOCK_PROJECT_ROOT": str(root), "ISOLOCK_CONFIG": str(config)},
+                clear=False,
+            ):
+                with mock.patch.object(_release, "_resolved", return_value=""):
+                    with mock.patch.object(_release, "log") as logged:
+                        _release.check_plan_published(
+                            _release.argparse.Namespace(fetch=False)
+                        )
+        self.assertIn("--fetch", logged.call_args_list[0].args[0])
+
+
 if __name__ == "__main__":
     unittest.main()
