@@ -1,8 +1,6 @@
 schema-version = 1
 
 [storage]
-cas-dir = ".isolock/cas"
-reference = "isolock/v1"
 source = "https://github.com/Archont561/isolock.git"
 transport = "git"
 
@@ -10,7 +8,6 @@ transport = "git"
 provider = "pixi"
 platforms = ["linux-64"]
 environment = "ci"
-# Developer tooling addresses .pixi/envs/default; publish the verified environment there.
 published-environment = "default"
 pixi-lock = "pixi.lock"
 pixi-manifest = "pixi.toml"
@@ -19,8 +16,6 @@ cargo-lock = "Cargo.lock"
 [profiles.rust-pixi.cargo]
 cargo-version = "1.100.0"
 target = "x86_64-unknown-linux-gnu"
-features = []
-all-features = false
 
 [profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]
 version = "0.2.1"

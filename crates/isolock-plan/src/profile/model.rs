@@ -98,8 +98,23 @@ pub struct Profile {
     /// A profile installs the environment its lock names, but developer tooling addresses a
     /// fixed path. Restating the name separately keeps the installed prefix a function of the
     /// lock while letting the published one answer to whatever the call sites already use.
-    /// Absent means "publish under `environment`", which keeps every existing plan's
-    /// configuration digest unchanged.
+    ///
+    /// Absent means "publish under `environment`": every consumer falls back
+    /// (`conda.rs` does `published_environment.unwrap_or(environment)`), so an absent key and a
+    /// key equal to `environment` describe the same materialization.
+    ///
+    /// They are not the same *plan*, though, and the difference is not a defect in the
+    /// fallback. This field is part of `specification`, which `configuration_digest` hashes, so
+    /// adding or removing it changes the digest and a lock taken under the other spelling is
+    /// rejected with `locked input changed: specification.published-environment` before the
+    /// fallback is ever reached. That applies in both directions and to every field here.
+    ///
+    /// What it means in practice: removing the key from a file is fine, but then the plan must
+    /// be re-locked (`isolock plan --profile … --platform …`). Measured on a fresh lock with the
+    /// key absent, `plan --ci` reports `locked inputs match` and the profile materializes under
+    /// `environment`. The key is therefore *optional*, not required -- but it is not something
+    /// to drop without re-locking, and no reader should infer "harmless to delete" from
+    /// "has a default".
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub published_environment: Option<String>,
     pub pixi_lock: Option<String>,
@@ -634,6 +649,29 @@ impl Profile {
         Ok(())
     }
 
+    /// Fields this provider never reads, named so a reviewer can tell a pin from decoration.
+    ///
+    /// `features` and `all-features` describe how a Cargo closure is vendored, and a Pixi
+    /// profile's closure comes from its Conda lock instead. They are still hashed into the
+    /// configuration digest, so they are not free: setting one changes the plan without
+    /// changing what the plan resolves. Reporting that is the difference between a field a
+    /// reader chose and a field a reader copied.
+    ///
+    /// Deliberately *not* an error. Every configuration that already sets one is valid, and
+    /// turning that into a failure would reject files this version accepted. The purpose is
+    /// that `config check` stops saying "valid" about a file whose pins include decoration.
+    #[must_use]
+    pub fn unread_fields(&self) -> Vec<&'static str> {
+        let mut unread = Vec::new();
+        if self.provider != Provider::Standalone && !self.cargo.features.is_empty() {
+            unread.push("cargo.features");
+        }
+        if self.provider != Provider::Standalone && self.cargo.all_features {
+            unread.push("cargo.all-features");
+        }
+        unread
+    }
+
     fn validate_tools(&self, platform: &str) -> Result<(), String> {
         for (name, tool) in self.seeds.iter().chain(&self.runtimes) {
             identifier(name)?;
@@ -685,5 +723,56 @@ impl Profile {
             return Err("unsupported seed or runtime kind".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod unread_field_tests {
+    use super::{CargoPolicy, Profile, Provider};
+
+    /// A field nothing reads is still hashed into the plan, so it is a decoration that costs a
+    /// re-lock. `config check` says "valid" about it, and this is the list that lets it say more.
+    #[test]
+    fn a_pixi_profile_reports_cargo_feature_selection_as_unread() {
+        let cargo = CargoPolicy {
+            features: vec!["serde".into()],
+            all_features: true,
+            ..CargoPolicy::default()
+        };
+        let profile = Profile {
+            provider: Provider::Pixi,
+            cargo,
+            ..Profile::default()
+        };
+        assert_eq!(
+            profile.unread_fields(),
+            vec!["cargo.features", "cargo.all-features"]
+        );
+    }
+
+    /// The same two fields *select* a closure for a standalone profile, so reporting them there
+    /// would teach a reader to ignore the report exactly where it matters.
+    #[test]
+    fn a_standalone_profile_reads_the_same_fields() {
+        let cargo = CargoPolicy {
+            features: vec!["serde".into()],
+            all_features: true,
+            ..CargoPolicy::default()
+        };
+        let profile = Profile {
+            provider: Provider::Standalone,
+            cargo,
+            ..Profile::default()
+        };
+        assert!(profile.unread_fields().is_empty());
+    }
+
+    #[test]
+    fn a_profile_that_sets_neither_reports_nothing() {
+        let profile = Profile {
+            provider: Provider::Pixi,
+            ..Profile::default()
+        };
+        assert!(profile.unread_fields().is_empty());
     }
 }

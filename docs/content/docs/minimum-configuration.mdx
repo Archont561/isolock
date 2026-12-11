@@ -1,0 +1,114 @@
+---
+title: The minimum viable configuration
+description: Which lines a profile actually needs, which come from the generation, and which are decoration.
+---
+
+A configuration file for this project was 40 lines, and a measured 5 of them did nothing. This
+page states the minimum, with the measurement behind each removal, so a new profile starts
+small and every line it grows is one somebody chose.
+
+## The measured minimum
+
+35 lines for a Pixi profile with two seeds. Every line below was verified by removing the
+alternative and running the command that reads it; nothing here is inferred from a schema.
+
+```toml
+schema-version = 1
+
+[storage]
+source = "https://github.com/Archont561/isolock.git"
+transport = "git"
+
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "ci"
+published-environment = "default"
+pixi-lock = "pixi.lock"
+pixi-manifest = "pixi.toml"
+cargo-lock = "Cargo.lock"
+
+[profiles.rust-pixi.cargo]
+cargo-version = "1.100.0"
+target = "x86_64-unknown-linux-gnu"
+
+[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]
+version = "0.2.1"
+platform = "linux-64"
+digest = "5f049c37…"
+filename = "isolock-linux-x86_64"
+source = "https://github.com/Archont561/isolock/releases/download/v0.2.1/isolock-linux-x86_64"
+format = "raw"
+
+[profiles.rust-pixi.platform-tools.linux-64.seeds.pixi]
+version = "0.86.0"
+platform = "linux-64"
+digest = "2cc95316…"
+filename = "pixi-x86_64-unknown-linux-musl.tar.gz"
+source = "https://github.com/prefix-dev/pixi/releases/download/v0.86.0/pixi-x86_64-unknown-linux-musl.tar.gz"
+format = "tar-gz"
+entry = "pixi"
+```
+
+## What was removed, and why each one is free
+
+| Removed | Why it is free |
+| :--- | :--- |
+| `[storage] cas-dir` | Defaults to `.isolock/cas`. |
+| `[storage] reference` | Defaults to `isolock/v1`. |
+| `cargo.features` | A Pixi profile's closure comes from its Conda lock, not from Cargo features. |
+| `cargo.all-features` | Same; only a `standalone` profile vendors a Cargo closure. |
+
+None of these four changes the configuration digest, because each was either already the
+default or already absent from the specification under this provider. `isolock plan --ci`
+reports `locked inputs match` after their removal, and a full `isolock sync` restores the
+profile without touching the lock. `config check` names the last two as unread rather than
+silently accepting them, so a reviewer can tell which lines are pins and which are decoration.
+
+## What looks removable and is not
+
+`published-environment` reads like a defaulted field and is not one. Its documented fallback is
+real — absent means "publish under `environment`", and materialization honours that — but the
+field is part of the plan's `specification`, which the configuration digest hashes. So:
+
+- Removing it from a **locked** configuration fails with
+  `locked input changed: specification.published-environment`, before the fallback runs.
+- Removing it and **re-locking** is fine. Measured: a fresh `plan` with the key absent succeeds,
+  `plan --ci` reports `locked inputs match`, and the profile materializes under `environment`.
+
+The rule is not "this field is required" and not "this field is free". It is that **every field
+in the plan is part of the plan's identity**, so deleting one is a re-lock, not an edit. That
+applies to `environment`, the lockfile paths, and the seed blocks too.
+
+## Deriving the seed blocks instead of typing them
+
+The two seed blocks above are six values each, one of which is a 64-character digest. Typing
+them is the step that produces opaque failures: a single wrong character fails a restore with an
+identity mismatch that names no field.
+
+They come from the storage generation, which already holds them in its published lock:
+
+```bash
+sh tools/run release derive-seeds --profile rust-pixi --platform linux-64 --fetch
+```
+
+It reads `plans/<profile>-<platform>.lock` from the generation and prints the blocks, verified
+against the CAS paths the restore actually reads. A seed the generation does not carry is
+reported and the command fails — it never emits a digest it could not find bytes for. Run it
+after a profile is published, and before the first local lock exists; `isolock seed-pins` does
+the same job *after* a lock, from the lock.
+
+## Decoration versus a pin
+
+`features` and `all-features` under a Pixi profile are decoration: nothing reads them, but they
+are still hashed into the plan. Setting one changes the digest without changing what resolves,
+which is the most confusing kind of edit. `isolock config check` now says so:
+
+```text
+Configuration is valid (schema 1).
+Not read by this profile's provider, and hashed into the plan anyway: rust-pixi: cargo.features.
+```
+
+This is a report, not an error: a configuration that sets one is still valid, and rejecting it
+would break files this version accepted. The point is that "valid" stops being the only thing
+the command says.

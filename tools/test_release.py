@@ -652,5 +652,100 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             self.assertNotIn("push-inputs", argv)
 
 
+class DerivedSeedBlockTests(unittest.TestCase):
+    """A seed block is six values, one of them a 64-character digest, typed by hand.
+
+    `seed-pins` derives a block from a locked plan, which is circular for a project that has no
+    lock yet: the plan cannot be locked until the seeds are declared. `derive-seeds` reads the
+    generation instead, so it works before the first local lock exists.
+    """
+
+    LOCK = {
+        "schema-version": 1,
+        "profile": "rust-pixi",
+        "platform": "linux-64",
+        "artifacts": [
+            {
+                "kind": "seed",
+                "name": "isolock",
+                "version": "0.2.1",
+                "platform": "linux-64",
+                "digest": "a1" * 32,
+                "filename": "isolock-linux-x86_64",
+                "source": "https://example.test/v0.2.1/isolock-linux-x86_64",
+                "metadata": {"format": "raw", "entry": None},
+            },
+            {
+                "kind": "seed",
+                "name": "pixi",
+                "version": "0.86.0",
+                "platform": "linux-64",
+                "digest": "b2" * 32,
+                "filename": "pixi-x86_64-unknown-linux-musl.tar.gz",
+                "source": "https://example.test/v0.86.0/pixi.tar.gz",
+                "metadata": {"format": "tar-gz", "entry": "pixi"},
+            },
+            {
+                "kind": "payload",
+                "name": "serde",
+                "version": "1.0.0",
+                "platform": "linux-64",
+                "digest": "c3" * 32,
+                "filename": "serde.crate",
+                "source": "https://example.test/serde.crate",
+                "metadata": {},
+            },
+        ],
+    }
+
+    def generation(self, lock: dict | None) -> object:
+        body = json.dumps(lock if lock is not None else {})
+        return mock.patch.object(
+            _release.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess([], 0, body, ""),
+        )
+
+    def test_seed_pins_come_from_the_published_lock(self) -> None:
+        with self.generation(self.LOCK):
+            seeds = _release.published_seeds("d" * 40, "rust-pixi", "linux-64")
+        self.assertEqual(sorted(seeds), ["isolock", "pixi"])
+        self.assertEqual(seeds["isolock"]["digest"], "a1" * 32)
+        self.assertEqual(seeds["pixi"]["format"], "tar-gz")
+        self.assertEqual(seeds["pixi"]["entry"], "pixi")
+
+    def test_payloads_are_not_emitted_as_seeds(self) -> None:
+        # The lock holds the whole closure. Emitting a `serde` seed block would put a crate in
+        # `platform-tools`, where the restore path would try to execute it.
+        with self.generation(self.LOCK):
+            seeds = _release.published_seeds("d" * 40, "rust-pixi", "linux-64")
+        self.assertNotIn("serde", seeds)
+
+    def test_a_generation_without_the_lock_reports_nothing_rather_than_inventing(self) -> None:
+        failure = mock.patch.object(
+            _release.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess([], 128, "", "fatal: not a valid object"),
+        )
+        with failure:
+            self.assertEqual(
+                _release.published_seeds("d" * 40, "rust-pixi", "linux-64"), {}
+            )
+
+    def test_the_emitted_block_is_the_toml_a_configuration_accepts(self) -> None:
+        entry = {
+            "version": "0.2.1",
+            "platform": "linux-64",
+            "digest": "a1" * 32,
+            "filename": "isolock-linux-x86_64",
+            "source": "https://example.test/x",
+            "format": "raw",
+        }
+        block = _release._seed_block("rust-pixi", "seeds", "linux-64", "isolock", entry)
+        self.assertIn("[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]", block)
+        self.assertIn('digest = "' + "a1" * 32 + '"', block)
+        self.assertNotIn("entry =", block, "a raw artifact cannot select an entry")
+
+
 if __name__ == "__main__":
     unittest.main()
