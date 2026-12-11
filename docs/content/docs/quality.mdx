@@ -108,21 +108,33 @@ Coverage, acceptance, and ingestion acceptance tests assert the same contract: t
 the committed workflow YAML, require the `tools` delegation, and then execute the identical
 `tools/cli.py` entry point locally.
 
-### The macOS smoke leg is advisory
+### A cancelled macOS leg fails the run, and that is not fixable here
 
-`ci.yml` marks the `macos-arm64` native smoke leg `continue-on-error`. macOS arm64 is the
-scarcest runner Actions offers, and when the queue is long the job is killed at fifteen
-minutes having started **no steps at all** — `steps=0`, cancelled at exactly 15m02s, while
-its successful runs finish in one to four minutes. A leg that never received a runner is not
-a verdict on the code, so it does not fail the run.
+macOS arm64 is the scarcest runner Actions offers. When the queue is long the native smoke leg
+is killed at fifteen minutes having started **no steps at all** — `steps=0`, cancelled at
+15m02s, against successful runs of one to four minutes — and GitHub records the whole run as
+`failure` even though every other job passed.
 
-The cost is that `continue-on-error` is per job, not per conclusion: once this is set, a
-macOS leg that runs and genuinely breaks also stops failing the run. It still shows red on
-the leg itself, and this is why the guarantee does not move — `release.yml` rebuilds and
-verifies every shipped platform on the path that actually produces artifacts, so nothing
-ships unverified because of a green `CI` run. Accepting this trade needs the release path to
-stay the authority on shipped platforms; if `release.yml` ever stops rebuilding macOS, this
-exemption becomes a way to ship a broken platform and must be withdrawn.
+`continue-on-error` on that job does **not** prevent it, although it looks like it should. The
+flag governs a job whose *steps* fail; a job cancelled while waiting for a runner never runs a
+step, and the run's conclusion is then taken from the cancellation rather than derived from
+step outcomes. Measured on 2026-12-11: with the flag in place the leg was cancelled at 15m08s
+with zero steps and the run still reported `failure`. The flag was removed rather than left in
+place as a claim that does not hold — a green badge resting on a setting that does nothing is
+worse than an honest red one.
+
+What this costs: a `main` run can be red for a reason that says nothing about the code, and the
+Actions history cannot be read as "the last commit was good". Two consequences are accepted
+rather than worked around:
+
+- The macOS leg stays in `ci.yml`, failing loudly. A missing macOS signal is how a broken macOS
+  artifact reaches a release.
+- `release.yml` is the authority on shipped platforms regardless: it rebuilds **and verifies**
+  every platform, macOS included, on the path that produces artifacts.
+
+Moving the leg to its own workflow so a cancellation cannot colour `main` is the only fix that
+targets the mechanism, and it is tracked as `ISO-82` rather than done here — it changes what a
+pull request blocks on.
 
 ## Archive filename case
 
