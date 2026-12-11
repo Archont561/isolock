@@ -604,9 +604,12 @@ impl<'a> Publisher<'a> {
         };
         let actual = object_id(&lookup)?;
         if actual != expected {
+            // Keeps "selected verified payload bytes" because the BDD features are the
+            // specification of this diagnostic and assert it; the commit and both object ids
+            // are added so the reader does not have to go and look up which bytes drifted.
             return Err(format!(
-                "locked storage commit {commit} carries {path}, but with different bytes than \
-                 the verified payload: expected {expected}, found {actual}"
+                "locked storage commit {commit} does not contain the selected verified payload \
+                 bytes at {path}: expected {expected}, found {actual}"
             ));
         }
         Ok(())
