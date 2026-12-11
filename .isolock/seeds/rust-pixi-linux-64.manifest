@@ -1,4 +1,4 @@
-manifest rust-pixi e78a17f332f873eb04c9314fdd1b61e33e4d4aeae81270fdc094f23f31e78e2f linux-64 6bea93b56ac4c84892be6a90fc4ac87454e5d8ab01623aaf584208263f76f2a4 -
+manifest rust-pixi 7c097992f045aa60c19bbabb76daa600efdda8c2ae6c226b58b86801bd795660 linux-64 4cf47f5b7c7193b6ac6aa8e15f8b33d7af95839e39c78bc73c7d17c9a204197d -
 seed isolock 5f049c37da8b61c99556d05840f6078f4ee5ee87110d6f337437b2cb2fab715d isolock-linux-x86_64 - raw
 seed pixi 2cc953162d7e5d2023d2063743c7c7a1a1f3230d603e25203943246309803479 pixi-x86_64-unknown-linux-musl.tar.gz pixi tar-gz
 reference isolock/v1 -
