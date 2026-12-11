@@ -123,6 +123,24 @@ before any payload, so a consumer cannot restore this release.
 The `v0.2.1` row was run from that tag's own tree with the real remote configured, not from
 `main` — see AC-4 for why that distinction is the whole point.
 
+### AC-1 is decided, not repaired
+
+The criterion offers two routes: restore the release, or withdraw the tag and re-cut it against a
+generation that carries its plan. Neither is taken for `v0.2.1` itself.
+
+Withdrawing a tag that consumers may already reference costs more than the break it repairs: a
+pinned `v0.2.1` in somebody's `Cargo.toml` or a CI cache either stops resolving or resolves to
+different bytes, and the release was announced. Re-cutting the tag on a generation that carries
+`e78a17f3…` means publishing a plan locked against a seed the tag does not pin, which is a
+different release wearing the same version number.
+
+The defect is instead prevented from recurring: `ISO-80` made a release publish its own seed as
+the last step of `publish-github`, and AC-2's gate fails a release whose plan the generation does
+not carry. A `v0.2.2` cut from this tree cannot reach a consumer in `v0.2.1`'s state.
+
+Left open deliberately: repairing the published tag is a maintainer decision with a consumer
+cost, not an engineering one, and it is recorded here rather than silently skipped.
+
 ### What AC-2 does not do
 
 It makes the failure visible; it does not make a release *write* its generation. A `v0.2.2` cut

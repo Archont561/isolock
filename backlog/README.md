@@ -51,13 +51,12 @@ backlog/
 | **m-11** | The Restore Loop Closes | `ISO-46` through `ISO-50` | Complete |
 | **m-13** | The Loop an Operator Can Actually Walk | `ISO-58` through `ISO-60`, `ISO-65` | Done |
 | **m-14** | Field Reports Against 0.2.0 | `ISO-69` through `ISO-74` | Complete |
-| **m-15** | Provision the Toolset from the Generation | `ISO-66` through `ISO-68b`, `ISO-75` through `ISO-79` | Complete |
+| **m-15** | Provision the Toolset from the Generation | `ISO-66` through `ISO-68b`, `ISO-75` through `ISO-80` | Complete |
 
-Open work, both unmilestoned because neither belongs to a scoped milestone:
+Open work, all unmilestoned because none belongs to a scoped milestone:
 
 | Task | Title | Why it is open |
 | :--- | :--- | :--- |
-| `ISO-80` | Make a release publish its own seed to the storage generation | A release produces a digest that is correct, published, and undeliverable until the ingestion dispatch is run by hand |
 | `ISO-81` | Make a release runnable against the tree it builds | A tag-scoped run executes the dispatched ref's workflow against the tag's tree; tags before `89f7df0` cannot be re-run at all |
 | `ISO-82` | Move the macOS smoke leg out of the CI run | A cancelled job fails its whole run and `continue-on-error` does not prevent it, so `main` can be red for a queue event |
 | `ISO-83` | Make a profile's configuration derivable instead of hand-written | 18 of 40 config lines are defaulted, unread, or copyable from the generation; one documented default cannot be reached |

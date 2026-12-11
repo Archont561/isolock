@@ -12,6 +12,7 @@
     "quality",
     "architecture",
     "architecture-layers",
-    "loop-evidence"
+    "loop-evidence",
+    "release-publication-order"
   ]
 }
