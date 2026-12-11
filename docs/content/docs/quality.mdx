@@ -99,8 +99,8 @@ enforce that boundary.
 - **Command implementations.** Everything else lives in `tools/*.py` behind the
   `pixi run tools` task: `quality` (format, lint, supply chain), `test` (nextest, BDD,
   coverage, profile materialization), `release` (packaging, verification, prefix.dev
-  publication), `sandbox` (developer sandbox publishing), `airlock` (plan guard and
-  reviewed ingestion), and `docs` (documentation build and Pages availability).
+  publication), `airlock` (plan guard and reviewed ingestion), `ci` (workflow gates and
+  profile provisioning), and `docs` (documentation build and Pages availability).
   `tools/run` is the portable POSIX entry point used on runners that do not restore the
   pixi sandbox, including native Windows and macOS release builds.
 
