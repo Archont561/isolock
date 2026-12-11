@@ -80,7 +80,7 @@ it and `ISO-42`, `ISO-43` closed the reopening; `ISO-44` and `ISO-45` followed.
 **Earlier:** [M9](milestones/m-9%20-%20m9-%E2%80%94-adoption-ergonomics-and-remaining-git-dependency-gaps.md)
 ranks correctness before ergonomics: transitive git dependencies (`ISO-30`), an actionable
 tag/branch rejection (`ISO-31`), sentinel-digest validation (`ISO-32`), and profile-aware
-`exec` (`ISO-33`) all precede the scaffolding that open issue #30 requested (`ISO-34`,
+`exec` (`ISO-33`) all precede the scaffolding that issue #30 requested (`ISO-34`,
 `ISO-35`). Scaffolding is last because a generator built before its workflow runs would
 template a shape that does not work.
 

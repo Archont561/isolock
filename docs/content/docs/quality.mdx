@@ -108,6 +108,22 @@ Coverage, acceptance, and ingestion acceptance tests assert the same contract: t
 the committed workflow YAML, require the `tools` delegation, and then execute the identical
 `tools/cli.py` entry point locally.
 
+### The macOS smoke leg is advisory
+
+`ci.yml` marks the `macos-arm64` native smoke leg `continue-on-error`. macOS arm64 is the
+scarcest runner Actions offers, and when the queue is long the job is killed at fifteen
+minutes having started **no steps at all** — `steps=0`, cancelled at exactly 15m02s, while
+its successful runs finish in one to four minutes. A leg that never received a runner is not
+a verdict on the code, so it does not fail the run.
+
+The cost is that `continue-on-error` is per job, not per conclusion: once this is set, a
+macOS leg that runs and genuinely breaks also stops failing the run. It still shows red on
+the leg itself, and this is why the guarantee does not move — `release.yml` rebuilds and
+verifies every shipped platform on the path that actually produces artifacts, so nothing
+ships unverified because of a green `CI` run. Accepting this trade needs the release path to
+stay the authority on shipped platforms; if `release.yml` ever stops rebuilding macOS, this
+exemption becomes a way to ship a broken platform and must be withdrawn.
+
 ## Archive filename case
 
 Registry artifact names and URLs are locked, byte-exact values, not case-insensitive

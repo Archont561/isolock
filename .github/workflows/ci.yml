@@ -121,6 +121,8 @@ jobs:
     if: needs.native-smoke-scope.outputs.required == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 35
+    # Nothing may follow `continue-on-error`, so the cost it accepts is recorded at `advisory`.
+    continue-on-error: ${{ matrix.advisory || false }}
     strategy:
       fail-fast: false
       matrix:
@@ -133,6 +135,8 @@ jobs:
             platform: macos-arm64
             target: aarch64-apple-darwin
             binary: isolock
+            # Advisory: a leg cancelled before its first step is not a verdict on the code.
+            advisory: true
           - os: windows-latest
             platform: windows-x86_64
             target: x86_64-pc-windows-msvc
