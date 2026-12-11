@@ -29,6 +29,7 @@ obvious from the configuration alone, so they are recorded here:
 | `rumdl` | yes, via `tools quality prose` | scoped by `.rumdl.toml`, which excludes `.agents/` |
 | `lychee` | yes, via `tools quality links`, offline | external hosts unreachable in CI, so only local links resolve |
 | `cargo deny check advisories` | weekly, `advisories.yml` | needs a RustSec database; see below |
+| native release smoke | yes, `native-smoke.yml` | separate workflow so a runner queue cannot colour `CI`; see below |
 | `cargo-audit` | **no** | declared but unreferenced; `cargo deny` covers the same database from `deny.toml` |
 | `vale` | **no** | exits 0 on warnings, so it cannot block; see below |
 
@@ -99,8 +100,9 @@ enforce that boundary.
 - **Command implementations.** Everything else lives in `tools/*.py` behind the
   `pixi run tools` task: `quality` (format, lint, supply chain), `test` (nextest, BDD,
   coverage, profile materialization), `release` (packaging, verification, prefix.dev
-  publication), `airlock` (plan guard and reviewed ingestion), `ci` (workflow gates and
-  profile provisioning), and `docs` (documentation build and Pages availability).
+  publication), `airlock` (plan guard and reviewed ingestion), `ci` (workflow gates,
+  profile provisioning, and workflow log notes), and `docs` (documentation build and Pages
+  availability).
   `tools/run` is the portable POSIX entry point used on runners that do not restore the
   pixi sandbox, including native Windows and macOS release builds.
 
@@ -108,33 +110,36 @@ Coverage, acceptance, and ingestion acceptance tests assert the same contract: t
 the committed workflow YAML, require the `tools` delegation, and then execute the identical
 `tools/cli.py` entry point locally.
 
-### A cancelled macOS leg fails the run, and that is not fixable here
+### The native smoke runs in its own workflow
 
-macOS arm64 is the scarcest runner Actions offers. When the queue is long the native smoke leg
-is killed at fifteen minutes having started **no steps at all** — `steps=0`, cancelled at
-15m02s, against successful runs of one to four minutes — and GitHub records the whole run as
-`failure` even though every other job passed.
+macOS arm64 is the scarcest runner Actions offers, and it is occasionally never allocated: the
+job waits fifteen minutes, is cancelled having executed **no steps** (`steps=0`), and GitHub
+records the whole run as `failure` although every other job passed. Observed three times in a
+hundred runs, and once on the `v0.2.0` tag release.
 
-`continue-on-error` on that job does **not** prevent it, although it looks like it should. The
-flag governs a job whose *steps* fail; a job cancelled while waiting for a runner never runs a
-step, and the run's conclusion is then taken from the cancellation rather than derived from
-step outcomes. Measured on 2026-12-11: with the flag in place the leg was cancelled at 15m08s
-with zero steps and the run still reported `failure`. The flag was removed rather than left in
-place as a claim that does not hold — a green badge resting on a setting that does nothing is
-worse than an honest red one.
+`continue-on-error` does **not** absorb this, although it looks like it should. Measured on
+2026-12-11 with the flag set: the leg was cancelled at 15m08s with zero steps and the run still
+concluded `failure`. The flag governs a job whose *steps* fail; a job cancelled while queued
+never runs a step, so the run's conclusion comes from the cancellation itself.
 
-What this costs: a `main` run can be red for a reason that says nothing about the code, and the
-Actions history cannot be read as "the last commit was good". Two consequences are accepted
-rather than worked around:
+So the native smoke — the smoke scope decision, and the Linux, macOS, and Windows release
+artifact legs — lives in `native-smoke.yml` rather than in `ci.yml`. A runner-queue event then
+colours a run about *platforms* instead of a run that gates a merge.
 
-- The macOS leg stays in `ci.yml`, failing loudly. A missing macOS signal is how a broken macOS
-  artifact reaches a release.
-- `release.yml` is the authority on shipped platforms regardless: it rebuilds **and verifies**
-  every platform, macOS included, on the path that produces artifacts.
+What this changes and what it does not:
 
-Moving the leg to its own workflow so a cancellation cannot colour `main` is the only fix that
-targets the mechanism, and it is tracked as `ISO-82` rather than done here — it changes what a
-pull request blocks on.
+- `ci.yml` answers "are the Linux-gated parts of this tree sound", and that is what a pull
+  request is judged by.
+- `native-smoke.yml` still runs on every pull request and every push to `main`, and its legs
+  still **fail** on a real build or smoke failure. Nothing here tolerates a broken artifact —
+  a missing macOS signal is how a broken macOS artifact reaches a release.
+- `release.yml` remains the authority on shipped platforms: it rebuilds and verifies every one.
+- `ci.yml` keeps a small `native-smoke-elsewhere` job so the smoke's absence from it is stated
+  rather than silent. That job prints one line and asserts nothing.
+
+Whether the native smoke should be a *required* check is a configuration decision outside the
+repository, recorded in `ISO-82`; this change makes the question askable by removing the
+runner queue from the answer.
 
 ## Archive filename case
 

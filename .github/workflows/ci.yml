@@ -95,59 +95,11 @@ jobs:
       - name: Exercise real-CLI registry and cold-storage journeys
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools test acceptance
 
-  native-smoke-scope:
-    name: Decide native smoke scope
+  native-smoke-elsewhere:
+    name: Native smoke runs in its own workflow
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      required: ${{ steps.scope.outputs.required }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-        with:
-          fetch-depth: 0
-      - name: Decide whether the native smoke has anything new to prove
-        id: scope
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: sh tools/run ci smoke-scope
-
-  release-artifact-smoke:
-    name: Release artifact smoke / ${{ matrix.platform }}
-    needs: native-smoke-scope
-    # A macOS arm64 runner is the scarcest host Actions offers, and every pull request asked for one.
-    if: needs.native-smoke-scope.outputs.required == 'true'
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 35
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            platform: linux-x86_64
-            target: x86_64-unknown-linux-gnu
-            binary: isolock
-          - os: macos-latest
-            platform: macos-arm64
-            target: aarch64-apple-darwin
-            binary: isolock
-          - os: windows-latest
-            platform: windows-x86_64
-            target: x86_64-pc-windows-msvc
-            binary: isolock.exe
-    steps:
-      - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-      - name: Set up Rust
-        uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
-        with:
-          toolchain: stable
-          targets: ${{ matrix.target }}
-      - name: Build native release binary
-        shell: bash
-        run: sh tools/run release build-binary --target ${{ matrix.target }}
-      - name: Package, checksum, extract, and smoke-test the binary
-        shell: bash
-        run: sh tools/run release host-smoke --platform ${{ matrix.platform }} --target ${{ matrix.target }} --binary ${{ matrix.binary }}
+      # A cancelled job fails its run even under continue-on-error, so the smoke moved out.
+      - name: Say where the native smoke went, so its absence here is not silent
+        run: sh tools/run ci note "the native release smoke moved to native-smoke.yml"
