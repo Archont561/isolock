@@ -1,0 +1,19 @@
+{
+  "schema-version": 1,
+  "artifacts": [
+    {
+      "registry": "generic",
+      "name": "isolock",
+      "version": "0.2.1",
+      "sha256": "5f049c37da8b61c99556d05840f6078f4ee5ee87110d6f337437b2cb2fab715d",
+      "filename": "isolock-linux-x86_64",
+      "source": "https://github.com/Archont561/isolock/releases/download/v0.2.1/isolock-linux-x86_64",
+      "metadata": {
+        "filename": null,
+        "subdir": null,
+        "registry_metadata": null,
+        "requires_python": null
+      }
+    }
+  ]
+}
