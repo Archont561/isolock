@@ -192,6 +192,37 @@ condition from `ISO-66` that this task was created to unblock.
 the cache holds extracted packages or only archives. AC-6 should be read against the 2.1 GB
 figure for a cold runner.
 
+### v0.2.1 published on 2026-12-11; AC-1 and AC-2 need a re-pin
+
+The release the blocker note asked for now exists:
+
+- **GitHub Release `v0.2.1`**, published at `00:21:07Z`, carrying `isolock-linux-x86_64`,
+  `isolock-linux-x86_64.tar.gz`, the macOS and Windows counterparts, three `.conda` packages,
+  and `SHA256SUMS`.
+- **Conda packages pushed to prefix.dev** (`archont561/archont561`) — the publish job succeeded.
+- The first attempt failed for the reason `ISO-66` already recorded: `Verify standalone artifact /
+  macos-arm64` sat 15 minutes with `runner_name: ""` and no steps, was cancelled, and that
+  skipped publication. `gh run rerun --failed` passed, and every job including both publish jobs
+  then went green.
+
+**What is still needed for AC-1 and AC-2** is the re-pin, and it cannot be done from here. The
+seed digest is not knowable from inside this environment: `release-assets.githubusercontent.com`
+is unreachable, so neither `gh release download` nor the release asset API returns
+`isolock-linux-x86_64` or `SHA256SUMS`, and the job logs that printed the checksum do not survive
+in the API either. The digest must come from one of:
+
+- `SHA256SUMS` on the release page, or
+- `sha256sum isolock-linux-x86_64` after downloading it where the internet works, or
+- the `Checksum`/`stage-binaries` step of run `48674961254`.
+
+The re-pin then touches three places that must agree, and `isolock seed-pins` exists to keep them
+in step: `isolock.toml`'s `seeds.isolock` (currently `0.2.0`, digest `69b19a3a…`), the plan's seed
+artifact, and `.isolock/seeds/rust-pixi-linux-64.manifest`. Guessing the digest is not an option:
+the seed manifest verifies it before any blob is read, so a wrong value fails closed at the first
+byte and manufactures a failure that looks like a corrupt download.
+
+AC-1 and AC-2 stay open, and they are now blocked on a *value*, not on a decision or on code.
+
 ### AC-1 and AC-2: blocked on a release, not on code
 
 `sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --offline` is the single
