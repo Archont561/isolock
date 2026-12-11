@@ -136,6 +136,13 @@ jobs:
         shell: bash
         run: sh tools/run release stage-binaries --platform ${{ matrix.platform }} --binary ${{ matrix.binary_name }} --archive-name ${{ matrix.archive_name }} --target ${{ matrix.seed_target || matrix.target }}
 
+      # The seed pin is derived here, where the digest is of bytes this run built, rather
+      # than transcribed off the release page afterwards. Only Linux-64 is a profile seed.
+      - name: Emit the seed pin block
+        if: matrix.platform == 'linux-x86_64'
+        shell: bash
+        run: sh tools/run release seed-pins --platform ${{ matrix.platform }} --write
+
       - name: Build Conda package
         shell: bash
         run: sh tools/run release build-conda --platform ${{ matrix.conda_arch }}
@@ -211,6 +218,8 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ inputs.tag || github.ref }}
+          # The seed-pin check compares against published tags, so the tags must be here.
+          fetch-depth: 0
       - name: Setup Pixi
         uses: prefix-dev/setup-pixi@ad1da6449d9e506fd127fd67ab2d054a769f6a94 # v0.11.2
         with:
@@ -230,6 +239,13 @@ jobs:
       - name: Verify package checksums, archive integrity, and assemble unique assets
         shell: bash
         run: sh tools/run release assemble-candidate
+
+      # The seed pin must name the newest published release. It cannot name *this* one -- this
+      # run is still building it -- so the check compares against tags, which the `fetch-depth`
+      # on this job's checkout supplies, rather than against the workspace version.
+      - name: Check the seed pin names the newest published release
+        shell: bash
+        run: sh tools/run release check-seed-pin
       - name: Upload verified release candidate (no publication)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

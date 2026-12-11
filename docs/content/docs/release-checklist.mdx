@@ -52,6 +52,10 @@ candidate.
   must have every approval field filled by a maintainer, not left `pending`. A GO recorded
   while the review is still `proposed` does not count, because it asserts a claim set nobody
   approved.
+- [ ] The seed pin in `isolock.toml` names the newest **published** release, and
+  `sh tools/run release check-seed-pin` exits zero on the candidate. It cannot name the version
+  being tagged, because that artifact does not exist yet; the check excludes the tag under build
+  for exactly that reason.
 - [ ] A maintainer records an explicit GO/NO-GO decision, date, candidate SHA, and links to
   the CI and non-publishing release workflow runs below.
 
@@ -172,6 +176,37 @@ tags, no consumer could have resolved a different artifact.
 
 `v0.1.0` now resolves to `dcdf545fffe3cad877083c71d4a2ff75758a9b98`. Because
 `--skip-existing` is set, re-running the upload after a partial failure is safe.
+
+## Re-pinning the seed
+
+The profiles in `isolock.toml` pin the `isolock` binary this project releases, so every profile
+gate restores and executes that seed. The pin therefore has to move with each release, and it
+cannot move *during* the release: the digest of an artifact is only known once the run has built
+it, and a tag cannot pin the release it is still publishing.
+
+Do it immediately after publication, from the release run:
+
+1. Open the `Build (linux-x86_64)` job and find the **Emit the seed pin block** step. It prints
+   the finished `[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]` block, derived from
+   `sha256sum` of the binary that run staged. The same block is in the job summary.
+2. Replace the existing block in `isolock.toml` with it. Do not retype the digest.
+3. Re-lock the plan (`isolock plan --profile rust-pixi --platform linux-64`), regenerate the seed
+   manifest (`isolock seed-manifest`), and commit both with the config change. The three must
+   agree, or the next `isolock sync --locked` refuses with a specification change.
+4. Run `sh tools/run release check-seed-pin` and confirm it passes.
+
+The step exists because the previous procedure was manual transcription from a release page, and
+it silently failed for a whole release: `v0.2.1` published while the pin still named `0.2.0`, so
+the profile gates were testing the older binary. Nothing compared the two. `check-seed-pin` now
+does, in the release run and anywhere else it is invoked.
+
+### If the digest cannot be reached
+
+Release assets and Actions artifacts can both be unreachable from an automation environment.
+When that happens the pin cannot be derived, and it is better to leave the pin visibly stale and
+say so than to guess: the seed manifest verifies the digest before reading any byte, so a wrong
+value fails closed as a corrupt download. Record the situation in the task that owns the re-pin
+and derive the block from the release run's job log, which carries no network dependency.
 
 ## Post-release verification
 
