@@ -34,7 +34,7 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: Restore reviewed developer tooling
-        run: bash scripts/restore.sh
+        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
       - name: Check formatting, lint, and supply chain
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools quality all
       - name: Run unit, BDD, property, and CLI/storage acceptance
@@ -57,7 +57,7 @@ jobs:
         with:
           ref: ${{ inputs.tag || github.ref }}
       - name: Restore reviewed developer tooling
-        run: bash scripts/restore.sh
+        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
       - name: Exercise the selected offline locked-profile journey
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools test profile-materialize
 

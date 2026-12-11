@@ -20,22 +20,22 @@ input.
 
 ## Set up the developer environment
 
-The toolchain is a locked sandbox, not a set of globally installed tools. Restoring it
-publishes `pixi` and the pinned toolchain into the checkout:
+The toolchain is a locked profile, not a set of globally installed tools. One command
+provisions it from the published storage generation, and assumes no tool this repository has
+not published:
 
 ```sh
-sh scripts/restore.sh
-export PATH="$HOME/.local/bin:$PATH"
+sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
 ```
 
-Run the export in each shell, or reopen your shell. After that, every command in this
-guide goes through `pixi`:
+That writes `.pixi/tools/linux-64/pixi` and `.pixi/envs/default` into the checkout. Every
+command in this guide then goes through `pixi`:
 
 ```sh
 pixi run --as-is --offline tools quality all
 ```
 
-If `pixi` is missing, fails, or the checkout looks unprovisioned, run `sh scripts/restore.sh`
+If `pixi` is missing, fails, or the checkout looks unprovisioned, run the bootstrap command
 again. That is the documented fallback, and it is the only supported way to get the
 toolchain. Do not install gates globally instead; a mismatched tool version produces
 failures CI does not reproduce.
@@ -135,7 +135,7 @@ dependency.
 ### Wire workflows declaratively
 
 Every `run:` step in `.github/workflows/` is a single line that delegates to `tools/` through
-the `pixi run tools` task, a pixi task, or `scripts/restore.sh`. Put multi-line logic in
+the `pixi run tools` task, a pixi task, or `.isolock/bootstrap.sh`. Put multi-line logic in
 `tools/*.py` instead of in a workflow. `actionlint` enforces the workflow shape, and
 `alint` enforces the repository policy.
 

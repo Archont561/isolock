@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Restore reviewed developer tooling from CAS
-        run: bash scripts/restore.sh
+        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
 
       - name: Check for Isolock Storage Ref
         id: airlock-storage
@@ -101,7 +101,7 @@ jobs:
           fetch-depth: 0
 
       - name: Restore reviewed developer tooling from CAS
-        run: bash scripts/restore.sh
+        run: sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
 
       - name: Configure Git Author
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools airlock git-author
