@@ -139,6 +139,16 @@ def _profile_root() -> Path | None:
     return None
 
 
+def note(args: argparse.Namespace) -> None:
+    """Print a workflow's own note, so the workflow does not inline shell.
+
+    A `run:` step may only delegate: `.alint` refuses anything else, and rightly, because
+    logic in YAML is logic nobody tests. This exists for the one thing a step sometimes has
+    to say -- that work it used to do now lives elsewhere -- without opening that door.
+    """
+    log(args.message)
+
+
 def register(groups: argparse._SubParsersAction) -> None:
     """Attach the CI gating commands to the root parser."""
     group = groups.add_parser("ci", help="Workflow gating decisions.")
@@ -149,3 +159,6 @@ def register(groups: argparse._SubParsersAction) -> None:
     commands.add_parser(
         "restore", help="Provision the reviewed profile for the following workflow steps."
     ).set_defaults(handler=restore)
+    noter = commands.add_parser("note", help="Print a note into the workflow log.")
+    noter.add_argument("message", help="The line to print.")
+    noter.set_defaults(handler=note)
