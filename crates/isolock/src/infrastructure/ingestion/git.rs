@@ -1049,11 +1049,19 @@ mod lookup_tests {
     fn a_missing_payload_names_the_commit_and_the_path() {
         let processes = FakeProcesses::new().failing_because(128, "fatal: invalid object name");
         let commit = "a".repeat(40);
-        let path = format!("cas/tools/sha256/{}/{}/{}", "b".repeat(2), "c".repeat(2), "b".repeat(32));
+        let path = format!(
+            "cas/tools/sha256/{}/{}/{}",
+            "b".repeat(2),
+            "c".repeat(2),
+            "b".repeat(32)
+        );
         let error = publisher(&processes)
             .verify_object(&commit, &path, &"d".repeat(40))
             .expect_err("a missing path is an error");
-        assert!(error.contains(&commit), "the pinned commit is named: {error}");
+        assert!(
+            error.contains(&commit),
+            "the pinned commit is named: {error}"
+        );
         assert!(error.contains(&path), "the missing path is named: {error}");
         assert!(
             error.contains("re-lock"),
