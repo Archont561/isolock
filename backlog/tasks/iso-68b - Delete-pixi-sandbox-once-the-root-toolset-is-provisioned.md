@@ -1,7 +1,7 @@
 ---
 id: ISO-68b
 title: Delete pixi-sandbox once the root toolset is provisioned
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23 18:00'
 labels: []
@@ -35,7 +35,7 @@ records those branches holding the extracted `pixi` seed binary at 74 MB.
 - [x] #2 `pixi-sandbox.yml`, `pixi-sandbox.toml`, and the `fetch-binary`/`publish` commands in `tools/_sandbox.py` are deleted.
 - [x] #3 `.alint.yml` names `scripts/restore.sh` explicitly in its `schema-github-workflow-run-steps` rule; that rule is updated in the same change, and no workflow run step references a deleted script.
 - [x] #4 The `.pixi-sandbox/vendor` dependency recorded by `ISO-44` is stated as resolved or re-scoped, since that task accepted the coupling on the basis that the branch-based vendor source exists.
-- [ ] #5 A release rehearsal dispatch passes end to end after removal.
+- [x] #5 A release rehearsal dispatch passes end to end after removal.
 - [x] #6 No `sandbox/*` branch is required by any workflow, script, or gate that remains.
 <!-- SECTION:ACCEPTANCE:END -->
 
@@ -88,14 +88,25 @@ in the same change. The schema now admits `sh tools/run …` and a pixi task onl
 compiled and run against every `run:` step in the tree (0 violations) with a negative control
 confirming the deleted script is refused.
 
-### AC-5 is open on purpose
+### AC-5: rehearsed on main, 2026-11-23
 
-`release.yml`'s restore step is the one thing the CI on this branch does not exercise — the
-release workflow is dispatched against a ref, but a rehearsal here would rehearse a workflow
-that the merge has not yet put on `main`, and its result would not describe what ships.
+Dispatched on `main` at `69db2fa` with `publish=false`, run
+[48777365372](https://github.com/Archont561/isolock/actions/runs/48777365372): all ten jobs
+succeeded and both publication jobs were skipped.
 
-So this task stays `In Progress` until a `publish=false` dispatch on `main` completes after the
-merge. Everything else is met and verified; this criterion is deliberately not claimed early.
+```text
+success  Required release acceptance
+success  Required release profile rust-pixi / linux-64
+success  Required release profile rust-standalone / linux-64
+success  Build (linux-x86_64) · macos-arm64 · windows-x86_64
+success  Verify standalone artifact / linux-x86_64 · macos-arm64 · windows-x86_64
+success  Verify Conda packages and assemble release candidate
+skipped  Publish Conda Packages to prefix.dev
+skipped  Publish GitHub Release
+```
+
+That is the release workflow's own restore step exercising `sh tools/run ci restore` on a
+runner, which is the one path CI's pull-request jobs cannot cover.
 
 **The rules file is a real dependency.** `.alint.yml` enforces that workflow run steps are only
 `tools`, a pixi task, or `scripts/restore.sh`. Removing the script without updating the rule
