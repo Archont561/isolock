@@ -256,6 +256,99 @@ version = "0.86.0"
             self.assertEqual(_release.seed_pin_versions(config), {})
 
 
+class SeedDeliveryTests(unittest.TestCase):
+    """A pin names a *delivery*: the storage branch, not the release the source URL names.
+
+    `bootstrap.sh --remote` fetches `refs/heads/<reference>` and reads the blob from that
+    commit. It never consults the release. A digest can therefore be correct, match a real
+    published artifact, and still be undeliverable -- and re-pinning to it breaks the gates
+    with an error that reads like a corrupt download.
+    """
+
+    CONFIG = """
+[storage]
+reference = "isolock/v1"
+
+[profiles.p.platform-tools.linux-64.seeds.isolock]
+version = "0.2.1"
+platform = "linux-64"
+digest = "{digest}"
+filename = "isolock-linux-x86_64"
+source = "https://example.test/isolock-linux-x86_64"
+format = "raw"
+"""
+
+    def test_the_reference_is_read_from_configuration(self) -> None:
+        # Hardcoding `isolock/v1` would silently address the wrong branch on any project
+        # that names its generation differently.
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text(self.CONFIG.format(digest="a" * 64), encoding="utf-8")
+            self.assertEqual(_release.storage_reference(config), "isolock/v1")
+
+    def test_the_digest_is_read_beside_its_own_version(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text(self.CONFIG.format(digest="b" * 64), encoding="utf-8")
+            self.assertEqual(_release.seed_digests(config), {"p/linux-64": "b" * 64})
+
+    def test_an_undelivered_digest_fails_and_names_the_generation(self) -> None:
+        # The trap: this is the exact state a release produces on its own, because release.yml
+        # never publishes to the storage branch. Publishing is a separate dispatch.
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text(self.CONFIG.format(digest="c" * 64), encoding="utf-8")
+            with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
+                with mock.patch.object(_release, "_object_present", return_value=False):
+                    with mock.patch.object(_release, "capture", return_value="deadbeef" * 5):
+                        with self.assertRaises(SystemExit) as raised:
+                            _release.check_seed_published(
+                                _release.argparse.Namespace(fetch=False)
+                            )
+        self.assertIn("isolock/v1", str(raised.exception))
+
+    def test_either_cas_layout_counts_as_delivered(self) -> None:
+        # A seed is a tool (`cas/tools/`); a generation published before that split keeps the
+        # blob under `cas/`. Both deliver the bytes, and refusing one would block a valid pin.
+        for present in (0, 1):
+            with tempfile.TemporaryDirectory() as scratch:
+                config = Path(scratch) / "isolock.toml"
+                config.write_text(self.CONFIG.format(digest="d" * 64), encoding="utf-8")
+                checks = []
+
+                def only(index):
+                    def probe(commit: str, path: str) -> bool:
+                        checks.append(path)
+                        return len(checks) - 1 == index
+
+                    return probe
+
+                with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
+                    with mock.patch.object(_release, "_object_present", only(present)):
+                        with mock.patch.object(_release, "capture", return_value="deadbeef" * 5):
+                            with mock.patch.object(_release, "log") as logged:
+                                _release.check_seed_published(
+                                    _release.argparse.Namespace(fetch=False)
+                                )
+                self.assertIn("delivered", logged.call_args_list[0].args[0])
+
+    def test_an_unfetched_generation_says_so_rather_than_claiming_delivery(self) -> None:
+        # Without a fetched reference there is nothing to inspect. Reporting success there
+        # would be a green tick for a check that never ran.
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text(self.CONFIG.format(digest="e" * 64), encoding="utf-8")
+            with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
+                with mock.patch.object(
+                    _release,
+                    "capture",
+                    side_effect=subprocess.CalledProcessError(1, "git"),
+                ):
+                    with mock.patch.object(_release, "log") as logged:
+                        _release.check_seed_published(_release.argparse.Namespace(fetch=False))
+        self.assertIn("--fetch", logged.call_args_list[0].args[0])
+
+
 class SeedPinEmissionTests(unittest.TestCase):
     """`release seed-pins` derives the block from the artifact the run staged."""
 
