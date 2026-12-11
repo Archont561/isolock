@@ -49,8 +49,8 @@ bootstrap remain available for existing airlock plans.
 ## Develop
 
 ```sh
-bash scripts/restore.sh  # restore the reviewed developer tooling/Cargo vendor sandbox
-export PATH="$HOME/.local/bin:$PATH"
+# Restore the reviewed tooling from the published storage generation; no host pixi needed.
+sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
 pixi run --as-is --offline tools test nextest
 pixi run --as-is --offline tools test bdd
 pixi run --as-is --offline tools quality all

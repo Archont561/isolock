@@ -93,7 +93,8 @@ task; multi-line shell or Python logic does not live in `.github/workflows/`. Tw
 enforce that boundary.
 
 - **Workflow steps.** `.alint/schemas/github-workflow-run-steps.schema.json` requires each
-  `run:` value to be one line matching a tools task, a pixi task, or `scripts/restore.sh`.
+  `run:` value to be one line matching a tools task, a pixi task, or the reviewed
+  `.isolock/bootstrap.sh` restore.
   Step-level logic is rejected even when it is a one-line `run: |` block.
 - **Command implementations.** Everything else lives in `tools/*.py` behind the
   `pixi run tools` task: `quality` (format, lint, supply chain), `test` (nextest, BDD,
@@ -217,11 +218,17 @@ platform. Connected acquisition tests replace the external downloader boundary w
 controlled executable; they do not contact registries. All normal tests remain offline,
 and the unchanged coverage gate still includes every workspace crate.
 
-The reviewed developer bundle is `developer-clifacet-0-10`. Run `bash scripts/restore.sh`
-to restore it, including the matching Cargo vendor source, before offline validation.
-This separate generation preserves the pre-upgrade sandbox for older checkouts. The
-publisher watches Cargo manifests and the lockfile as well as Pixi inputs; crate archives
-and generated vendor payloads stay on the sandbox transport branch, not the code branch.
+The reviewed profile is `rust-pixi`. One command restores it, including the matching Cargo
+vendor source, before offline validation:
+
+```sh
+sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
+```
+
+It reads the published storage generation rather than a packed `sandbox/*` branch, and it
+needs no host toolchain to start. The publisher watches Cargo manifests and the lockfile as
+well as Pixi inputs; crate archives and generated vendor payloads stay in the generation,
+not on the code branch.
 
 First-party packages inherit workspace keywords and the `development-tools::build-utils`
 category. Cargo's broad lint group remains an **audit-only** command:
@@ -246,8 +253,8 @@ existed and nothing read them.
 
 **The advisory check is not hermetic, unlike the rest of the gate.** Cargo downloads the
 RustSec database into `cargo-home/advisory-db` on first use. Nothing in this repository
-provisions that directory: not `scripts/restore.sh`, not the sandbox bundle, and not any
-workflow. With the database absent, `cargo deny check advisories` attempts to fetch it, and
+provisions that directory: not the reviewed bootstrap, not the storage generation, and not
+any workflow. With the database absent, `cargo deny check advisories` attempts to fetch it, and
 with no network it exits non-zero without producing an advisory report. A checkout restored
 hermetically therefore cannot run this check, while one that happens to have a database
 directory passes and proves nothing about its currency.
