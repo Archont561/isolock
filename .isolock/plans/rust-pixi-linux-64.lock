@@ -2,7 +2,7 @@
   "schema-version": 1,
   "profile": "rust-pixi",
   "platform": "linux-64",
-  "configuration-digest": "2353a6b407173f5d06359973cd62bcdf148d7ce68aa9db82fa3cd0408c954a82",
+  "configuration-digest": "ea5d1da27ed8e07a66180401502b68770bac2b02c68d3524d5b6a5317aaf4506",
   "specification": {
     "provider": "pixi",
     "platforms": [
@@ -51,7 +51,7 @@
     "kind": "git",
     "repository": "https://github.com/Archont561/isolock.git",
     "reference": "isolock/v1",
-    "commit": "196dabc93c24091e443700b0ca9505d39c301254"
+    "commit": "2dc8df6d1d610eae7f17e36f5f167abb2584b45c"
   },
   "inputs": {
     "Cargo.lock": "9750057033ff9f04d660be79292f3974da98b0b72c496e4b9552c698ec458767",
