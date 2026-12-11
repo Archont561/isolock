@@ -80,6 +80,19 @@ green rehearsal is what would have demonstrated otherwise.
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
+### Correction, 2026-12-11: two different failures, one observation
+
+The reproduction above used `gh workflow run --ref main -f tag=v0.2.0`, which runs *`main`'s*
+workflow against *`v0.2.0`'s* tree. That is a manual-dispatch artifact, and it is real, but it is
+not what a release run does: `v0.2.1`'s own `release.yml` calls `sh tools/run ci restore`, and
+`v0.2.1`'s `tools/_ci.py` has no `restore` — so a real re-run of that tag fails for the same
+reason, by a different route.
+
+A third failure was found while checking this, and it outranks both: `v0.2.1` cannot be restored
+by a consumer at all, because its seed manifest names a plan object the generation never held.
+See `ISO-84`. Until `v0.2.2`-shaped releases publish their plan, AC-1 here cannot be demonstrated
+— a rehearsal fails at the missing plan before it reaches anything this task controls.
+
 ### The three options, with their costs
 
 **A. Check out two refs.** Take the workflow definition from the default branch and the code from

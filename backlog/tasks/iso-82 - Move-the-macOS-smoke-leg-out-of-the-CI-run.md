@@ -63,13 +63,20 @@ neighbouring trap: a check that different refs disagree about.
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 A cancelled macOS job no longer changes the conclusion of the `main` CI run.
+- [x] #1 A cancelled macOS job no longer changes the conclusion of the `main` CI run.
+  Shipped in #147: `ci.yml` has no macOS job left (six jobs, all `ubuntu-latest`), and the
+  native smoke is in `native-smoke.yml`. On `main`, CI run `48850488030` failed on a coverage
+  step while the macOS leg was elsewhere entirely, and the smoke run `48850488384` concluded
+  on its own.
 - [ ] #2 A macOS job that runs and fails is still a failing check that a reviewer can see and
   that notifies, so removing the leg from the CI run does not remove the signal.
 - [ ] #3 What a pull request blocks on is decided and recorded: whether the macOS workflow is a
   required check, and what that means when its runner queue is slow.
-- [ ] #4 `quality.mdx` describes the arrangement that exists rather than the one that was
+- [x] #4 `quality.mdx` describes the arrangement that exists rather than the one that was
   attempted, and the `continue-on-error` claim is gone from the workflow and the docs.
+  `native-smoke.yml` has zero occurrences; `ci.yml`'s one is the comment recording that the
+  flag was tried and removed; `quality.mdx` states the measurement rather than claiming the
+  flag works.
 <!-- SECTION:ACCEPTANCE:END -->
 
 ## Notes
