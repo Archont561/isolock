@@ -61,7 +61,7 @@ can report success while the one object a consumer needs first is absent.
 <!-- SECTION:ACCEPTANCE:BEGIN -->
 - [ ] #1 The newest release can be restored by a cold consumer using the documented command, or
   the release is withdrawn and its tag re-cut against a generation that carries its plan.
-- [ ] #2 A gate fails a release whose seed manifest names a plan object absent from the
+- [x] #2 A gate fails a release whose seed manifest names a plan object absent from the
   generation, so this cannot be published as a success again.
 - [ ] #3 The relationship between `main`'s pin, a tag's pin, and the generation tip is stated in
   one place, so a reader can tell which ref is expected to restore and which is expected to
@@ -96,6 +96,38 @@ has no `restore`.
 So both failures are real, but they are different ones, and this task's is the one a consumer
 meets. `ISO-81` should not be closed until its AC-1 is checked against a `v0.2.2`-shaped tag that
 actually publishes its plan.
+
+### AC-2: the gate, and the measurement that it works
+
+`release check-plan-published` parses every committed `.isolock/seeds/*.manifest`, resolves the
+storage generation, and fails naming the owner and the pinned digest when the generation does not
+carry `plans/objects/<digest>.json`. It is wired into `verify-release-assets` immediately after
+`check-seed-published --fetch`.
+
+Deliberately measured on both sides, because a gate that only passes proves nothing:
+
+| Tree | Generation | Result |
+| --- | --- | --- |
+| `main` (`d5b1874`) | `ed287a4` | passes, naming `ed287a4` |
+| **`v0.2.1`** (`15762cd`) | `ed287a4` | **fails** on `rust-pixi/linux-64` pinning `e78a17f3…` |
+
+The second row is the shipped defect, reproduced by the gate that should have caught it. The
+failure message:
+
+```
+rust-pixi/linux-64 pins e78a17f332f873eb…, which ed287a4276d7 on isolock/v1 does not carry.
+Publish the profile plan to the storage generation before tagging: bootstrap.sh fetches the plan
+before any payload, so a consumer cannot restore this release.
+```
+
+The `v0.2.1` row was run from that tag's own tree with the real remote configured, not from
+`main` — see AC-4 for why that distinction is the whole point.
+
+### What AC-2 does not do
+
+It makes the failure visible; it does not make a release *write* its generation. A `v0.2.2` cut
+today would still fail this gate until the plan is published, which is the correct behaviour but
+also means the gate alone cannot make the next release restorable. That is `ISO-80`.
 
 ### Why the rest of the loop looked fine
 
