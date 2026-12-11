@@ -184,21 +184,35 @@ gate restores and executes that seed. The pin therefore has to move with each re
 cannot move *during* the release: the digest of an artifact is only known once the run has built
 it, and a tag cannot pin the release it is still publishing.
 
-Do it immediately after publication, from the release run:
+**The pin names a delivery, and the delivery is not the release.** `bootstrap.sh --remote` fetches
+`refs/heads/<storage reference>` and reads the seed blob out of that commit; the `source` URL in
+the pin records where the artifact is *available*, and the script never consults it. `release.yml`
+publishes artifacts to prefix.dev and to the GitHub Release, and does **not** push to the storage
+generation. So a release on its own produces a digest that is correct, matches a real published
+artifact, and is still undeliverable — and re-pinning to it fails the gates at `selected source
+object is missing`, which reads exactly like a corrupt download.
 
-1. Open the `Build (linux-x86_64)` job and find the **Emit the seed pin block** step. It prints
-   the finished `[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]` block, derived from
-   `sha256sum` of the binary that run staged. The same block is in the job summary.
-2. Replace the existing block in `isolock.toml` with it. Do not retype the digest.
-3. Re-lock the plan (`isolock plan --profile rust-pixi --platform linux-64`), regenerate the seed
-   manifest (`isolock seed-manifest`), and commit both with the config change. The three must
-   agree, or the next `isolock sync --locked` refuses with a specification change.
-4. Run `sh tools/run release check-seed-pin` and confirm it passes.
+Publish the seed to the storage generation first, then re-pin:
 
-The step exists because the previous procedure was manual transcription from a release page, and
-it silently failed for a whole release: `v0.2.1` published while the pin still named `0.2.0`, so
-the profile gates were testing the older binary. Nothing compared the two. `check-seed-pin` now
-does, in the release run and anywhere else it is invoked.
+1. Publish the new `isolock-linux-x86_64` to the generation as a `generic` record, through the
+   `Isolock Airlock Guard & Ingestion` dispatch. Do not re-pin before this step.
+2. Confirm delivery: `sh tools/run release check-seed-published --fetch` must pass. It compares
+   the pinned digest against the blobs the storage commit actually carries, under either
+   `cas/tools/` or the pre-split `cas/` layout.
+3. Take the finished block from the `Build (linux-x86_64)` job's **Emit the seed pin block** step,
+   or the same block in that job's summary. It is derived from `sha256sum` of the binary the run
+   staged; do not retype the digest.
+4. Replace the existing block in `isolock.toml` with it, re-lock the plan
+   (`isolock plan --profile rust-pixi --platform linux-64`), regenerate the seed manifest
+   (`isolock seed-manifest`), and commit all three together. They must agree, or the next
+   `isolock sync --locked` refuses with a specification change.
+5. Run `sh tools/run release check-seed-pin` and `check-seed-published --fetch`, and confirm both
+   pass.
+
+The derive step exists because the previous procedure was manual transcription from a release
+page, and it silently failed for a whole release: `v0.2.1` published while the pin still named
+`0.2.0`, so the profile gates were testing the older binary. Nothing compared the two.
+`check-seed-pin` now does, in the release run and anywhere else it is invoked.
 
 ### If the digest cannot be reached
 

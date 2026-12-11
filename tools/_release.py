@@ -182,6 +182,114 @@ def check_seed_pin(_: argparse.Namespace) -> None:
     log(f"seed pins are current: newest release is v{newest}")
 
 
+def _object_present(commit: str, path: str) -> bool:
+    """Report whether `commit` carries `path`, without printing git's own missing-object error."""
+    completed = subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}:{path}"],
+        cwd=str(REPO),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    return completed.returncode == 0
+
+
+def storage_reference(config: Path) -> str:
+    """Return the storage generation reference the project publishes to.
+
+    Read from `[storage] reference` rather than assumed, because the branch a project
+    publishes to is configuration, and a check that hardcoded it would silently address the
+    wrong branch on any project that named its generation differently.
+    """
+    try:
+        text = config.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read {config}: {error}")
+    in_storage = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_storage = stripped == "[storage]"
+            continue
+        if in_storage:
+            match = re.fullmatch(r'reference\s*=\s*"([^"]+)"', stripped)
+            if match:
+                return match.group(1)
+    fail(f"{config} declares no [storage] reference")
+
+
+def seed_digests(config: Path) -> dict[str, str]:
+    """Return `owner -> digest` for every `seeds.isolock` block, mirroring the version read."""
+    pins = seed_pin_versions(config)
+    try:
+        text = config.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read {config}: {error}")
+    digests: dict[str, str] = {}
+    pending: str | None = None
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("[") and stripped.endswith("]"):
+            table = [part.strip().strip('"') for part in stripped[1:-1].split(".")]
+            pending = _seed_owner(table)
+            continue
+        if pending is None:
+            continue
+        match = re.fullmatch(r'digest\s*=\s*"([0-9a-f]{64})"', stripped)
+        if match:
+            digests[pending] = match.group(1)
+            pending = None
+    return {owner: digest for owner, digest in digests.items() if owner in pins}
+
+
+def check_seed_published(args: argparse.Namespace) -> None:
+    """Fail when a pinned seed digest is not present in the published storage generation.
+
+    The pin names a *delivery*, and the delivery is the storage branch: `bootstrap.sh --remote`
+    fetches `refs/heads/<reference>` and reads the blob out of that commit. The GitHub Release
+    named by `source` is only the artifact's availability URL -- `bootstrap.sh` never consults it.
+
+    So a pin can carry a digest that is correct, matches a real published release, and still
+    cannot be delivered, because the seed was never pushed to the generation. Re-pinning to such
+    a digest does not upgrade the gates; it breaks them at `selected source object is missing`,
+    which reads exactly like a corrupt download. That trap is why this check exists.
+
+    The branch is fetched (`--depth=1`, into `FETCH_HEAD`) when `--fetch` is given, and read from
+    an existing `FETCH_HEAD` otherwise, so the common case spends no network.
+    """
+    config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
+    digests = seed_digests(config)
+    if not digests:
+        log("no seeds.isolock digest to check")
+        return
+    reference = storage_reference(config)
+    if args.fetch:
+        run(["git", "fetch", "--depth=1", "--no-tags", "origin", f"refs/heads/{reference}"])
+    try:
+        commit = capture(["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"]).strip()
+    except (OSError, subprocess.CalledProcessError):
+        log(f"no fetched {reference} to inspect; run with --fetch to check seed delivery")
+        return
+    missing = {}
+    for owner, digest in sorted(digests.items()):
+        # A seed is a tool, so it lives under `cas/tools/`; a generation published before the
+        # split keeps every blob under `cas/`. Either layout delivers the bytes.
+        blobs = [
+            f"cas/tools/sha256/{digest[:2]}/{digest[2:4]}/{digest}",
+            f"cas/sha256/{digest[:2]}/{digest[2:4]}/{digest}",
+        ]
+        if not any(_object_present(commit, blob) for blob in blobs):
+            missing[owner] = digest
+    if missing:
+        detail = ", ".join(f"{owner} pins {digest[:16]}…" for owner, digest in missing.items())
+        fail(
+            f"{detail}, which {commit[:12]} on {reference} does not carry. Publish the seed to the "
+            "storage generation before re-pinning: the pin names a delivery, and bootstrap.sh "
+            "reads the generation rather than the release."
+        )
+    log(f"seed pins are delivered by {commit[:12]} on {reference}")
+
+
 def tag_under_build() -> str:
     """Return the bare version of the tag this run is building, or an empty string.
 
@@ -618,6 +726,17 @@ def register(groups: argparse._SubParsersAction) -> None:
     commands.add_parser(
         "check-seed-pin", help="Require the seed pin to name the newest published release."
     ).set_defaults(handler=check_seed_pin)
+
+    published = commands.add_parser(
+        "check-seed-published",
+        help="Require the pinned seed digest to be present in the storage generation.",
+    )
+    published.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch the storage reference first instead of reading an existing FETCH_HEAD.",
+    )
+    published.set_defaults(handler=check_seed_published)
 
     conda = commands.add_parser("build-conda", help="Build the Conda package.")
     conda.add_argument("--platform", help="Target Conda subdir, for example linux-64.")
