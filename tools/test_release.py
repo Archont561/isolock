@@ -943,5 +943,201 @@ class ToolParityTests(unittest.TestCase):
         self.assertIn("argparse", source)
 
 
+class PinnedSeedReadsConfigTests(unittest.TestCase):
+    """`ISO-86`: the seed a release pins must read the configuration that release ships.
+
+    `v0.2.1` passes every other gate here and is still unusable. Its configuration declares
+    `published-environment`, the `0.2.0` seed it pins predates that field, and a consumer's
+    bootstrap stops in `config check` with a schema complaint about a file the operator did not
+    write. A tag can never pin itself (`decision-14`), so the skew is structural: every release
+    pins its predecessor and may have outgrown it.
+
+    Both halves are pinned below, because either alone can be fooled: a structural check that
+    never runs a binary cannot see a seed whose schema is older than the plan, and a binary
+    check cannot run where the released seed is not reachable.
+    """
+
+    CONFIG = """[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "ci"
+published-environment = "default"
+
+[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]
+version = "{version}"
+platform = "linux-64"
+digest = "{digest}"
+filename = "isolock-linux-x86_64"
+source = "https://example.test/isolock"
+format = "raw"
+"""
+
+    def tree(self, root: Path, *, version: str, plan_spec: dict, plan_digest: str) -> None:
+        """Build a minimal tree: a config pin, a manifest, and one plan object."""
+        (root / ".isolock" / "seeds").mkdir(parents=True)
+        (root / ".isolock" / "plans" / "objects").mkdir(parents=True)
+        (root / "isolock.toml").write_text(
+            self.CONFIG.format(version=version, digest="a" * 64), encoding="utf-8"
+        )
+        (root / ".isolock" / "seeds" / "rust-pixi-linux-64.manifest").write_text(
+            f"manifest rust-pixi {plan_digest} linux-64 {'b' * 64} -\n", encoding="utf-8"
+        )
+        (root / ".isolock" / "plans" / "objects" / f"{plan_digest}.json").write_text(
+            json.dumps({"profile": "rust-pixi", "platform": "linux-64", "specification": plan_spec}),
+            encoding="utf-8",
+        )
+
+    def test_the_declared_profile_keys_are_read(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "isolock.toml").write_text(
+                self.CONFIG.format(version="0.2.1", digest="a" * 64), encoding="utf-8"
+            )
+            keys = _release.configuration_keys(root / "isolock.toml")
+            self.assertIn("published-environment", keys)
+            self.assertNotIn("version", keys, "nested seed keys are not profile keys")
+
+    def test_a_plan_locked_before_a_field_existed_is_refused(self) -> None:
+        # The `v0.2.1` shape: the config declares published-environment, the plan a consumer
+        # fetches does not record it.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.tree(
+                root,
+                version="0.2.0",
+                plan_spec={"provider": "pixi", "platforms": ["linux-64"], "environment": "ci"},
+                plan_digest="c" * 64,
+            )
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                with self.assertRaises(SystemExit):
+                    _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
+
+    def test_a_plan_that_records_every_declared_field_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.tree(
+                root,
+                version="0.2.1",
+                plan_spec={
+                    "provider": "pixi",
+                    "platforms": ["linux-64"],
+                    "environment": "ci",
+                    "published-environment": "default",
+                    "pixi-lock": "pixi.lock",
+                    "pixi-manifest": "pixi.toml",
+                    "cargo-lock": "Cargo.lock",
+                    "seeds": {"isolock": {"version": "0.2.1", "digest": "a" * 64}},
+                },
+                plan_digest="d" * 64,
+            )
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
+
+    def test_a_plan_locked_against_a_different_seed_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.tree(
+                root,
+                version="0.2.1",
+                plan_spec={
+                    "provider": "pixi",
+                    "platforms": ["linux-64"],
+                    "environment": "ci",
+                    "published-environment": "default",
+                    "pixi-lock": "pixi.lock",
+                    "pixi-manifest": "pixi.toml",
+                    "cargo-lock": "Cargo.lock",
+                    "seeds": {"isolock": {"version": "0.2.0", "digest": "e" * 64}},
+                },
+                plan_digest="f" * 64,
+            )
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                with self.assertRaises(SystemExit):
+                    _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
+
+    def test_a_seed_that_refuses_the_configuration_is_refused(self) -> None:
+        # The other half: the pinned binary is asked to read the tree. A seed that exits
+        # non-zero here is the consumer's own failure, caught before the tag is public.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.tree(
+                root,
+                version="0.2.1",
+                plan_spec={
+                    "provider": "pixi",
+                    "platforms": ["linux-64"],
+                    "environment": "ci",
+                    "published-environment": "default",
+                    "pixi-lock": "pixi.lock",
+                    "pixi-manifest": "pixi.toml",
+                    "cargo-lock": "Cargo.lock",
+                    "seeds": {"isolock": {"version": "0.2.1", "digest": "a" * 64}},
+                },
+                plan_digest="1" * 64,
+            )
+            seed = root / "seed"
+            seed.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
+            seed.chmod(0o755)
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                with self.assertRaises(SystemExit):
+                    _release.check_pinned_seed_reads_config(mock.Mock(seed=str(seed), fetch_seed=False))
+
+    def test_a_seed_that_reads_the_configuration_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.tree(
+                root,
+                version="0.2.1",
+                plan_spec={
+                    "provider": "pixi",
+                    "platforms": ["linux-64"],
+                    "environment": "ci",
+                    "published-environment": "default",
+                    "pixi-lock": "pixi.lock",
+                    "pixi-manifest": "pixi.toml",
+                    "cargo-lock": "Cargo.lock",
+                    "seeds": {"isolock": {"version": "0.2.1", "digest": "a" * 64}},
+                },
+                plan_digest="2" * 64,
+            )
+            seed = root / "seed"
+            seed.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            seed.chmod(0o755)
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                _release.check_pinned_seed_reads_config(mock.Mock(seed=str(seed), fetch_seed=False))
+
+    def test_a_missing_seed_binary_is_refused_rather_than_skipped(self) -> None:
+        # A silently skipped binary check is how this class of defect survives: the run looks
+        # green because nothing ran.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.tree(
+                root,
+                version="0.2.1",
+                plan_spec={
+                    "provider": "pixi",
+                    "platforms": ["linux-64"],
+                    "environment": "ci",
+                    "published-environment": "default",
+                    "pixi-lock": "pixi.lock",
+                    "pixi-manifest": "pixi.toml",
+                    "cargo-lock": "Cargo.lock",
+                    "seeds": {"isolock": {"version": "0.2.1", "digest": "a" * 64}},
+                },
+                plan_digest="3" * 64,
+            )
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                with self.assertRaises(SystemExit):
+                    _release.check_pinned_seed_reads_config(
+                        mock.Mock(seed=str(root / "absent"), fetch_seed=False)
+                    )
+
+    def test_this_tree_passes_the_check_that_v0_2_1_fails(self) -> None:
+        # Measured on the real repository: main's plan records every field its configuration
+        # declares. This is the control for the two cases above.
+        with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(REPO)}):
+            _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
+
+
 if __name__ == "__main__":
     unittest.main()

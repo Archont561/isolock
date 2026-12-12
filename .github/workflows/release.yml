@@ -258,6 +258,10 @@ jobs:
       - name: Check the plan named by each seed manifest is delivered by the generation
         shell: bash
         run: sh tools/run release check-plan-published --fetch
+      # A delivered plan the pinned seed cannot read is still unusable (ISO-86).
+      - name: Check the pinned seed reads the configuration this tree ships
+        shell: bash
+        run: sh tools/run release check-pinned-seed-reads-config --fetch-seed
       - name: Upload verified release candidate (no publication)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
