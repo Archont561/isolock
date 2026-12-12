@@ -210,20 +210,38 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(untouched["version"], "1.0.200")
         self.assertEqual(untouched["sha256"], "cd" * 32)
 
-    def test_the_plan_is_locked_before_the_inputs_are_published(self) -> None:
-        # An earlier shape published payloads first and then re-locked, which silently skipped
-        # the lockfile inputs: `publish_inputs` reads its list from the plan on disk and sits
-        # behind the same profile gate the payloads-only flag blanks. Locking first is what
-        # makes the input the bump changed the one that gets published.
+    def test_the_inputs_are_published_between_the_two_locks(self) -> None:
+        # The ordering is forced from both ends. `airlock ingest` reads its input list from the
+        # plan on disk, so the first lock has to precede it; and a profile publication verifies
+        # every payload against the commit its own plan names, so the plan that ships can only be
+        # locked once the generation holds the new input and the crate that changed it.
         _upgrade.upgrade(self._args())
         commands = self._commands()
-        relock = next(index for index, call in enumerate(commands) if "relock-plan" in call)
-        derived = next(index for index, call in enumerate(commands) if "ingest-pins" in call)
+        locks = [index for index, call in enumerate(commands) if "relock-plan" in call]
         ingest = next(index for index, call in enumerate(commands) if "airlock ingest" in call)
         publish = next(index for index, call in enumerate(commands) if "publish-plan" in call)
-        self.assertLess(relock, derived)
-        self.assertLess(derived, ingest)
-        self.assertLess(ingest, publish)
+        self.assertEqual(len(locks), 2, "the plan is locked once to name inputs, once to ship")
+        self.assertLess(locks[0], ingest)
+        self.assertLess(ingest, locks[1])
+        self.assertLess(locks[1], publish)
+
+    def test_the_plan_that_ships_is_locked_after_the_crate_is_published(self) -> None:
+        # The published plan names a generation that must already carry what it names. A plan
+        # locked before publication pins the commit it is about to replace.
+        _upgrade.upgrade(self._args())
+        commands = self._commands()
+        ingest = next(index for index, call in enumerate(commands) if "airlock ingest" in call)
+        last_lock = max(index for index, call in enumerate(commands) if "relock-plan" in call)
+        self.assertLess(ingest, last_lock)
+
+    def test_the_profile_is_not_published_with_the_first_publication(self) -> None:
+        # `ISOLOCK_PUBLISH_INPUTS` is what publishes the inputs while the profile stays behind:
+        # the profile cannot be published against a commit that does not yet exist.
+        _upgrade.upgrade(self._args())
+        ingest_env = next(
+            env for call, env in self.ran if "airlock" in call and "ingest" in call
+        )
+        self.assertEqual(ingest_env["ISOLOCK_PUBLISH_INPUTS"], "true")
 
     def test_the_inputs_are_published_with_the_crate(self) -> None:
         # Payloads-only blanks the profile pair, and `publish_inputs` is gated on that same
