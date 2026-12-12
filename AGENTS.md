@@ -3,7 +3,7 @@
   Source template: templates/AGENTS.md.j2
 -->
 
-# Agent Operating Rules & Invariants (`v0.1.0`)
+# Agent Operating Rules & Invariants (`v0.2.2`)
 
 This document governs agent-assisted development in `isolock`.
 

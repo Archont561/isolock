@@ -14,8 +14,8 @@ This document governs agent-assisted development in `isolock`.
 3. **No Tracked Blobs on `main`**: Binary blobs (`.conda`, `.tar.bz2`, `.whl`, `.tgz`, `.crate`) must never be committed to `main`.
 4. **Behavior Contracts**: User-facing promises must have an accompanying BDD scenario in `features/*.feature` with `rstest-bdd` step bindings.
 5. **No Network in CI**: Tests must run hermetically with `--offline`.
-6. **Pixi Inaccessibility Fallback**: Whenever `pixi` is inaccessible, missing from `PATH`, or fails in an unprovisioned environment, agents must run `bash scripts/restore.sh` to restore the locked developer sandbox.
-7. **Workflow Steps Stay Declarative**: Every `.github/workflows/` `run:` step is a single line that delegates to `tools/cli.py` through the `pixi run tools` task, a pixi task, or `scripts/restore.sh`. Multi-line logic belongs in `tools/*.py`.
+6. **Pixi Inaccessibility Fallback**: Whenever `pixi` is inaccessible, missing from `PATH`, or fails in an unprovisioned environment, agents must run `sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote` to restore the reviewed profile from the storage generation.
+7. **Workflow Steps Stay Declarative**: Every `.github/workflows/` `run:` step is a single line that delegates to `tools/cli.py` through the `pixi run tools` task, a pixi task, or `.isolock/bootstrap.sh`. Multi-line logic belongs in `tools/*.py`.
 
 ## Verification Commands
 
