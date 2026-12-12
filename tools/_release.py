@@ -1544,9 +1544,9 @@ def publish_plan(args: argparse.Namespace) -> None:
     binary = os.environ.get("ISOLOCK_BIN", "")
     if not binary:
         fail("ISOLOCK_BIN is required to publish the re-locked plan")
-    sourced = os.environ.get("ISOLOCK_PLAN_SOURCE")
-    if not sourced:
-        fail("ISOLOCK_PLAN_SOURCE is required: the plan must be published from a repository")
+    sourced = publication_source(
+        os.environ.get("ISOLOCK_PLAN_SOURCE", ""),
+    )
     # Publication exports the closure from *this machine's* CAS, and a release runner holds only
     # the seed it just built -- the 477 payloads are in the generation, not on the host. Without
     # this the push selects every payload as missing and fails on the first one it cannot export:
@@ -1569,6 +1569,33 @@ def publish_plan(args: argparse.Namespace) -> None:
         ]
     )
 
+
+
+def publication_source(value: str) -> str:
+    """Return a publication remote the CLI will accept, or refuse with the reason.
+
+    The CLI accepts a local directory or a public HTTPS URL, and refuses everything else with
+    `invalid publication remote`. That refusal is correct and unhelpful: the value a workflow
+    reaches for is `${{ github.repositoryUrl }}`, which is a `git://` URL -- a form that looks
+    like a repository address, reads like one, and is not one the publisher can use.
+
+    Checking here means the failure names the variable and the accepted forms, on the step that
+    owns the decision, rather than surfacing three processes deep as a rejected remote.
+    """
+    if not value:
+        fail("ISOLOCK_PLAN_SOURCE is required: the plan must be published from a repository")
+    if value.startswith("https://") or Path(value).is_dir():
+        return value
+    hint = ""
+    if value.startswith("git://"):
+        hint = (
+            " `github.repositoryUrl` is a git:// address; pass"
+            " `${{ github.server_url }}/${{ github.repository }}.git` instead."
+        )
+    fail(
+        f"ISOLOCK_PLAN_SOURCE is `{value}`, which is neither a local directory nor a public "
+        "HTTPS URL." + hint
+    )
 
 def propose_pin(args: argparse.Namespace) -> None:
     """Open a pull request carrying the new pin, the re-locked plan, and the manifest.
