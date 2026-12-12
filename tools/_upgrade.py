@@ -2,25 +2,25 @@
 
 `ISO-92` cannot be done on a machine without registry access, and `deny` refuses the version
 that is pinned. Both facts point the same way: the step that has to reach the registry belongs
-in a CI job, where it can, and the decision it makes has to be in a file rather than in shell.
+in a CI job, where it can, and everything *after* it belongs to the domain that already does it.
 
-The order is not a preference, it is the shape of the dependency chain (`decision-19`):
+This module is therefore the smallest part of the operation. It resolves one crate and then
+hands the rest to the CLI the release loop already uses:
 
-1. Move the lockfile. `cargo update` resolves the crate and rewrites `Cargo.lock`, and cargo
-   records the new crate's `checksum` as it does. Nothing here computes a digest: a digest
-   written by anything other than the verifier is a guess, and `ingest` refuses a guess.
-2. Read that checksum, and derive the manifest record from it. This is why the step is one
-   command and not two steps with a shell pipeline between them.
-3. Publish the crate and the new `Cargo.lock` together. The lockfile is a plan *input*, so the
-   plan locked against a generation holding the old one names files that generation lacks.
-4. Re-lock, publish the plan, then open a pull request. The pull request is the end of the
-   line: a step that pushed could change what every consumer restores, unreviewed.
+* `ingest-pins` derives the reviewed record for the new crate from the plan, digest included.
+  The record is not built here, because the shape of that contract is the domain's and a second
+  copy of it would drift.
+* `airlock ingest` publishes the crate *and* the lockfile inputs, reading the input list from
+  the plan on disk. That is why the plan is locked before publication rather than after: the
+  export refuses to proceed when an input it names is not supplied, so publishing first would
+  fail on the input the bump just changed.
+* `push --profile` publishes the locked profile and advances the generation.
 
-Everything before step four is mechanical. Step four is the decision, and it stays a decision.
+The order is `decision-19`'s, and the previous shape of this module got it wrong: it published
+payloads only, which skipped `publish_inputs` because that call sits behind the same
+`profile and platform` gate the payloads-only flag blanks.
 
-A note on `Cargo.lock`'s own prose: the file is round-tripped by cargo, not by this module, so
-the lockfile in the pull request is cargo's. Rewriting it here would be a reimplementation of a
-parser whose edge cases are not worth rediscovering.
+Nothing here pushes to `main`. The run ends at a pull request.
 """
 
 from __future__ import annotations
@@ -28,15 +28,16 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import tempfile
 import tomllib
 from pathlib import Path
 
-from _shared import fail, log, run
+from _shared import capture, fail, log, run
 
 REPO = Path(__file__).resolve().parent.parent
 
-#: The branch a workspace upgrade is proposed from. Distinct from a release's branch so the
-#: two can never collide: a release pin and a dependency bump are different reviews.
+#: The branch a workspace upgrade is proposed from, kept distinct from a release's so the two
+#: can never collide: a pin bump and a dependency bump are different reviews.
 BRANCH = "deps/upgrade"
 
 #: The files this step writes, and only these. A step that added everything would also add
@@ -65,44 +66,77 @@ def _entry(packages: list[dict], name: str) -> dict:
     return found[0]
 
 
-def _record(name: str, version: str, checksum: str) -> dict:
-    """Build the reviewed manifest record for one cargo crate.
+def _online_cargo_environment() -> dict[str, str]:
+    """Return an environment in which cargo may resolve from crates.io.
 
-    The shape is the one `ingest` reads, and the digest is cargo's own `checksum` for the
-    crate it just resolved. Deriving it any other way would be transcription, and a digest
-    that does not name the bytes `ingest` downloads is refused there rather than here.
+    Clearing `CARGO_NET_OFFLINE` is not enough, and the reason cost a CI run. The profile that
+    `ci restore` exports does more than offline: its `config.toml` sets
+    `replace-with = "isolock-vendor"`, which *substitutes* a directory of the 417 crates the
+    current lockfile names for the registry itself. Cargo therefore never consults the network
+    and never reports that it was told not to; it reports `failed to load source for
+    dependency serde`, which names a crate and hides the substitution.
+
+    So the upgrade runs under a cargo home of its own, holding only the registry scheme the
+    repository already declares and no source replacement. The profile's home is left untouched:
+    it is content-addressed and shared with every other step.
     """
-    stem = name.replace("-", "_")
-    return {
-        "registry": "cargo",
-        "name": name,
-        "version": version,
-        "sha256": checksum,
-        "filename": f"{name}-{version}.crate",
-        "source": f"https://static.crates.io/crates/{stem}/{name}-{version}.crate",
-        "metadata": {
-            "filename": None,
-            "subdir": None,
-            "registry_metadata": None,
-            "requires_python": None,
-        },
-    }
+    environment = {key: value for key, value in os.environ.items() if key != "CARGO_NET_OFFLINE"}
+    environment["CARGO_NET_OFFLINE"] = "false"
+    home = Path(tempfile.mkdtemp(prefix="isolock-upgrade-cargo-"))
+    (home / "config.toml").write_text(
+        # Reproducible resolution, and no `[source]` table at all -- that absence is the point.
+        "[registries.crates-io]\nprotocol = \"sparse\"\n",
+        encoding="utf-8",
+    )
+    environment["CARGO_HOME"] = str(home)
+    log(f"resolving against crates.io through a clean cargo home at {home}")
+    return environment
 
 
-def _refresh_manifest(name: str, record: dict) -> bool:
+def _derived_record(binary: str, name: str, version: str) -> dict:
+    """Ask the CLI for the reviewed record of the crate this plan now locks.
+
+    The plan was re-locked from the bumped `Cargo.lock`, so the digest `ingest-pins` reports is
+    the one cargo verified when it resolved the crate. Nothing is computed here: this module
+    used to assemble the record by hand, which duplicated a contract the domain owns.
+    """
+    derived = capture([binary, "ingest-pins", "--registry", "cargo"])
+    # The command prints a report before and after the document, so the JSON is decoded from
+    # the first brace rather than sliced: slicing also takes the trailing prose, and the parser
+    # then rejects its own report as extra data.
+    document = json.JSONDecoder().raw_decode(derived[derived.index("{") :])[0]
+    matches = [
+        record
+        for record in document["artifacts"]
+        if record["name"] == name and record["version"] == version
+    ]
+    if len(matches) != 1:
+        fail(
+            f"the re-locked plan does not record `{name}` {version} exactly once, so the derived "
+            "manifest cannot describe the crate this run moved; the lock did not take"
+        )
+    return matches[0]
+
+
+def _recorded(name: str, version: str) -> dict | None:
+    """The tracked manifest's current record for `name`, if it has one."""
+    document = json.loads((REPO / "isolock.ingest.json").read_text(encoding="utf-8"))
+    for artifact in document.get("artifacts", []):
+        if artifact.get("name") == name:
+            return artifact
+    return None
+
+
+def _write_record(name: str, record: dict) -> bool:
     """Replace this crate's record in the tracked manifest, keeping every other record.
 
-    Returns whether the file changed. A manifest that already carries this exact version and
-    digest is left byte-for-byte alone, so a re-run of this step is a no-op rather than a
-    rewrite that would make the pull request look changed.
+    Returns whether the file changed, so a re-run is a no-op rather than a rewrite that would
+    make the pull request look changed.
     """
     manifest = REPO / "isolock.ingest.json"
     document = json.loads(manifest.read_text(encoding="utf-8"))
     artifacts = document.get("artifacts", [])
-    at = next(
-        (index for index, item in enumerate(artifacts) if item.get("name") == name),
-        None,
-    )
+    at = next((index for index, item in enumerate(artifacts) if item.get("name") == name), None)
     if at is None:
         fail(
             f"isolock.ingest.json has no record for `{name}`, so this step would be adding a "
@@ -116,12 +150,13 @@ def _refresh_manifest(name: str, record: dict) -> bool:
 
 
 def upgrade(args: argparse.Namespace) -> None:
-    """Move one workspace crate, then publish, re-lock, and propose.
+    """Move one workspace crate, publish it, re-lock, and propose.
 
-    The command is deliberately one step: the value of the run is the order, and an order
-    split across steps is an order that can be re-run out of sequence on a bad day.
+    One command rather than several steps on purpose: the value of the run is the order, and an
+    order split across steps is an order that can be re-run out of sequence on a bad day.
     """
     name, to_version = args.package, args.to
+    binary = args.binary
     pinned = _entry(_crates_lock()["package"], name)
     log(f"{name} is pinned at {pinned['version']}; moving to {to_version}")
     if pinned["version"] == to_version:
@@ -129,8 +164,12 @@ def upgrade(args: argparse.Namespace) -> None:
             f"{name} is already {to_version} in Cargo.lock, so there is nothing to move; "
             "a run that re-locks anyway would publish a plan with no change behind it"
         )
-
-    environment = _online_cargo_environment()
+    before = _recorded(name, to_version)
+    if before is None:
+        fail(
+            f"isolock.ingest.json has no record for `{name}`, so this step would be adding a "
+            "package to the reviewed selection rather than moving one; that is a review, not a bump"
+        )
 
     # The lockfile as committed, so a move that cannot be recorded is undone rather than left
     # half-applied: `cargo update` writes Cargo.lock before anything reads its checksum, and a
@@ -139,35 +178,41 @@ def upgrade(args: argparse.Namespace) -> None:
     try:
         # `--precise` is what makes this a move rather than a solve: an unconstrained update may
         # take every crate the resolver can reach with it, and the review is of one line.
-        run(["cargo", "update", "--package", name, "--precise", to_version], env=environment)
-
+        run(
+            ["cargo", "update", "--package", name, "--precise", to_version],
+            env=_online_cargo_environment(),
+        )
         moved = _entry(_crates_lock()["package"], name)
         if moved["version"] != to_version:
             fail(
                 f"cargo resolved {name} to {moved['version']} rather than the requested {to_version}"
             )
-        checksum = moved.get("checksum")
-        if not checksum:
+        if not moved.get("checksum"):
             fail(
                 f"cargo recorded no checksum for {name} {to_version}; without it there is no "
                 "digest to review, and a manifest record without one is not a pin"
             )
+
+        # Locked before publication, not after: `airlock ingest` reads the input list from the
+        # plan on disk, and the export refuses to proceed when an input it names is not
+        # supplied. Locking afterwards would leave it publishing the previous lockfile.
+        run(["sh", "tools/run", "release", "relock-plan"], env={**os.environ, "ISOLOCK_BIN": binary})
+
+        # The record now comes from the domain, which derives it from the plan it just wrote.
+        record = _derived_record(binary, name, to_version)
+        changed = _write_record(name, record)
+        log(
+            f"isolock.ingest.json records {name} {to_version} at {record['sha256'][:16]}…"
+            if changed
+            else f"isolock.ingest.json already records {name} {to_version}"
+        )
     except SystemExit:
         (REPO / "Cargo.lock").write_text(original, encoding="utf-8")
         raise
 
-    record = _record(name, to_version, checksum)
-    changed = _refresh_manifest(name, record)
-    log(
-        f"isolock.ingest.json records {name} {to_version} at {checksum[:16]}…"
-        if changed
-        else f"isolock.ingest.json already records {name} {to_version}"
-    )
-
-    binary = args.binary
-    # Payloads are published without the profile: the old plan must not be re-published, and
-    # the new crate's own profile cannot be locked until the generation carries it. The
-    # lockfile inputs go with them, because the re-lock reads its inputs from the generation.
+    # Publication, in the airlock's own order: the reviewed crate and the lockfile inputs, then
+    # the profile the plan describes. The profile is published here because the plan is already
+    # locked against the generation this run is about to extend.
     run(
         ["sh", "tools/run", "airlock", "ingest"],
         env={
@@ -175,11 +220,15 @@ def upgrade(args: argparse.Namespace) -> None:
             "ISOLOCK_BIN": binary,
             "ISOLOCK_REGISTRY": "cargo",
             "ISOLOCK_PACKAGES": f"{name}=={to_version}",
-            "ISOLOCK_PAYLOADS_ONLY": "true",
+            "ISOLOCK_PROFILE": args.profile,
+            "ISOLOCK_PLATFORM": args.platform,
+            "ISOLOCK_PAYLOADS_ONLY": "false",
         },
     )
-    run(["sh", "tools/run", "release", "relock-plan"], env={**os.environ, "ISOLOCK_BIN": binary})
-    run(["sh", "tools/run", "release", "publish-plan"], env={**os.environ, "ISOLOCK_BIN": binary})
+    run(
+        ["sh", "tools/run", "release", "publish-plan"],
+        env={**os.environ, "ISOLOCK_BIN": binary},
+    )
 
     written = [path for path in TRACKED if _changed(path)]
     if not written:
@@ -192,10 +241,11 @@ def upgrade(args: argparse.Namespace) -> None:
     body = (
         f"`{name}` moves from {pinned['version']} to {to_version}, which clears the advisories\n"
         "that `deny.toml` currently ignores.\n\n"
-        "The digest in `isolock.ingest.json` is cargo's own checksum for the crate it\n"
-        "resolved, not a transcription. The plan is re-locked once against a generation that\n"
-        "already carries the crate and the new `Cargo.lock`, which is the order `decision-19`\n"
-        "records: a plan naming inputs the generation lacks breaks every consumer restore.\n\n"
+        f"The digest in `isolock.ingest.json` is the one `ingest-pins` derives from the plan,\n"
+        f"which in turn takes it from the checksum cargo verified when it resolved {name}.\n"
+        "The plan is locked once against a generation that already carries the crate and the\n"
+        "new `Cargo.lock`, which is the order `decision-19` records: a plan naming inputs the\n"
+        "generation lacks breaks every consumer restore.\n\n"
         f"Removing the `{name}` entries from `deny.toml` belongs in this pull request, because\n"
         "the gate that reports them is the one this change is meant to turn green.\n"
     )
@@ -243,35 +293,8 @@ def register(groups: argparse._SubParsersAction) -> None:
     mover.add_argument(
         "--binary",
         required=True,
-        help="The isolock CLI this checkout built, used for ingestion and locking.",
+        help="The isolock CLI this checkout built, used for derivation, publication and locking.",
     )
+    mover.add_argument("--profile", default="rust-pixi", help="The profile to lock and publish.")
+    mover.add_argument("--platform", default="linux-64", help="The platform to lock and publish.")
     mover.set_defaults(handler=upgrade)
-
-
-def _online_cargo_environment() -> dict[str, str]:
-    """Return an environment in which cargo may resolve from crates.io.
-
-    Clearing `CARGO_NET_OFFLINE` is not enough, and the reason cost a CI run. The profile that
-    `ci restore` exports does more than offline: its `config.toml` sets
-    `replace-with = "isolock-vendor"`, which *substitutes* a directory of the 417 crates the
-    current lockfile names for the registry itself. Cargo therefore never consults the network
-    and never reports that it was told not to; it reports `failed to load source for
-    dependency serde`, which names a crate and hides the substitution.
-
-    So the upgrade runs under a cargo home of its own, holding only the registry scheme the
-    repository already declares and no source replacement. The profile's home is left untouched:
-    it is content-addressed and shared with every other step.
-    """
-    import tempfile
-
-    environment = {key: value for key, value in os.environ.items() if key != "CARGO_NET_OFFLINE"}
-    environment["CARGO_NET_OFFLINE"] = "false"
-    home = Path(tempfile.mkdtemp(prefix="isolock-upgrade-cargo-"))
-    (home / "config.toml").write_text(
-        # Reproducible resolution, and no `[source]` table at all -- that absence is the point.
-        "[registries.crates-io]\nprotocol = \"sparse\"\n",
-        encoding="utf-8",
-    )
-    environment["CARGO_HOME"] = str(home)
-    log(f"resolving against crates.io through a clean cargo home at {home}")
-    return environment
