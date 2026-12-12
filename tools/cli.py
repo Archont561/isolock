@@ -18,6 +18,7 @@ import _ci  # noqa: E402 - path bootstrap above
 import _docs  # noqa: E402 - path bootstrap above
 import _quality  # noqa: E402 - path bootstrap above
 import _release  # noqa: E402 - path bootstrap above
+import _upgrade  # noqa: E402 - path bootstrap above
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -27,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Repository verification, release, and automation commands.",
     )
     groups = parser.add_subparsers(dest="group", required=True, metavar="GROUP")
-    for module in (_quality, _release, _airlock, _channel, _docs, _ci):
+    for module in (_quality, _release, _airlock, _channel, _docs, _ci, _upgrade):
         module.register(groups)
     return parser
 

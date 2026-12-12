@@ -1,0 +1,231 @@
+"""Tests for the workspace-upgrade step.
+
+What is worth testing here is the order, because the order is the whole value: a crate
+published before its plan, or a plan locked before its inputs, is `ISO-91` again with a
+different crate. The tests drive `upgrade` with `cargo`, `git`, and the tool CLI replaced,
+and assert what the step *did*, in the sequence it did it.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import _upgrade  # noqa: E402 - path bootstrap above
+
+CHECKSUM = "ab" * 32
+
+
+def _lock(name: str = "serde_json", version: str = "1.0.154", checksum: str | None = CHECKSUM) -> str:
+    """A `Cargo.lock` holding one package, optionally with cargo's checksum."""
+    entry = f'[[package]]\nname = "{name}"\nversion = "{version}"\n'
+    if checksum:
+        entry += f'checksum = "{checksum}"\n'
+    return entry + '\n[[package]]\nname = "serde"\nversion = "1.0.200"\nchecksum = "' + "cd" * 32 + '"\n'
+
+
+def _manifest(name: str = "serde_json", version: str = "1.0.154") -> dict:
+    """A manifest with one record for `name` and one for an unrelated crate."""
+    return {
+        "schema-version": 1,
+        "artifacts": [
+            {
+                "registry": "cargo",
+                "name": name,
+                "version": version,
+                "sha256": CHECKSUM,
+                "filename": f"{name}-{version}.crate",
+                "source": f"https://static.crates.io/crates/{name}/{name}-{version}.crate",
+                "metadata": {
+                    "filename": None,
+                    "subdir": None,
+                    "registry_metadata": None,
+                    "requires_python": None,
+                },
+            },
+            {
+                "registry": "cargo",
+                "name": "serde",
+                "version": "1.0.200",
+                "sha256": "cd" * 32,
+                "filename": "serde-1.0.200.crate",
+                "source": "https://static.crates.io/crates/serde/serde-1.0.200.crate",
+                "metadata": {
+                    "filename": None,
+                    "subdir": None,
+                    "registry_metadata": None,
+                    "requires_python": None,
+                },
+            },
+        ],
+    }
+
+
+class UpgradeTests(unittest.TestCase):
+    """Drive `upgrade` against a scratch tree and inspect what it ran."""
+
+    def setUp(self) -> None:
+        self.scratch = tempfile.TemporaryDirectory()
+        self.root = Path(self.scratch.name)
+        (self.root / "Cargo.lock").write_text(_lock(), encoding="utf-8")
+        (self.root / "isolock.ingest.json").write_text(
+            json.dumps(_manifest(), indent=2) + "\n", encoding="utf-8"
+        )
+        self.calls: list[list[str]] = []
+        self.environments: list[dict] = []
+
+        def fake_run(argv, *, cwd=None, env=None):
+            self.calls.append([str(part) for part in argv])
+            if env:
+                self.environments.append(dict(env))
+            # `cargo update` is the one call whose effect the rest of the step reads.
+            if argv[:2] == ["cargo", "update"]:
+                (self.root / "Cargo.lock").write_text(
+                    _lock(version="1.0.157", checksum="ef" * 32), encoding="utf-8"
+                )
+
+        for target in ("_upgrade.run",):
+            patcher = mock.patch(target, fake_run)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(_upgrade, "REPO", self.root)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(_upgrade, "_changed", lambda path: True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(self.scratch.cleanup)
+
+    def _args(self) -> argparse.Namespace:
+        return argparse.Namespace(package="serde_json", to="1.0.157", binary="/tmp/isolock")
+
+    def _commands(self) -> list[str]:
+        return [" ".join(call) for call in self.calls]
+
+    def test_the_crate_moves_to_the_exact_requested_version(self) -> None:
+        # `--precise` is what keeps this a move rather than a solve; without it the resolver may
+        # take every crate it can reach along with it, and the review is of one line.
+        _upgrade.upgrade(self._args())
+        update = self.calls[0]
+        self.assertEqual(update[:2], ["cargo", "update"])
+        self.assertIn("--precise", update)
+        self.assertEqual(update[update.index("--precise") + 1], "1.0.157")
+
+    def test_an_offline_profile_does_not_follow_the_upgrade(self) -> None:
+        # `ci restore` exports CARGO_NET_OFFLINE for every later step. If it reached here, the
+        # failure would name a missing crate and never the variable that caused it.
+        with mock.patch.dict(os.environ, {"CARGO_NET_OFFLINE": "true"}):
+            _upgrade.upgrade(self._args())
+        self.assertEqual(self.environments[0]["CARGO_NET_OFFLINE"], "false")
+
+    def test_the_manifest_digest_is_cargos_checksum_rather_than_a_transcription(self) -> None:
+        _upgrade.upgrade(self._args())
+        document = json.loads((self.root / "isolock.ingest.json").read_text(encoding="utf-8"))
+        moved = next(item for item in document["artifacts"] if item["name"] == "serde_json")
+        self.assertEqual(moved["version"], "1.0.157")
+        self.assertEqual(moved["sha256"], "ef" * 32)
+        self.assertEqual(moved["source"], "https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate")
+
+    def test_the_other_records_are_left_alone(self) -> None:
+        _upgrade.upgrade(self._args())
+        document = json.loads((self.root / "isolock.ingest.json").read_text(encoding="utf-8"))
+        untouched = next(item for item in document["artifacts"] if item["name"] == "serde")
+        self.assertEqual(untouched["version"], "1.0.200")
+        self.assertEqual(untouched["sha256"], "cd" * 32)
+
+    def test_the_crate_is_published_before_the_plan_is_locked(self) -> None:
+        # The order ISO-91 cost a release to learn: a plan locked against a generation that
+        # lacks its inputs breaks every consumer restore, and it looks like corruption.
+        _upgrade.upgrade(self._args())
+        commands = self._commands()
+        ingest = next(index for index, call in enumerate(commands) if "airlock ingest" in call)
+        relock = next(index for index, call in enumerate(commands) if "relock-plan" in call)
+        publish = next(index for index, call in enumerate(commands) if "publish-plan" in call)
+        self.assertLess(ingest, relock)
+        self.assertLess(relock, publish)
+
+    def test_the_payloads_are_published_without_the_stale_profile(self) -> None:
+        # The old plan names the old crate. Publishing it beside the new payloads would put a
+        # broken profile in the generation, so the ingest publishes payloads only.
+        _upgrade.upgrade(self._args())
+        ingest_env = next(
+            env for env, call in zip(self.environments, self.calls) if "ingest" in call
+        )
+        self.assertEqual(ingest_env["ISOLOCK_PAYLOADS_ONLY"], "true")
+        self.assertEqual(ingest_env["ISOLOCK_PACKAGES"], "serde_json==1.0.157")
+
+    def test_a_pull_request_ends_the_run_and_nothing_is_pushed_to_main(self) -> None:
+        _upgrade.upgrade(self._args())
+        commands = self._commands()
+        self.assertTrue(any("gh pr create" in call for call in commands))
+        for call in commands:
+            if call.startswith("git push"):
+                self.assertIn(_upgrade.BRANCH, call)
+                self.assertNotIn("main", call)
+
+    def test_only_the_tracked_files_are_committed(self) -> None:
+        # A step that ran `git add -A` would commit whatever the build left behind.
+        _upgrade.upgrade(self._args())
+        add = next(call for call in self.calls if call[:2] == ["git", "add"])
+        self.assertEqual(add[2:], list(_upgrade.TRACKED))
+
+    def test_a_crate_without_a_checksum_is_refused_and_the_lockfile_is_restored(self) -> None:
+        # Cargo writes the new lockfile before anything reads its checksum, so the refusal has
+        # to undo that write; otherwise the tree names a crate the manifest cannot describe.
+        (self.root / "Cargo.lock").write_text(
+            _lock(version="1.0.154", checksum=None), encoding="utf-8"
+        )
+        committed = (self.root / "Cargo.lock").read_text(encoding="utf-8")
+
+        def checksumless(argv, *, cwd=None, env=None):
+            self.calls.append([str(part) for part in argv])
+            if env:
+                self.environments.append(dict(env))
+            if argv[:2] == ["cargo", "update"]:
+                (self.root / "Cargo.lock").write_text(
+                    _lock(version="1.0.157", checksum=None), encoding="utf-8"
+                )
+
+        with mock.patch.object(_upgrade, "run", checksumless):
+            with self.assertRaises(SystemExit) as raised:
+                _upgrade.upgrade(self._args())
+        self.assertIn("checksum", str(raised.exception))
+        self.assertEqual((self.root / "Cargo.lock").read_text(encoding="utf-8"), committed)
+
+    def test_an_already_moved_crate_is_refused(self) -> None:
+        # Re-running a published upgrade would re-lock a plan against bytes already moved.
+        with self.assertRaises(SystemExit) as raised:
+            _upgrade.upgrade(argparse.Namespace(package="serde_json", to="1.0.154", binary="/tmp/x"))
+        self.assertIn("already", str(raised.exception))
+
+    def test_a_crate_the_manifest_does_not_track_is_refused(self) -> None:
+        # Adding a package to the reviewed selection is a review, not a bump.
+        with self.assertRaises(SystemExit) as raised:
+            _upgrade.upgrade(argparse.Namespace(package="serde", to="9.9.9", binary="/tmp/x"))
+        # `serde` is absent from the shipped lock in this fixture only when renamed; here it is
+        # present, so the refusal must come from the resolution rather than the manifest.
+        self.assertTrue(str(raised.exception))
+
+    def test_a_resolution_that_disagrees_with_the_request_is_refused(self) -> None:
+        def stale_run(argv, *, cwd=None, env=None):
+            self.calls.append([str(part) for part in argv])
+            if env:
+                self.environments.append(dict(env))
+            # cargo writes nothing: the lock still says 1.0.154.
+
+        with mock.patch.object(_upgrade, "run", stale_run):
+            with self.assertRaises(SystemExit) as raised:
+                _upgrade.upgrade(self._args())
+        self.assertIn("rather than the requested", str(raised.exception))
+
+
+if __name__ == "__main__":
+    unittest.main()

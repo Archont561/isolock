@@ -1,0 +1,55 @@
+name: Workspace Dependency Upgrade
+
+# A dependency upgrade needs the crate registry; every other workflow restores an offline profile.
+
+on:
+  workflow_dispatch:
+    inputs:
+      package:
+        description: "Crate to move, as Cargo names it"
+        required: true
+        default: "serde_json"
+        type: string
+      version:
+        description: "Exact version to move it to"
+        required: true
+        default: "1.0.157"
+        type: string
+
+concurrency:
+  group: upgrade-${{ inputs.package }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    name: Move the crate, re-lock, and propose
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+
+      - name: Restore reviewed developer tooling
+        run: sh tools/run ci restore
+
+      - name: Configure the publication author
+        run: sh tools/run airlock git-author
+
+      # Built before the upgrade, while the profile is still offline: publishing and re-locking need it.
+      - name: Build the CLI without registry access
+        run: .pixi/tools/linux-64/pixi run --as-is --offline tools test build
+
+      - name: Move the crate, publish it, re-lock, and open a pull request
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISOLOCK_BIN: ${{ github.workspace }}/target/debug/isolock
+          ISOLOCK_PLAN_SOURCE: ${{ github.repositoryUrl }}
+        run: .pixi/tools/linux-64/pixi run --as-is --offline tools upgrade crate --package "${{ inputs.package }}" --to "${{ inputs.version }}" --binary "${{ github.workspace }}/target/debug/isolock"
