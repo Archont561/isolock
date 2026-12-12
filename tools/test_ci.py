@@ -12,6 +12,7 @@ import contextlib
 import os
 import io
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -19,6 +20,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import _ci  # noqa: E402 - path bootstrap above
+import cli  # noqa: E402 - path bootstrap above
 
 
 def _note(message: str) -> tuple[str, str]:
@@ -123,6 +125,66 @@ class RegistrationTests(unittest.TestCase):
         _ci.register(groups)
         for name in ("smoke-scope", "restore"):
             self.assertIsNotNone(parser.parse_args(["ci", name]))
+
+
+class RefusalAnnotationTests(unittest.TestCase):
+    """A refusal has to be readable from the run, not only from a log host that may be down."""
+
+    def _dispatch(self, refusal: str, actions: bool) -> str:
+        """Run `cli.main` against a handler that refuses, and return stdout."""
+        out = io.StringIO()
+
+        def handler(_: argparse.Namespace) -> None:
+            raise SystemExit(refusal)
+
+        def build(*_: object, **__: object) -> argparse.ArgumentParser:
+            parser = argparse.ArgumentParser(prog="tools")
+            parser.add_argument("command")
+            parser.set_defaults(handler=handler)
+            return parser
+
+        environment = {"GITHUB_ACTIONS": "true"} if actions else {}
+        with mock.patch.dict(os.environ, environment, clear=False):
+            if not actions:
+                os.environ.pop("GITHUB_ACTIONS", None)
+            with mock.patch.object(cli, "build_parser", build):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                    with self.assertRaises(SystemExit):
+                        cli.main(["anything"])
+        return out.getvalue()
+
+    def test_a_refusal_becomes_a_retrievable_annotation_on_a_runner(self) -> None:
+        # The log host is not always reachable, and an annotation is: this is what makes a
+        # failure diagnosable instead of re-runnable.
+        output = self._dispatch("the artifact 009dbb77 is not in CAS", actions=True)
+        self.assertIn("::error title=isolock::", output)
+        self.assertIn("the artifact 009dbb77 is not in CAS", output)
+
+    def test_a_multiline_refusal_is_escaped_rather_than_truncated(self) -> None:
+        output = self._dispatch("first line\nsecond line", actions=True)
+        self.assertIn("first line%0Asecond line", output)
+
+    def test_a_developer_terminal_gains_no_workflow_commands(self) -> None:
+        output = self._dispatch("refused", actions=False)
+        self.assertEqual(output, "")
+
+    def test_a_clean_exit_prints_nothing(self) -> None:
+        out = io.StringIO()
+
+        def handler(_: argparse.Namespace) -> None:
+            return None
+
+        def build(*_: object, **__: object) -> argparse.ArgumentParser:
+            parser = argparse.ArgumentParser(prog="tools")
+            parser.add_argument("command")
+            parser.set_defaults(handler=handler)
+            return parser
+
+        with mock.patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            with mock.patch.object(cli, "build_parser", build):
+                with contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertEqual(cli.main(["anything"]), 0)
+        self.assertEqual(out.getvalue(), "")
 
 
 if __name__ == "__main__":
