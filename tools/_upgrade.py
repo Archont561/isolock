@@ -218,6 +218,10 @@ def upgrade(args: argparse.Namespace) -> None:
         env={
             **os.environ,
             "ISOLOCK_BIN": binary,
+            # The reviewed selection this publication reads. `airlock ingest` refuses to run
+            # without it rather than assuming a default, because a default would publish
+            # whatever manifest happened to be checked out.
+            "ISOLOCK_INGEST_MANIFEST": "isolock.ingest.json",
             "ISOLOCK_REGISTRY": "cargo",
             "ISOLOCK_PACKAGES": f"{name}=={to_version}",
             "ISOLOCK_PROFILE": args.profile,
