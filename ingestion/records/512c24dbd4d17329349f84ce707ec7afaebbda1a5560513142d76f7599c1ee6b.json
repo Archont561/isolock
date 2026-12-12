@@ -1,0 +1,14 @@
+{
+  "registry": "generic",
+  "name": "cargo-lock",
+  "version": "2e0db34ae960",
+  "sha256": "2e0db34ae9601fab88b8c643c619b4ea6a49ae23c35412c267d698e00c38207b",
+  "filename": "Cargo.lock",
+  "source": "file://Cargo.lock",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}
