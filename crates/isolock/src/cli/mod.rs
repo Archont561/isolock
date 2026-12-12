@@ -15,7 +15,8 @@ use crate::application::use_cases::bootstrap::Workspace;
 use crate::application::use_cases::{
     check_airlock_plan, check_locked_profile, derive_pins, exec_child, export_profile,
     fetch_profile, garbage_collect, init_project, plan_profile, seed_manifest, serve_proxy,
-    sync_profile, IngestPinsRequest, PlanOutcome, SeedPin, SeedPinsRequest,
+    sync_profile, IngestPinsRequest, InitRequest, PlanOutcome, SeedPin, SeedPinsRequest,
+    SeedSource,
 };
 use crate::configuration::Settings;
 use clifacet::contract::ExitPolicy;
@@ -133,13 +134,26 @@ impl Isolock {
         let seed = SeedPin::current().map_err(|message| {
             error::execution(crate::configuration::ConfigurationError::new(message))
         })?;
-        let outcome = init_project(
-            self.context.root(),
-            options.force,
-            &options.profile,
-            &options.platform,
-            &seed,
-        )
+        // No `file://` locator is written unless the operator supplied an address: the digest
+        // describes the running binary truthfully anywhere, but the place its bytes live is a
+        // fact about this machine that no other machine can resolve.
+        let source = match options.seed_source.as_deref() {
+            Some(value) => {
+                isolock_plan::profile::public_source(value).map_err(|message| {
+                    error::execution(crate::configuration::ConfigurationError::new(message))
+                })?;
+                SeedSource::Supplied(value.to_owned())
+            }
+            None => SeedSource::Absent,
+        };
+        let outcome = init_project(&InitRequest {
+            root: self.context.root(),
+            force: options.force,
+            profile: &options.profile,
+            platform: &options.platform,
+            seed: &seed,
+            source: &source,
+        })
         .map_err(|message| {
             error::execution(crate::configuration::ConfigurationError::new(message))
         })?;

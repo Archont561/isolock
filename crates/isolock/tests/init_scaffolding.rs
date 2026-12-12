@@ -91,8 +91,23 @@ fn pin_the_seed(project: &Project) -> PathBuf {
     originals
 }
 
+/// The documented path: a source another machine can fetch from.
+///
+/// `init` cannot know one, so it writes no seed pin at all without it -- and a profile with no
+/// seed pin is one that cannot restore. Every test that exercises the loop therefore states a
+/// source, exactly as an operator following the docs would.
+const SEED_SOURCE: &str = "https://example.test/isolock";
+
 fn init(project: &Project) {
-    project.success(&["init", "--profile", "dev", "--platform", PLATFORM]);
+    project.success(&[
+        "init",
+        "--profile",
+        "dev",
+        "--platform",
+        PLATFORM,
+        "--seed-source",
+        SEED_SOURCE,
+    ]);
 }
 
 #[test]
@@ -111,7 +126,15 @@ fn init_writes_a_configuration_that_validates_and_refuses_to_overwrite() {
     );
 
     // AC #1: a second run refuses rather than replacing reviewed files.
-    let again = project.run(&["init", "--profile", "dev", "--platform", PLATFORM]);
+    let again = project.run(&[
+        "init",
+        "--profile",
+        "dev",
+        "--platform",
+        PLATFORM,
+        "--seed-source",
+        SEED_SOURCE,
+    ]);
     assert!(!again.status.success(), "{again:?}");
     let refusal = text(&again);
     assert!(refusal.contains("refusing to overwrite"), "{refusal}");
@@ -128,6 +151,8 @@ fn init_writes_a_configuration_that_validates_and_refuses_to_overwrite() {
         "dev",
         "--platform",
         PLATFORM,
+        "--seed-source",
+        SEED_SOURCE,
         "--force",
     ]);
 }
@@ -320,7 +345,15 @@ fn init_warns_when_the_executable_it_pins_is_too_large_to_ingest() {
 fn the_acquisition_limit_names_acquisition_not_publication() {
     let project = Project::new();
     // `init` first: it refuses to replace a manifest that already exists.
-    project.success(&["init", "--profile", "dev", "--platform", PLATFORM]);
+    project.success(&[
+        "init",
+        "--profile",
+        "dev",
+        "--platform",
+        PLATFORM,
+        "--seed-source",
+        SEED_SOURCE,
+    ]);
     let originals = project.root.join("originals");
     fs::create_dir_all(&originals).unwrap();
     // An original above the ceiling, created sparsely. Acquisition refuses on its metadata
@@ -407,22 +440,98 @@ fn the_generated_configuration_has_no_consecutive_comment_lines() {
 #[test]
 fn init_names_the_directory_ingest_must_be_pointed_at() {
     let project = Project::new();
-    let banner = text(&project.success(&["init", "--profile", "dev", "--platform", PLATFORM]));
+    let banner = text(
+        &project
+            .success(&[
+                "init",
+                "--profile",
+                "dev",
+                "--platform",
+                PLATFORM,
+                "--seed-source",
+                SEED_SOURCE,
+            ])
+            .to_owned(),
+    );
     assert!(
         banner.contains("--artifacts"),
         "init must name the flag that completes the loop: {banner}"
     );
-    let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(project.root.join("isolock.ingest.json")).unwrap(),
-    )
-    .unwrap();
-    let source = manifest["artifacts"][0]["source"].as_str().unwrap();
-    let directory = Path::new(source.trim_start_matches("file://"))
+    // The manifest states a portable address on purpose; the banner states where the bytes
+    // actually are. Those are two different facts and only the second can tell an operator
+    // which directory to stage.
+    let directory = Path::new(project.executable.to_str().unwrap())
         .parent()
         .unwrap();
     assert!(
         banner.contains(&directory.display().to_string()),
         "the banner must name {directory:?} itself, not a guess: {banner}"
+    );
+}
+
+/// AC #3: a scaffold never describes the machine that generated it.
+///
+/// The digest `init` writes is computed over the running binary, so it is truthful anywhere.
+/// The *source* is a claim about where a second machine fetches those bytes, and this machine's
+/// filesystem is the one place that definitely is not portable. A `file://` locator therefore
+/// must never reach a generated file, in either mode.
+#[test]
+fn init_never_writes_a_file_url() {
+    // Mode 1: no source supplied. Nothing may be pinned at all.
+    let bare = Project::new();
+    bare.success(&["init", "--profile", "dev", "--platform", PLATFORM]);
+    let config = fs::read_to_string(bare.root.join("isolock.toml")).unwrap();
+    assert!(
+        !config.contains("file://"),
+        "a scaffold must not carry this machine's filesystem:\n{config}"
+    );
+    assert!(
+        !config.contains("\nsource = "),
+        "no uncommented source line may be written without a supplied address:\n{config}"
+    );
+    assert!(
+        !bare.root.join("isolock.ingest.json").exists(),
+        "an empty manifest is rejected by ingest, so none is written"
+    );
+    // The digest is still stated, commented, because it is a real fact about these bytes.
+    assert!(
+        config.contains("digest = \""),
+        "the digest of the running binary is truthful and worth showing:\n{config}"
+    );
+
+    // Mode 2: a source supplied. It must be the supplied one, not the local path.
+    let supplied = Project::new();
+    supplied.success(&[
+        "init",
+        "--profile",
+        "dev",
+        "--platform",
+        PLATFORM,
+        "--seed-source",
+        SEED_SOURCE,
+    ]);
+    let config = fs::read_to_string(supplied.root.join("isolock.toml")).unwrap();
+    assert!(!config.contains("file://"), "{config}");
+    assert!(
+        config.contains(&format!("source = \"{SEED_SOURCE}\"")),
+        "{config}"
+    );
+    let manifest = fs::read_to_string(supplied.root.join("isolock.ingest.json")).unwrap();
+    assert!(!manifest.contains("file://"), "{manifest}");
+    assert!(manifest.contains(SEED_SOURCE), "{manifest}");
+}
+
+/// A profile with no seed pin names the missing block rather than a provider rule.
+#[test]
+fn a_seed_less_scaffold_says_what_to_add() {
+    let project = Project::new();
+    project.success(&["init", "--profile", "dev", "--platform", PLATFORM]);
+    let plan = project.run(&["plan", "--profile", "dev", "--platform", PLATFORM]);
+    assert!(!plan.status.success(), "{plan:?}");
+    let message = text(&plan);
+    assert!(
+        message.contains("seeds.isolock") && message.contains("derive-seeds"),
+        "the failure must name the block to add and a way to derive it: {message}"
     );
 }
 
@@ -435,14 +544,21 @@ fn init_names_the_directory_ingest_must_be_pointed_at() {
 fn the_documented_loop_reaches_a_ready_profile() {
     let project = Project::new();
     let manifest_directory = {
-        let banner = text(&project.success(&["init", "--profile", "dev", "--platform", PLATFORM]));
-        let manifest: serde_json::Value = serde_json::from_str(
-            &fs::read_to_string(project.root.join("isolock.ingest.json")).unwrap(),
-        )
-        .unwrap();
-        let source = manifest["artifacts"][0]["source"].as_str().unwrap();
+        let banner = text(
+            &project
+                .success(&[
+                    "init",
+                    "--profile",
+                    "dev",
+                    "--platform",
+                    PLATFORM,
+                    "--seed-source",
+                    SEED_SOURCE,
+                ])
+                .to_owned(),
+        );
         assert!(banner.contains("--artifacts"), "{banner}");
-        Path::new(source.trim_start_matches("file://"))
+        Path::new(project.executable.to_str().unwrap())
             .parent()
             .unwrap()
             .to_path_buf()

@@ -27,6 +27,8 @@ pub struct InitOutcome {
     pub written: Vec<String>,
     /// Paths that already existed and were therefore left untouched.
     pub existing: Vec<String>,
+    /// Files this run had nothing truthful to put in, and did not create.
+    pub skipped: Vec<String>,
 }
 
 /// The running binary, which is the one artifact a project always has real bytes for.
@@ -35,6 +37,10 @@ pub struct SeedPin {
     /// The digest of this executable.
     pub digest: Sha256Digest,
     /// A `file://` locator for the same bytes, so the pin names where they came from.
+    ///
+    /// Not written into a scaffolded configuration: it names this machine's filesystem, so it
+    /// cannot resolve anywhere else. `--seed-source` replaces it with an address a second
+    /// machine can read.
     pub source: String,
     /// The basename the artifact is addressed by.
     pub filename: String,
@@ -86,27 +92,71 @@ impl SeedPin {
     }
 }
 
+/// Where the scaffolded seed's bytes are said to come from.
+///
+/// `init` can compute a digest over the binary that is running, so the *digest* is always
+/// truthful. The *source* is a claim about where a second machine can find those bytes, and
+/// the machine running `init` cannot answer that: its own filesystem is the one place that
+/// definitely is not portable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SeedSource {
+    /// The operator named an address, so the scaffold states it as given.
+    Supplied(String),
+    /// Nothing was named. The scaffold carries no seed pin, and says what to add.
+    Absent,
+}
+
+/// Everything `init` needs to scaffold one profile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InitRequest<'a> {
+    /// The project directory to write into.
+    pub root: &'a Path,
+    /// Replace files that already exist.
+    pub force: bool,
+    /// Profile name the generated configuration declares.
+    pub profile: &'a str,
+    /// Platform the generated profile targets.
+    pub platform: &'a str,
+    /// The bytes the scaffold may name, if any.
+    pub seed: &'a SeedPin,
+    /// Where those bytes may be fetched from, which `init` cannot infer.
+    pub source: &'a SeedSource,
+}
+
 /// Writes the starting configuration and the reviewed manifest for the running executable.
 ///
 /// # Errors
 /// Returns a message when the project directory is unusable, a target exists and `force`
 /// is not set, or a file cannot be written.
-pub fn init_project(
-    root: &Path,
-    force: bool,
-    profile: &str,
-    platform: &str,
-    seed: &SeedPin,
-) -> Result<InitOutcome, String> {
+pub fn init_project(request: &InitRequest<'_>) -> Result<InitOutcome, String> {
+    let InitRequest {
+        root,
+        force,
+        profile,
+        platform,
+        seed,
+        source,
+    } = request;
+    let (root, force) = (*root, *force);
     let targets = [
-        (CONFIG_FILE, configuration(profile, platform, seed)),
-        (MANIFEST_FILE, manifest(seed)),
+        (
+            CONFIG_FILE,
+            Some(configuration(profile, platform, seed, source)),
+        ),
+        (MANIFEST_FILE, manifest(seed, source)),
     ];
     let mut outcome = InitOutcome {
         written: Vec::new(),
         existing: Vec::new(),
+        skipped: Vec::new(),
     };
     for (name, contents) in targets {
+        let Some(contents) = contents else {
+            // Nothing truthful to write. Removing a stale file would destroy a review the
+            // operator may have already done, so it is left alone and listed as skipped.
+            outcome.skipped.push(name.to_owned());
+            continue;
+        };
         let path = root.join(name);
         if path.exists() && !force {
             outcome.existing.push(name.to_owned());
@@ -130,7 +180,7 @@ pub fn init_project(
 ///
 /// The seed carries a real digest for *this binary*, which `init` can compute because the
 /// bytes are on disk. Every other pin is absent rather than guessed.
-fn configuration(profile: &str, platform: &str, seed: &SeedPin) -> String {
+fn configuration(profile: &str, platform: &str, seed: &SeedPin, source: &SeedSource) -> String {
     let mut text = String::new();
     let _ = writeln!(
         text,
@@ -142,8 +192,30 @@ fn configuration(profile: &str, platform: &str, seed: &SeedPin) -> String {
          provider = \"standalone\"\n\
          platforms = [\"{platform}\"]\n"
     );
-    // The seed is the one pin `init` can state truthfully: the digest is computed over
-    // this binary's own bytes, which are on disk right now. Everything else is absent.
+    // The digest below is always computed over this binary's own bytes, so it is truthful
+    // wherever it is written. The source is the part that cannot be inferred, and a
+    // `file://` locator in it describes this machine and no other, so it is omitted rather
+    // than written and a leaf profile without it cannot restore.
+    let SeedSource::Supplied(source) = source else {
+        let _ = writeln!(
+            text,
+            "\n# No seed pin: this profile cannot restore until one is added.\n\
+             # Copy the block below, replacing the address with somewhere this profile's seed\n\
+             # can be fetched from, or derive it: `sh tools/run release derive-seeds`.\n\
+             #\n\
+             # [profiles.{profile}.platform-tools.{platform}.seeds.isolock]\n\
+             # version = \"{version}\"\n\
+             # platform = \"{platform}\"\n\
+             # digest = \"{digest}\"\n\
+             # filename = \"{filename}\"\n\
+             # source = \"https://…\"\n\
+             # format = \"raw\"\n",
+            version = env!("CARGO_PKG_VERSION"),
+            digest = seed.digest.as_str(),
+            filename = seed.filename,
+        );
+        return text;
+    };
     let _ = writeln!(
         text,
         "\n[profiles.{profile}.platform-tools.{platform}.seeds.isolock]\n\
@@ -151,13 +223,12 @@ fn configuration(profile: &str, platform: &str, seed: &SeedPin) -> String {
          platform = \"{platform}\"\n\
          digest = \"{}\"\n\
          filename = \"{}\"\n\
-         source = \"{}\"\n\
+         source = \"{source}\"\n\
          # A plain executable needs no archive entry; an archive pin names its entry.\n\
          format = \"raw\"\n",
         env!("CARGO_PKG_VERSION"),
         seed.digest.as_str(),
         seed.filename,
-        seed.source
     );
     text
 }
@@ -165,19 +236,26 @@ fn configuration(profile: &str, platform: &str, seed: &SeedPin) -> String {
 /// The reviewed manifest: the running executable, which is the one pin backed by bytes
 /// the project already has. It is stated rather than guessed, and it is the same record
 /// the configuration seeds from, so `ingest` can import the bytes `init` pinned.
-fn manifest(seed: &SeedPin) -> String {
+fn manifest(seed: &SeedPin, source: &SeedSource) -> Option<String> {
+    // An empty manifest is rejected by `ingest`, and a record naming `file://` names this
+    // machine. Neither is a useful starting point, so nothing is written and the operator is
+    // told why: the manifest is a list of *reviewed originals*, and no original has been
+    // reviewed yet.
+    let SeedSource::Supplied(source) = source else {
+        return None;
+    };
     // Rendered by hand for the same reason the configuration is: the output must be
     // stable and reviewable, and a pretty-printer that changed its mind between serde
     // versions would silently rewrite a reviewed file. Every interpolated value is a
     // digest, a version, or a path `init` computed itself; the filename is the only one
     // that could carry a quote, so it is escaped as JSON requires.
-    format!(
+    Some(format!(
         "{{\n  \"schema-version\": 1,\n  \"artifacts\": [\n    {{\n      \"registry\": \"generic\",\n      \"name\": \"isolock\",\n      \"version\": \"{version}\",\n      \"sha256\": \"{digest}\",\n      \"filename\": \"{filename}\",\n      \"source\": \"{source}\"\n    }}\n  ]\n}}\n",
         version = env!("CARGO_PKG_VERSION"),
         digest = seed.digest.as_str(),
         filename = seed.filename.replace('"', "\\\""),
-        source = seed.source.replace('"', "\\\""),
-    )
+        source = source.replace('"', "\\\""),
+    ))
 }
 
 #[cfg(test)]
