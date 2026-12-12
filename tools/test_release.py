@@ -888,6 +888,61 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             "https://github.com/owner/project/releases/download/v0.2.2/isolock-linux-x86_64",
         )
 
+    def test_the_downloaded_seed_is_made_executable_before_it_runs(self) -> None:
+        # This is the test the release needed and did not have. Every other test in this class
+        # mocks `run`, so none of them ever execute the binary -- and the failure was not in
+        # the arguments `run` received but in `subprocess` refusing to start at all.
+        #
+        # A GitHub Actions artifact does not keep the executable bit, so `ISOLOCK_BIN` arrives
+        # mode 0644 and the first `run` raises `PermissionError: [Errno 13]` with no output and
+        # no exit status. `v0.2.2` published to GitHub and prefix.dev and then failed here,
+        # leaving its seed out of the generation.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "d" * 64)
+            binary = root / "dist" / "release" / "isolock-linux-x86_64"
+            # Not executable, which is what the artifact download produces.
+            binary.write_bytes(b"#!/bin/sh\nexit 0\n")
+            binary.chmod(0o644)
+            with mock.patch.object(_release, "workspace_version", return_value="0.2.2"):
+                with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
+                    with mock.patch.dict(os.environ, {"ISOLOCK_BIN": str(binary)}, clear=False):
+                        with mock.patch.object(_release, "run"):
+                            _release.publish_seed(
+                                _release.argparse.Namespace(
+                                    platform="linux-x86_64",
+                                    directory=str(root / "dist" / "release"),
+                                    remote="origin",
+                                )
+                            )
+            # Asserted inside the temporary directory, because the file is gone after it.
+            self.assertTrue(
+                os.access(binary, os.X_OK),
+                "the seed is about to be executed, so it must carry the executable bit",
+            )
+
+    def test_a_seed_that_is_already_executable_keeps_its_mode(self) -> None:
+        # Restoring the bit must not rewrite a mode that already works: the staged binary in
+        # a local run is 0755 and nothing about publishing should change what a developer gets.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "e" * 64)
+            binary = root / "dist" / "release" / "isolock-linux-x86_64"
+            binary.write_bytes(b"#!/bin/sh\nexit 0\n")
+            binary.chmod(0o750)
+            with mock.patch.object(_release, "workspace_version", return_value="0.2.2"):
+                with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
+                    with mock.patch.dict(os.environ, {"ISOLOCK_BIN": str(binary)}, clear=False):
+                        with mock.patch.object(_release, "run"):
+                            _release.publish_seed(
+                                _release.argparse.Namespace(
+                                    platform="linux-x86_64",
+                                    directory=str(root / "dist" / "release"),
+                                    remote="origin",
+                                )
+                            )
+            self.assertEqual(binary.stat().st_mode & 0o777, 0o750)
+
     def test_the_artifact_directory_is_the_candidate_bundle(self) -> None:
         # A publication job downloads one artifact, so it must not depend on the per-platform
         # staging layout the build jobs happened to produce.
