@@ -130,6 +130,18 @@ run: sh tools/run release check-tool-parity --tag "$TAG" || sh tools/run release
 change, not a tool change, and it is the remaining half of AC-1: the failure names a missing
 subcommand rather than being diagnosed by a gate that may not exist.
 
+### The tag AC-1 needs is now blocked by a second finding: ISO-91
+
+Attempting to cut `v0.2.2` exposed a circularity that has to be resolved first. The version bump
+that `check-tag` requires rewrites `Cargo.lock`, which invalidates the committed plan, which makes
+the tree un-restorable until a new plan object is published -- and publishing it needs the
+toolchain the invalidated plan prevents restoring. Five CI jobs fail at the restore step.
+
+`ISO-91` records the measurements and four options. It is a dependency of this criterion in
+practice even though it is filed below it: AC-1 cannot be demonstrated until a tag exists, and no
+tag can be cut from a tree in this state. The `v0.2.2` tag this task has been waiting on is
+therefore waiting on that sequencing decision, not on more work here.
+
 ### AC-1 stays open, with its reason corrected
 
 The failure is now *known* rather than predicted, which is progress, and it names a real absence
