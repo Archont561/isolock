@@ -236,6 +236,18 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(ingest_env["ISOLOCK_PROFILE"], "rust-pixi")
         self.assertEqual(ingest_env["ISOLOCK_PLATFORM"], "linux-64")
 
+    def test_every_variable_airlock_ingest_requires_is_supplied(self) -> None:
+        # The step that failed three times failed here: `airlock ingest` requires this trio and
+        # refuses before doing anything, and the mocks used elsewhere stub `run` itself, so they
+        # could never notice a command invoked without its inputs.
+        _upgrade.upgrade(self._args())
+        ingest_env = next(
+            env for call, env in self.ran if "airlock" in call and "ingest" in call
+        )
+        for required in ("ISOLOCK_BIN", "ISOLOCK_INGEST_MANIFEST", "ISOLOCK_REGISTRY"):
+            self.assertTrue(ingest_env.get(required), f"{required} is required by airlock ingest")
+        self.assertEqual(ingest_env["ISOLOCK_INGEST_MANIFEST"], "isolock.ingest.json")
+
     def test_the_published_selection_names_only_the_moved_crate(self) -> None:
         # The reviewed selection is the crate this run moved. A wider selection would publish
         # artifacts no review asked for, and `ingest` refuses a package the manifest lacks.
