@@ -1392,6 +1392,13 @@ def publish_seed(args: argparse.Namespace) -> None:
     # published from a re-run whose release was deleted would look delivered -- the digest is
     # in the generation -- while its only download address is a 404.
     if not release_published(f"v{version}"):
+        # A refusal that reads as "no such release" when the truth is "no credential" sends a
+        # maintainer looking at the release page instead of at the step's environment.
+        if not (os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")):
+            fail(
+                f"cannot tell whether v{version} is published: no GH_TOKEN in this step. "
+                "Pass secrets.GITHUB_TOKEN to it, or the check cannot answer."
+            )
         fail(
             f"v{version} is not published: the seed's source URL would not exist. "
             "Let the release job create it first, then publish the seed."

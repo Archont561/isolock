@@ -377,12 +377,15 @@ jobs:
       - name: Publish the released seed into the storage generation
         shell: bash
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISOLOCK_BIN: ${{ github.workspace }}/dist/release/isolock-linux-x86_64
         run: sh tools/run release publish-seed --platform linux-x86_64 --directory dist/release
 
       # The seed is in the generation now, so a pin naming it is finally sound.
       - name: Point the pin at the release just published
         shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: sh tools/run release repin-seed --version "${{ inputs.tag || github.ref_name }}"
 
       # One lock, against a generation that already carries the new seed. Not repeated later.
