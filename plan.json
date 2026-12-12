@@ -2831,6 +2831,12 @@
       "version": "0.3.4",
       "registry": "Pypi",
       "digest": "506f3bf60a5cf7b659cfb1c97f86103b0fe671d40a8ca499114f3486a9bd6530"
+    },
+    {
+      "name": "serde_json",
+      "version": "1.0.157",
+      "registry": "Cargo",
+      "digest": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
     }
   ],
   "artifact_metadata": [
@@ -5662,6 +5668,12 @@
     },
     {
       "filename": "rumdl-0.3.4-py3-none-manylinux_2_28_x86_64.whl",
+      "subdir": null,
+      "registry_metadata": null,
+      "requires_python": null
+    },
+    {
+      "filename": "serde_json-1.0.157.crate",
       "subdir": null,
       "registry_metadata": null,
       "requires_python": null

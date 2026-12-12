@@ -1,0 +1,14 @@
+{
+  "registry": "cargo",
+  "name": "serde_json",
+  "version": "1.0.157",
+  "sha256": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+  "filename": "serde_json-1.0.157.crate",
+  "source": "https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate",
+  "metadata": {
+    "filename": null,
+    "subdir": null,
+    "registry_metadata": null,
+    "requires_python": null
+  }
+}
