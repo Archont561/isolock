@@ -1325,6 +1325,27 @@ def seed_pins(args: argparse.Namespace) -> None:
             handle.write(f"\n### Seed pin for {args.profile}/{platform}\n\n```toml{block}```\n")
 
 
+def release_published(tag: str) -> bool:
+    """Return whether a release for `tag` exists, treating an unanswerable query as absent.
+
+    The seed step checks this before publishing, because two objects are needed for a delivery:
+    the blob in the generation, and the file the blob's `source` URL names. Publishing only the
+    first produces a pin whose digest is correct and whose URL is a 404, and no gate compares a
+    source URL against anything -- `check-seed-published` validates the digest into the
+    generation and stops. `v0.2.1` shipped in that state.
+
+    Deliberately reads the release API rather than trusting the step order: the seed job can be
+    re-run on its own, and a re-run must refuse if the release it names is not there rather than
+    publish an undeliverable pin. Any error reading the API is treated as "not published": a
+    query that cannot answer is not evidence that the release exists.
+    """
+    try:
+        output = capture(["gh", "release", "view", tag])
+    except (subprocess.CalledProcessError, FileNotFoundError, OSError):
+        return False
+    return bool(output.strip())
+
+
 def publish_seed(args: argparse.Namespace) -> None:
     """Publish the seed this run built into the storage generation.
 
@@ -1362,6 +1383,14 @@ def publish_seed(args: argparse.Namespace) -> None:
         fail(f"{sums} does not checksum {asset}; found {sorted(digests)}")
     version = workspace_version()
     source = f"https://github.com/{repository_slug()}/releases/download/v{version}/{asset}"
+    # The source URL is the release, so the release must exist first. Without this a seed
+    # published from a re-run whose release was deleted would look delivered -- the digest is
+    # in the generation -- while its only download address is a 404.
+    if not release_published(f"v{version}"):
+        fail(
+            f"v{version} is not published: the seed's source URL would not exist. "
+            "Let the release job create it first, then publish the seed."
+        )
     binary = os.environ.get("ISOLOCK_BIN", "")
     if not binary:
         fail("ISOLOCK_BIN is required to publish the released seed")
