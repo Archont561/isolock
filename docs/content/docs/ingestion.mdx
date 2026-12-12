@@ -60,8 +60,10 @@ different questions, so a producer can acquire an original it will later publish
 because the bytes are supplied from `--artifacts` and digested like any other original, so
 the reviewer's digest is what vouches for them. It is refused under `--download`, where
 `curl` is expected to fetch the artifact and nothing would verify a local copy. That is the
-rule `isolock init` depends on: the seed it pins is this binary on local disk, so its source
-cannot be an HTTPS URL.
+rule `isolock init` depends on: it ingests from `--artifacts`, never over the network, so the
+seed it names is read off this machine's disk rather than fetched. The record's `source` field
+is provenance and may be an HTTPS URL – which is why a scaffold uses one when you pass
+`--seed-source`, and writes no `file://` locator when you do not.
 
 ## Derive the manifest from the locked plan
 

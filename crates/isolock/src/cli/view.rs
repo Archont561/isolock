@@ -108,6 +108,26 @@ pub fn init(outcome: &InitOutcome, seed: &SeedPin) -> String {
         outcome.written.join(", ")
     )];
     if outcome
+        .skipped
+        .iter()
+        .any(|name| name == crate::application::use_cases::init::MANIFEST_FILE)
+    {
+        // Two different reasons, and the operator's next step differs between them, so the
+        // message says which one applied rather than leaving a missing file to be noticed.
+        lines.push(format!(
+            "\nWrote no {}: it lists the originals `ingest` may import, and none has been \n\
+             reviewed yet. Add a record for each artifact you pin, then `isolock ingest`.",
+            crate::application::use_cases::init::MANIFEST_FILE
+        ));
+    }
+    if outcome
+        .skipped
+        .iter()
+        .any(|name| name == crate::application::use_cases::init::CONFIG_FILE)
+    {
+        lines.push("Wrote no isolock.toml: there was nothing truthful to put in it.".into());
+    }
+    if outcome
         .written
         .iter()
         .any(|name| name == crate::application::use_cases::init::MANIFEST_FILE)
@@ -124,13 +144,30 @@ pub fn init(outcome: &InitOutcome, seed: &SeedPin) -> String {
              bytes are already on disk; add every other original before ingesting."
                 .into(),
         );
-        if let Some(directory) = Path::new(&seed.source.trim_start_matches("file://")).parent() {
-            lines.push(format!(
-                "Those bytes are outside this project, so ingest addresses them by basename: \n\
-                 run `isolock ingest --artifacts {}`.",
-                directory.display()
-            ));
-        }
+    }
+    // Always true, whether or not a pin was written: the digest `init` computed is of the
+    // binary that is running, and that binary is outside the project being scaffolded. An
+    // operator needs the path to stage it, and to point `ingest` at it.
+    if let Some(directory) = Path::new(&seed.source.trim_start_matches("file://")).parent() {
+        lines.push(format!(
+            "The bytes behind that digest are this machine's, at {}; copy them next to the \n\
+             manifest and run `isolock ingest --artifacts {}`.",
+            directory.display(),
+            directory.display()
+        ));
+    }
+    if outcome
+        .skipped
+        .iter()
+        .any(|name| name == crate::application::use_cases::init::MANIFEST_FILE)
+    {
+        lines.push(format!(
+            "The seed this profile would pin is {} (sha256 {}…), and its bytes are this \n\
+             machine's. Re-run with `--seed-source <url>` so the pin names somewhere another \n\
+             machine can fetch it from.",
+            seed.filename,
+            &seed.digest.as_str()[..16]
+        ));
     }
     if seed.exceeds_acquisition_limit() {
         // A debug build is several times a release one. Pinning it produces a manifest the

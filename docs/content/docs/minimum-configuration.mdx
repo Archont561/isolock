@@ -99,10 +99,11 @@ after a profile is published, and before the first local lock exists; `isolock s
 the same job *after* a lock, from the lock.
 
 It needs a lock to already be published in the generation, so it does not help a project whose
-first profile has never been published. That case still starts from a hand-written block, and
-`isolock init` is not yet a safe starting point: it emits a configuration that validates but
-pins its seed to a `file://` path in the scaffolding machine's `target/` directory, which no
-other machine can resolve. Treat this page's example as the template until that is fixed.
+first profile has never been published. For that first profile, `isolock init --seed-source
+<url>` scaffolds the block with a real digest over the running binary and *your* address, and
+without `--seed-source` it writes no pin at all — the block is left commented, with the digest
+stated and the source blank, because where a given machine's bytes live is not something the
+generating machine can know.
 
 ## Decoration versus a pin
 

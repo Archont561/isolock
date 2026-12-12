@@ -46,7 +46,7 @@ Each step is explicit, and the order matters. `ingest` verifies bytes into the C
 locks the reviewed graph, and only then can `push` publish a profile.
 
 ```sh
-isolock init --profile dev --platform linux-64     # scaffold, then review the pins
+isolock init --profile dev --platform linux-64 --seed-source <url>   # scaffold, then review
 # edit isolock.toml and isolock.ingest.json: every digest is now a real reviewed value
 isolock config check
 isolock ingest --manifest isolock.ingest.json --artifacts originals
@@ -183,12 +183,18 @@ If per-repo variance grows, a generator becomes worthwhile. It does not yet.
 
 `isolock init` ships a scaffold, not an automated setup. Still manual:
 
-- **Every pin except the seed.** `init` writes one truthful pin, the running executable's
-  own digest at an absolute `file://` path. That is machine-local: replace it with a real
-  provenance URL before anyone else can `sync`. All artifact pins are yours to review.
-- **The reviewed manifest.** `init` writes `{"schema-version": 1, "artifacts": []}`. An empty
-  manifest is deliberate; a digest names bytes you hold, so a generated one would be a
-  placeholder that validation rejects.
+- **The seed's address, which `init` cannot know.** The digest `init` computes is of the
+  running binary, so it is truthful anywhere. Where those bytes may be *fetched from* is a fact
+  about a machine that is not the machine being scaffolded, so `init` writes no `file://`
+  locator at all. Either pass `--seed-source <url>` — then the configuration and manifest both
+  carry your address — or run without it and fill in the commented block the scaffold leaves,
+  where the digest is stated and the source is not. `sh tools/run release derive-seeds` does
+  the same job once a profile is published.
+- **The reviewed manifest.** `init` writes it only when you supplied a `--seed-source`, and it
+  contains that one record. Without a source nothing is written: `ingest` rejects an empty
+  manifest, so writing one would produce a file the next command refuses, and a record naming
+  this machine's filesystem would produce one that resolves nowhere else. All artifact pins are
+  yours to review.
 - **Lockfiles.** Isolock never writes `Cargo.lock`, `pixi.lock`, or equivalents. Your package
   manager produces them and you commit them.
 - **`bootstrap.sh` and the seed manifest.** `seed-manifest` derives these from a locked plan;

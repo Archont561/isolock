@@ -629,9 +629,21 @@ impl Profile {
                     "composed profiles must only declare constituent profiles and platforms".into(),
                 );
             }
-        } else if !self.compose.is_empty() || !self.seeds.contains_key("isolock") {
+        } else if !self.compose.is_empty() {
             return Err(
                 "leaf profiles require a verified isolock seed and cannot compose profiles".into(),
+            );
+        } else if !self.seeds.contains_key("isolock") {
+            // Two different mistakes reached this one sentence, and the seed-less one is what
+            // `isolock init` produces on purpose: nothing can be said about where a given
+            // machine's bytes live, so no pin is written and the profile cannot restore until
+            // one is. Naming that case keeps the next step out of the provider's vocabulary.
+            return Err(
+                "leaf profiles require a verified isolock seed, and this profile declares none. \
+                 Add a [profiles.<name>.platform-tools.<platform>.seeds.isolock] block naming \
+                 where the seed can be fetched from, or derive one: \
+                 `sh tools/run release derive-seeds`."
+                    .into(),
             );
         }
         if self.provider == Provider::Pixi {
