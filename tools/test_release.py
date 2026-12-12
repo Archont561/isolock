@@ -1438,7 +1438,13 @@ class ToolParityTests(unittest.TestCase):
                 encoding="utf-8",
             )
             args = mock.Mock(tag="v0.2.0")
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 with self.assertRaises(SystemExit):
                     _release.check_tool_parity(args)
 
@@ -1516,7 +1522,13 @@ format = "raw"
                 plan_spec={"provider": "pixi", "platforms": ["linux-64"], "environment": "ci"},
                 plan_digest="c" * 64,
             )
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 with self.assertRaises(SystemExit):
                     _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
 
@@ -1538,7 +1550,13 @@ format = "raw"
                 },
                 plan_digest="d" * 64,
             )
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
 
     def test_a_plan_locked_against_a_different_seed_is_refused(self) -> None:
@@ -1559,7 +1577,13 @@ format = "raw"
                 },
                 plan_digest="f" * 64,
             )
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 with self.assertRaises(SystemExit):
                     _release.check_pinned_seed_reads_config(mock.Mock(seed=None, fetch_seed=False))
 
@@ -1586,7 +1610,13 @@ format = "raw"
             seed = root / "seed"
             seed.write_text("#!/bin/sh\nexit 3\n", encoding="utf-8")
             seed.chmod(0o755)
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 with self.assertRaises(SystemExit):
                     _release.check_pinned_seed_reads_config(mock.Mock(seed=str(seed), fetch_seed=False))
 
@@ -1611,7 +1641,13 @@ format = "raw"
             seed = root / "seed"
             seed.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
             seed.chmod(0o755)
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 _release.check_pinned_seed_reads_config(mock.Mock(seed=str(seed), fetch_seed=False))
 
     def test_a_missing_seed_binary_is_refused_rather_than_skipped(self) -> None:
@@ -1634,7 +1670,13 @@ format = "raw"
                 },
                 plan_digest="3" * 64,
             )
-            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+            with mock.patch.dict(
+                os.environ,
+                {
+                    "ISOLOCK_PROJECT_ROOT": str(root),
+                    "ISOLOCK_CONFIG": str(root / "isolock.toml"),
+                },
+            ):
                 with self.assertRaises(SystemExit):
                     _release.check_pinned_seed_reads_config(
                         mock.Mock(seed=str(root / "absent"), fetch_seed=False)

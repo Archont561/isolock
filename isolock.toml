@@ -18,11 +18,11 @@ cargo-version = "1.100.0"
 target = "x86_64-unknown-linux-gnu"
 
 [profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]
-version = "0.2.1"
+version = "0.2.2"
 platform = "linux-64"
-digest = "5f049c37da8b61c99556d05840f6078f4ee5ee87110d6f337437b2cb2fab715d"
+digest = "279312afa3cbbc0f820a5ffdf16428cdced79a018802ee0a1e0688e7298ccb19"
 filename = "isolock-linux-x86_64"
-source = "https://github.com/Archont561/isolock/releases/download/v0.2.1/isolock-linux-x86_64"
+source = "https://github.com/Archont561/isolock/releases/download/v0.2.2/isolock-linux-x86_64"
 format = "raw"
 
 [profiles.rust-pixi.platform-tools.linux-64.seeds.pixi]

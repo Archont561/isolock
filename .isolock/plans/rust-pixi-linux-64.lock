@@ -2,7 +2,7 @@
   "schema-version": 1,
   "profile": "rust-pixi",
   "platform": "linux-64",
-  "configuration-digest": "ba26672bce3d0517e79f0f1108f500c36f7c2a528d407186fdc648cc0d5dfdb4",
+  "configuration-digest": "ce2ed44332835ecffe5a5227343fc0231d06e21dc2658b8a58c48640991838dc",
   "specification": {
     "provider": "pixi",
     "platforms": [
@@ -19,11 +19,11 @@
     "compose": [],
     "seeds": {
       "isolock": {
-        "version": "0.2.1",
+        "version": "0.2.2",
         "platform": "linux-64",
-        "digest": "5f049c37da8b61c99556d05840f6078f4ee5ee87110d6f337437b2cb2fab715d",
+        "digest": "279312afa3cbbc0f820a5ffdf16428cdced79a018802ee0a1e0688e7298ccb19",
         "filename": "isolock-linux-x86_64",
-        "source": "https://github.com/Archont561/isolock/releases/download/v0.2.1/isolock-linux-x86_64",
+        "source": "https://github.com/Archont561/isolock/releases/download/v0.2.2/isolock-linux-x86_64",
         "format": "raw",
         "entry": null
       },
@@ -51,7 +51,7 @@
     "kind": "git",
     "repository": "https://github.com/Archont561/isolock.git",
     "reference": "isolock/v1",
-    "commit": "ce0477dd284b54db112a843b478ad829bd886fd0"
+    "commit": "ed0d36fba8ab531470f62570b9f92f670fed26dd"
   },
   "inputs": {
     "Cargo.lock": "2e0db34ae9601fab88b8c643c619b4ea6a49ae23c35412c267d698e00c38207b",
@@ -6944,19 +6944,19 @@
     {
       "kind": "seed",
       "name": "isolock",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "platform": "linux-64",
-      "digest": "5f049c37da8b61c99556d05840f6078f4ee5ee87110d6f337437b2cb2fab715d",
+      "digest": "279312afa3cbbc0f820a5ffdf16428cdced79a018802ee0a1e0688e7298ccb19",
       "filename": "isolock-linux-x86_64",
-      "source": "https://github.com/Archont561/isolock/releases/download/v0.2.1/isolock-linux-x86_64",
+      "source": "https://github.com/Archont561/isolock/releases/download/v0.2.2/isolock-linux-x86_64",
       "metadata": {
-        "digest": "5f049c37da8b61c99556d05840f6078f4ee5ee87110d6f337437b2cb2fab715d",
+        "digest": "279312afa3cbbc0f820a5ffdf16428cdced79a018802ee0a1e0688e7298ccb19",
         "entry": null,
         "filename": "isolock-linux-x86_64",
         "format": "raw",
         "platform": "linux-64",
-        "source": "https://github.com/Archont561/isolock/releases/download/v0.2.1/isolock-linux-x86_64",
-        "version": "0.2.1"
+        "source": "https://github.com/Archont561/isolock/releases/download/v0.2.2/isolock-linux-x86_64",
+        "version": "0.2.2"
       },
       "integrity": null,
       "destinations": []
