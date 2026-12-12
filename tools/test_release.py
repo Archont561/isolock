@@ -998,6 +998,19 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             self.assertEqual(commands, [])
             self.assertIn("v0.2.2 is not published", str(raised.exception))
 
+    def test_a_refusal_names_the_missing_credential_rather_than_the_release(self) -> None:
+        # v0.2.2's real run failed here: `gh` had no token, the guard read the non-zero exit
+        # as "no such release", and the step refused to publish a seed whose release existed.
+        # The refusal now says which of the two it could not rule out.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "2" * 64)
+            with mock.patch.dict(os.environ, {"GH_TOKEN": "", "GITHUB_TOKEN": ""}, clear=False):
+                with self.assertRaises(SystemExit) as raised:
+                    self.run_publish(root, [], published=False)
+        self.assertIn("no GH_TOKEN", str(raised.exception))
+        self.assertNotIn("is not published", str(raised.exception))
+
     def test_a_release_query_that_cannot_answer_means_not_published(self) -> None:
         # An unanswerable question is not evidence of a release. A missing token, an absent
         # `gh`, or a non-zero exit must all read as "not published" so the step refuses.
