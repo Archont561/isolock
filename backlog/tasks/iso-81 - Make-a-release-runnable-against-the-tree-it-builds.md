@@ -80,6 +80,66 @@ green rehearsal is what would have demonstrated otherwise.
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
+
+### Rehearsed 2026-12-12: two dispatches, and a correction to what AC-1 assumed
+
+Both dispatches were run from `main` at `abe3caa2`.
+
+**1. A rehearsal of `main` itself passes.** `gh workflow run release.yml --ref main -f
+publish=false`, leaving `tag` empty so the checkout and the workflow both come from `main`. Run
+`48981280303`: **success**, all ten jobs green, both publication jobs skipped. That is the first
+time this workflow has completed since the tag-scoped runs started failing, and it exercises the
+whole release path including the payload-coverage gate added with `ISO-88`, which reported that
+the generation carries all 477 locked payloads.
+
+**2. A rehearsal of `v0.2.1` fails -- but not for the reason this task predicted.** Run
+`48983165192`, dispatch `--ref main -f tag=v0.2.1 -f publish=false`. All three acceptance jobs
+failed in 11 seconds, at `Check the tree provides the tooling this workflow invokes`, and nothing
+after it ran.
+
+The predicted cause was the missing plan (`ISO-84`, "a rehearsal fails at the missing plan before
+it reaches anything this task controls"). It does not reach the plan. It dies one step earlier:
+
+```
+$ git worktree add /tmp/v021 v0.2.1 && cd /tmp/v021
+$ sh tools/run release check-tool-parity --tag v0.2.1
+tools release: error: argument COMMAND: invalid choice: 'check-tool-parity'
+        (choose from 'build-binary', 'install-musl', ..., 'host-smoke')
+```
+
+`check-tool-parity` was added to `main` to *report* this class of failure. It does not exist at
+`v0.2.1`, which predates it, so the step fails with argparse output instead -- the exact symptom
+AC-4's gate was built to replace. The gate cannot diagnose the class of failure that prevents the
+gate from running.
+
+### Why this is a limitation of the fix rather than of the check
+
+No in-tree gate can fix this, because the thing that is missing is the gate itself. `release.yml`
+runs from the dispatched ref and the tree comes from the tag, so the *step* exists while the
+*command* it calls does not. Any diagnostic that lives in the tag's tree is unavailable precisely
+in the case it is needed.
+
+The workflow's own text is the only thing guaranteed to be present, so a diagnosis has to come
+from the `run:` line rather than from the tool. A step that wraps the call --
+
+```yaml
+run: sh tools/run release check-tool-parity --tag "$TAG" || sh tools/run release --help >&2
+```
+
+-- would still fail, but would print what the tag's tree *does* provide. That is a workflow
+change, not a tool change, and it is the remaining half of AC-1: the failure names a missing
+subcommand rather than being diagnosed by a gate that may not exist.
+
+### AC-1 stays open, with its reason corrected
+
+The failure is now *known* rather than predicted, which is progress, and it names a real absence
+in the tag's tree rather than a broken release. But it does not "fail naming a real defect in the
+tag's tree" in the sense the criterion means: `v0.2.1` is not defective for lacking a command
+that had not been written yet. A tag cut after `89f7df0` carries both the gate and the
+subcommands it inspects, and `v0.2.2` is the first candidate -- the same tag AC-1 has been waiting
+on, for a reason that is now measured instead of assumed.
+
+
 ### Correction, 2026-12-11: two different failures, one observation
 
 The reproduction above used `gh workflow run --ref main -f tag=v0.2.0`, which runs *`main`'s*
