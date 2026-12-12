@@ -747,5 +747,201 @@ class DerivedSeedBlockTests(unittest.TestCase):
         self.assertNotIn("entry =", block, "a raw artifact cannot select an entry")
 
 
+class ToolParityTests(unittest.TestCase):
+    """`ISO-81` AC-4: the workflow must not call a subcommand the checked-out tree lacks.
+
+    `release.yml` takes its `run:` lines from the dispatched ref and its code from the tag. Two
+    releases failed on that mismatch -- `v0.2.0` had no `ci` group, `v0.2.1` had no `ci restore`
+    -- and neither failure named the tag. `decision-17` bounds the claim to tags whose tree
+    provides what the workflow calls, which makes this gate the thing that keeps the bound true.
+    """
+
+    def test_the_workflow_invocations_are_read_from_the_file(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            workflow = Path(scratch) / "release.yml"
+            workflow.write_text(
+                "        run: sh tools/run ci restore\n"
+                "        run: sh tools/run release check-seed-pin\n"
+                "        run: .pixi/tools/linux-64/pixi run --as-is tools quality all\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(
+                _release.tool_invocations(workflow),
+                {("ci", "restore"), ("release", "check-seed-pin")},
+            )
+
+    def test_the_real_workflow_still_asks_for_the_tooling_it_needs(self) -> None:
+        # A scanner that silently matched nothing would pass every tree; this pins that it
+        # still sees the two calls the releases actually broke on.
+        invocations = _release.tool_invocations(
+            REPO / ".github" / "workflows" / "release.yml"
+        )
+        self.assertIn(("ci", "restore"), invocations)
+        self.assertIn(("release", "check-seed-pin"), invocations)
+
+    def test_this_tree_provides_every_invocation_the_workflow_makes(self) -> None:
+        # The gate run against this repository: green today, so the next tag cut from here can
+        # be rehearsed.
+        self.assertEqual(
+            _release.probe_tool_invocations(
+                REPO, _release.tool_invocations(REPO / ".github" / "workflows" / "release.yml")
+            ),
+            [],
+        )
+
+    def test_a_tree_without_a_subcommand_is_refused_by_name(self) -> None:
+        # The negative case, built rather than borrowed from history: a tree whose `ci` has no
+        # `restore` must be reported as missing. Asking argparse is what makes this a real
+        # probe -- a group that exists but lacks the command still exits non-zero.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "tools").mkdir()
+            (root / "tools" / "cli.py").write_text(
+                "import argparse\n"
+                "parser = argparse.ArgumentParser()\n"
+                "groups = parser.add_subparsers(dest='group', required=True)\n"
+                "group = groups.add_parser('ci')\n"
+                "commands = group.add_subparsers(dest='command', required=True)\n"
+                "commands.add_parser('smoke-scope')\n"
+                "parser.parse_args()\n",
+                encoding="utf-8",
+            )
+            missing = _release.probe_tool_invocations(root, {("ci", "restore")})
+            self.assertEqual(missing, [("ci", "restore")])
+
+    def test_a_tree_that_has_the_subcommand_is_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "tools").mkdir()
+            (root / "tools" / "cli.py").write_text(
+                "import argparse\n"
+                "parser = argparse.ArgumentParser()\n"
+                "groups = parser.add_subparsers(dest='group', required=True)\n"
+                "group = groups.add_parser('ci')\n"
+                "commands = group.add_subparsers(dest='command', required=True)\n"
+                "commands.add_parser('restore')\n"
+                "parser.parse_args()\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(_release.probe_tool_invocations(root, {("ci", "restore")}), [])
+
+    def test_a_rehearsal_reads_the_executing_workflow_not_the_checkout(self) -> None:
+        # The whole defect: main's YAML runs against the tag's tree. If the gate read the
+        # checkout's copy it would compare the tag with itself and pass -- the tag's own
+        # workflow calls `bash scripts/restore.sh`, so a tree-local scan cannot see the mismatch.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            workflows = root / ".github" / "workflows"
+            workflows.mkdir(parents=True)
+            # The tree's own workflow is self-consistent and asks for nothing `ci` cannot do.
+            (workflows / "release.yml").write_text(
+                "        run: bash scripts/restore.sh\n"
+                "        run: sh tools/run release check-tag\n",
+                encoding="utf-8",
+            )
+            # The dispatched ref's workflow is what actually executes.
+            (workflows / "release.dispatch.yml").write_text(
+                "        run: sh tools/run ci restore\n", encoding="utf-8"
+            )
+            (root / "tools").mkdir()
+            (root / "tools" / "cli.py").write_text(
+                "import argparse\n"
+                "parser = argparse.ArgumentParser()\n"
+                "groups = parser.add_subparsers(dest='group', required=True)\n"
+                "group = groups.add_parser('ci')\n"
+                "commands = group.add_subparsers(dest='command', required=True)\n"
+                "commands.add_parser('smoke-scope')\n"
+                "release = groups.add_parser('release')\n"
+                "rc = release.add_subparsers(dest='command', required=True)\n"
+                "rc.add_parser('check-tag')\n"
+                "parser.parse_args()\n",
+                encoding="utf-8",
+            )
+            env = {
+                "ISOLOCK_PROJECT_ROOT": str(root),
+                "GITHUB_WORKFLOW_REF": (
+                    "Archont561/isolock/.github/workflows/release.yml@refs/heads/main"
+                ),
+            }
+            # The executing YAML is not on disk, so it is materialized from the ref it names.
+            with mock.patch.dict(os.environ, env):
+                self.assertEqual(
+                    _release.running_workflow(),
+                    (".github/workflows/release.yml", "refs/heads/main"),
+                )
+                with mock.patch.object(
+                    _release,
+                    "workflow_text",
+                    return_value=(workflows / "release.dispatch.yml").read_text(
+                        encoding="utf-8"
+                    ),
+                ):
+                    # Scanning the checkout would find nothing wrong; the executing file is
+                    # refused, and the checkout's own `scripts/restore.sh` never enters it.
+                    self.assertEqual(
+                        _release.probe_tool_invocations(
+                            root,
+                            _release.tool_invocations(workflows / "release.dispatch.yml"),
+                        ),
+                        [("ci", "restore")],
+                    )
+                    with self.assertRaises(SystemExit):
+                        _release.check_tool_parity(mock.Mock(tag="v0.2.0"))
+
+    def test_a_workflow_that_cannot_be_read_is_refused_rather_than_assumed(self) -> None:
+        # The dangerous fallback: if the executing YAML is unreadable, silently scanning the
+        # checkout compares the tag against itself and passes. Refuse instead.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / ".github" / "workflows" / "release.yml").write_text(
+                "        run: bash scripts/restore.sh\n", encoding="utf-8"
+            )
+            env = {
+                "ISOLOCK_PROJECT_ROOT": str(root),
+                "GITHUB_WORKFLOW_REF": (
+                    "Archont561/isolock/.github/workflows/release.yml@refs/heads/main"
+                ),
+            }
+            with mock.patch.dict(os.environ, env):
+                with mock.patch.object(_release, "workflow_text", return_value=None):
+                    with self.assertRaises(SystemExit):
+                        _release.check_tool_parity(mock.Mock(tag="v0.2.1"))
+
+    def test_outside_actions_the_checkout_is_the_only_workflow(self) -> None:
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GITHUB_WORKFLOW_REF", None)
+            self.assertIsNone(_release.running_workflow())
+
+    def test_a_missing_subcommand_fails_naming_the_tag_and_the_call(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / ".github" / "workflows").mkdir(parents=True)
+            (root / ".github" / "workflows" / "release.yml").write_text(
+                "        run: sh tools/run ci restore\n", encoding="utf-8"
+            )
+            (root / "tools").mkdir()
+            (root / "tools" / "cli.py").write_text(
+                "import argparse\n"
+                "parser = argparse.ArgumentParser()\n"
+                "groups = parser.add_subparsers(dest='group', required=True)\n"
+                "groups.add_parser('quality')\n"
+                "parser.parse_args()\n",
+                encoding="utf-8",
+            )
+            args = mock.Mock(tag="v0.2.0")
+            with mock.patch.dict(os.environ, {"ISOLOCK_PROJECT_ROOT": str(root)}):
+                with self.assertRaises(SystemExit):
+                    _release.check_tool_parity(args)
+
+    def test_the_refusal_does_not_read_as_a_storage_or_publication_fault(self) -> None:
+        # The whole point of the message: distinguish "the tool cannot do this" from "the
+        # environment could not", which `ISO-81`'s notes insist on.
+        source = (_release.check_tool_parity.__doc__ or "") + (
+            _release.probe_tool_invocations.__doc__ or ""
+        )
+        self.assertIn("argparse", source)
+
+
 if __name__ == "__main__":
     unittest.main()

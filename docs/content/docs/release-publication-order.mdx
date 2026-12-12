@@ -37,6 +37,35 @@ automated, and that is a property of the pin rather than a gap in the workflow.
 Steps 1 and 4 are checks on state that already exists. Step 2 is the release. Step 3 is the one
 that needs a human, and the rest of this page is why.
 
+## Which ref restores, and which one drifts
+
+Three refs can each be called "the pin", and only one of them is what a consumer reads. This is the
+single statement of the difference; `ISO-84`'s task records the measurement behind it.
+
+| Ref | What it pins | Carries a plan object? | Expected to restore |
+| --- | --- | --- | --- |
+| `main` | The newest published seed, and a plan re-locked in the same commit | Yes — published by the Airlock dispatch | **Yes.** This is the only ref the loop's verification runs from. |
+| A tag, `vX.Y.Z` | The seed that was newest when the tag was cut | Only inside that tag's own tree, at `.isolock/plans/objects/` | **Only if that object was published.** A tag is frozen; the generation keeps moving. |
+| The generation tip, `isolock/v1` | Nothing. It is what gets read. | — | It is the authority: everything else is a claim about it. |
+
+Two consequences follow, and both were measured rather than inferred.
+
+**The generation tip is the authority, not the plan's recorded commit.** `bootstrap.sh --remote`
+resolves `refs/heads/<storage reference>` and reads the seed manifest and every payload blob out of
+*that* commit. A plan's `storage.commit` is provenance, not a fetch target. So a release whose plan
+and payloads sit in the tip restores, whatever commit the plan was locked against — and one whose
+plan never reached the tip cannot, whatever its tag contains.
+
+**A tag's pin drifts the moment the next release is published.** The pin names a delivery, so
+correctness is a fact about the generation at the time of reading, not at the time of tagging. A
+tag cut between two publications is sound; the same tag read after the next one is not obliged to
+be. Nothing in a frozen tag can detect that, which is why the check for it lives in the release run
+(step 4) and not in the tag.
+
+A tag therefore never restores "because it is a release". It restores because the generation
+carries the two objects `bootstrap.sh` needs before anything is verified: the plan object its seed
+manifest names, and the payloads that plan locks.
+
 ## Why the release cannot do step 3
 
 A tag names a commit. The digest of the artifact built from that commit is only known once the
@@ -62,13 +91,35 @@ Each symptom names something other than its cause, which is why they are worth r
 | Symptom | Actual cause |
 | --- | --- |
 | `selected source object is missing` | The seed was never delivered to the generation. |
-| `plans/objects/<digest>.json does not exist in '<commit>'` | The plan was published without its payloads, or locked against a commit that predates them. |
+| `plans/objects/<digest>.json does not exist in '<commit>'` | The plan was published without its payloads, or locked against a commit that predates them, or never published at all. |
 | `locked payload lookup failed: commit <sha> does not carry <path>` | The plan's pinned commit predates the payload, so it is a stale pin rather than an unpublished payload. |
 | `locked storage commit <sha> carries <path>, but with different bytes` | The payload at that path is genuinely not the verified one. |
+| `the published Isolock seed cannot read this project's configuration` | The tag pins a seed older than the configuration fields the same tag declares. |
 
 The third and fourth are deliberately different sentences. `rev-parse` reports a missing path and
 a bad revision identically, so before this was split, a stale pin and a corrupt publication read
-the same and needed opposite fixes.
+the same and needed opposite fixes. The last row is not a publication fault at all: it is a config
+field the pinned seed predates, and it can only be reached once the first two rows are resolved.
+
+## What a consumer can and cannot do with a past release
+
+Given the table above, the honest statement for `v0.2.1` — the newest release at the time of
+writing — is:
+
+- **It cannot be bootstrapped, and the cause is not only the missing plan.** Against a generation
+  that carries its plan object, a cold clone at the tag gets past the plan fetch and stops in
+  `config check`: the `0.2.0` seed the tag pins is older than `published-environment`, a field the
+  same tag's `isolock.toml` declares. Measured both ways, because a one-object repair had to be
+  ruled out by evidence rather than by preference.
+- **No edit to the tag repairs it.** The pin is inside the tag, so changing it means re-cutting the
+  tag, and a re-cut tag at the same version is a different release wearing the same number.
+- **Publishing the plan object is still worth doing.** It is one object in a generation whose
+  payloads are already 473 of 474 present, so it removes the first and louder failure and makes the
+  remaining one a configuration message instead of a missing path.
+
+That last point is the useful one for a release cut now: `check-plan-published` compares a
+committed seed manifest against the generation, so a candidate in this state fails its release run
+instead of reaching a consumer. The check is the guarantee; publishing the object is the repair.
 
 ## Checking the order took effect
 

@@ -34,6 +34,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ inputs.tag || github.ref }}
+      - name: Check the tree provides the tooling this workflow invokes
+        shell: bash
+        run: sh tools/run release check-tool-parity --tag "${{ inputs.tag || github.ref_name }}"
       - name: Restore reviewed developer tooling
         run: sh tools/run ci restore
       - name: Check formatting, lint, and supply chain
@@ -57,6 +60,9 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           ref: ${{ inputs.tag || github.ref }}
+      - name: Check the tree provides the tooling this workflow invokes
+        shell: bash
+        run: sh tools/run release check-tool-parity --tag "${{ inputs.tag || github.ref_name }}"
       - name: Restore reviewed developer tooling
         run: sh tools/run ci restore
       - name: Exercise the selected offline locked-profile journey
