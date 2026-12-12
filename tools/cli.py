@@ -7,6 +7,7 @@ Workflow YAML stays declarative: every `run:` step is one line that calls
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -34,9 +35,27 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Dispatch a tool command and return its exit status."""
+    """Dispatch a tool command and return its exit status.
+
+    A refusal is a `SystemExit` carrying one actionable line, and on a runner that line is the
+    only thing worth reading. GitHub also lifts it into the run's annotations when it arrives in
+    the workflow-command form, and an annotation is retrievable through the API even when the
+    job log is not -- which is the difference between diagnosing a failure and re-running it
+    hoping for a different one.
+    """
     args = build_parser().parse_args(argv)
-    args.handler(args)
+    try:
+        args.handler(args)
+    except (SystemExit, OSError) as refusal:
+        # A missing executable raises before any refusal line exists, and that is exactly the
+        # failure this annotation is for: `cargo` absent from PATH is invisible in a log.
+        message = str(getattr(refusal, "code", None) or refusal)
+        if message and os.environ.get("GITHUB_ACTIONS"):
+            # `%0A` is a newline in this grammar; the message is one line by contract, but a
+            # folded refusals still arrives intact rather than truncated at the first break.
+            escaped = message.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+            print(f"::error title=isolock::{escaped}", flush=True)
+        raise
     return 0
 
 
