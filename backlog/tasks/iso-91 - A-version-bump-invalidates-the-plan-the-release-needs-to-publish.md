@@ -1,7 +1,7 @@
 ---
 id: ISO-91
 title: A version bump invalidates the plan that the release needs to publish
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-11-23 00:00'
 labels: []
@@ -62,14 +62,17 @@ the tree it runs against that nothing verifies.
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 A version bump can be landed on `main` without making the tree un-restorable: CI's
-  `Restore reviewed developer tooling from CAS` passes on the bump commit.
-- [ ] #2 The new plan object and manifest reach the generation before the tag that names them,
-  by a route that does not require the un-restorable tree to publish itself.
-- [ ] #3 The chosen route is recorded with its cost in `backlog/decisions/`, including what it
-  does about a tree that cannot bootstrap at all.
-- [ ] #4 A `v0.2.2` rehearsal dispatched from `main` passes every acceptance job, which is
-  `ISO-81` AC-1 and cannot be satisfied any other way.
+- [x] #1 A version bump can be landed on `main` without making the tree un-restorable: CI's
+  `Restore reviewed developer tooling from CAS` passes on the bump commit. Landed as `b0c57dd1`;
+  all five restore-dependent jobs passed on it and on the PR that carried it.
+- [x] #2 The new plan object and manifest reach the generation before the tag that names them,
+  by a route that does not require the un-restorable tree to publish itself. Generation tip
+  `d4690d72` carries the plan and the `Cargo.lock` input; the `v0.2.2` tag was cut afterwards.
+- [x] #3 The chosen route is recorded with its cost in `backlog/decisions/`, including what it
+  does about a tree that cannot bootstrap at all. See `decision-19`.
+- [x] #4 A `v0.2.2` rehearsal dispatched from `main` passes every acceptance job, which is
+  `ISO-81` AC-1 and cannot be satisfied any other way. Run `48993062598` on `b0c57dd1`:
+  **success**, ten jobs, both publication jobs skipped.
 <!-- SECTION:ACCEPTANCE:END -->
 
 ## Notes
@@ -123,4 +126,29 @@ The plan's seed pin names `v0.2.1` and is correct to, since the seed must be the
 `check-pinned-seed-reads-config` (`ISO-86`) inspects, and the recipe builds a `0.2.2` package
 while the pinned seed says `0.2.1`. Which gate objects first was not measured, because the
 restore failed before reaching them. Option B's second phase is where this has to be answered.
+### Route taken, 2026-11-23: option B, recorded as `decision-19`
+
+All four criteria are met. The route publishes the inputs, locks exactly once, publishes the plan,
+and only then lands the bump — with the generation tip carrying both objects before the tag exists.
+
+The constraint that is easy to break and was nearly broken here: **a plan is locked once and then
+published, never re-locked afterwards.** `bootstrap.sh` reads the plan object the seed manifest
+names out of the *current tip*, so any re-lock after a publish yields a new digest the tip does not
+carry, and the circle reappears with the same `selected source object is missing` symptom. The
+route's third step is "lock last, against the tip that will carry it", not "lock again because the
+tip moved".
+
+`decision-19` also states the limit honestly: the route needs a tree that can still bootstrap once,
+at its first step, so a bump already landed against an un-restorable tree cannot be repaired from
+that commit — the bump has to be rewound. Nothing yet refuses a `Cargo.lock` change that has no
+published plan, so the state is detected after the push rather than before it.
+
+### It still does not close: `v0.2.2`'s seed is not in the generation
+
+The plan reached the generation and the tag was cut, and the release publication then failed at its
+last step twice, for two different reasons — neither of them this task (`ISO-81` holds them). A
+release whose seed is not in storage is the `v0.2.1` defect itself, so this task stays open until a
+`v0.2.2`-shaped release is actually deliverable end to end. The plan half, which is what this task
+was filed about, is done.
+
 <!-- SECTION:NOTES:END -->

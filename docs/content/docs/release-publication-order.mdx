@@ -84,6 +84,31 @@ So the release publishes its seed and fails loudly rather than silently if it ca
 *not* accepted is a release reporting success while step 3 is still undone and nothing says so:
 that is how `v0.2.1` shipped unrestorable.
 
+## Two things the seed step needs before it works
+
+The final step of `publish-github` runs a downloaded artifact and commits to the generation, and
+both of those have a prerequisite that is invisible until it is missing. Neither was obvious when
+the step was written, and each cost a `v0.2.2` publication attempt to find.
+
+**The downloaded artifact must be executable.** A GitHub Actions artifact does not preserve the
+executable bit, so the seed arrives mode `0644` and executing it raises `PermissionError` with no
+output, no exit status, and nothing naming the mode. `release publish-seed` sets the bit itself
+before running the binary — but only when the file cannot already be executed, so a seed staged
+`0750` keeps `0750` rather than being widened to `0755`. The general rule the rest of this
+repository already followed: a file that is about to be executed is made executable at the point it
+is obtained, not left to whatever preserved its mode last.
+
+**The job must have a git identity.** Publishing the seed commits the generation and pushes it. If
+no author is configured, the push fails with `Author identity unknown`, which reads like a
+permissions problem and is not one. `contents: write` is granted and irrelevant to it. The job runs
+`airlock git-author` — the same command the ingestion workflow has always run — before the seed
+step. The private repository that holds the generation inherits the checkout's configuration, so an
+identity set in the workspace is the one the publication commit uses.
+
+Both defects are the same shape as the rest of this page: the step assumes something about its
+environment that nothing verifies. A publication job that runs a binary and pushes a commit needs
+both, and the failure of the second arrives looking like the first was not fixed.
+
 ## What a mis-ordered run looks like
 
 Each symptom names something other than its cause, which is why they are worth recognizing:
@@ -95,6 +120,8 @@ Each symptom names something other than its cause, which is why they are worth r
 | `locked payload lookup failed: commit <sha> does not carry <path>` | The plan's pinned commit predates the payload, so it is a stale pin rather than an unpublished payload. |
 | `locked storage commit <sha> carries <path>, but with different bytes` | The payload at that path is genuinely not the verified one. |
 | `the published Isolock seed cannot read this project's configuration` | The tag pins a seed older than the configuration fields the same tag declares. |
+| `PermissionError: [Errno 13]` while publishing the seed | The downloaded artifact lost its executable bit; the step restores it. |
+| `Author identity unknown` while publishing the seed | The publishing job has no git author; `contents: write` does not supply one. |
 
 The third and fourth are deliberately different sentences. `rev-parse` reports a missing path and
 a bad revision identically, so before this was split, a stale pin and a corrupt publication read
