@@ -32,4 +32,7 @@ yanked = "deny"
 ignore = [
   { id = "RUSTSEC-2026-0374", reason = "Test-only rstest-bdd transitively requires unmaintained basic-toml; revisit on dependency update" },
   { id = "RUSTSEC-2024-0449", reason = "rattler_conda_types transitively pulls serde_yaml/unsafe-libyaml for legacy meta.yaml compatibility" },
+  { id = "RUSTSEC-2026-0649", reason = "serde_json 1.0.154 RawValue-from-Map validation gap; removed by the serde_json upgrade in ISO-92, which needs a re-lock (ISO-91 order)" },
+  { id = "RUSTSEC-2026-0650", reason = "serde_json 1.0.154 stack overflow parsing untrusted input; removed by the same serde_json upgrade in ISO-92" },
+  { id = "RUSTSEC-2026-0659", reason = "serde_json 1.0.154 bool-key error message is not UTF-8; removed by the same serde_json upgrade in ISO-92" },
 ]
