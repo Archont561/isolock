@@ -1,0 +1,180 @@
+---
+title: What a locked profile guarantees
+description: Receipts, retention, and the boundaries a materialized profile does and does not promise.
+---
+
+This page explains what holding a locked profile actually buys you — what the receipts record, what
+garbage collection is allowed to remove, and which boundaries are explicit non-goals. The
+declarations are in [profile configuration reference](./profiles-reference.mdx); the steps that
+produce a profile are in [materializing a locked profile](./profiles-materialize.mdx).
+
+## Materialization and receipts
+
+- **Conda:** original archives are never untarred into a prefix by Isolock. Verified
+  records/archives derive a sealed per-profile channel and local-file-only Pixi lock and
+  manifest. The verified seed runs `pixi install --environment NAME --locked --offline`
+  against that workspace, with isolated config/cache and no inherited Pixi configuration.
+  This works with a cold cache; merely supplying an HTTP mirror does not. The derived
+  implicit default lock references the same bytes but is not installed. The installed
+  Conda record set must match exactly, then `.pixi/envs/NAME` projects that prefix.
+  The verified Pixi seed is also published at `.pixi/tools/<platform>/pixi`, as a copy
+  rather than a link, so tooling that invokes that path runs the same verified bytes.
+  Existing unmanaged prefixes and tools are never overwritten.
+- **Cargo:** originals derive `name-version` vendor sources and `.cargo-checksum.json`.
+  The shared key includes lock digest, Cargo version, target, features, all-features policy,
+  and derivation schema. Profile launchers select that vendor source and offline Cargo
+  home. Identical derivations can be shared between Pixi and standalone Rust.
+- **Python:** a profile that pins PyPI wheels gets a sealed wheelhouse, hashed
+  requirements, and a `pip` launcher. `pip install` with **no additional arguments**
+  installs exactly those wheels into the profile's separate site-packages directory.
+  `pip --version` is also supported. Direct URLs/extra resolution flags are rejected by
+  that wrapper; Python launchers expose the site directory without mutating the immutable
+  runtime prefix.
+
+  **Restoring a profile does not install your wheels.** It restores the wheelhouse and the
+  wrapper; the packages arrive when you run `pip install`, which is the manual step the
+  wrapper exists for. A profile that reports `ready` has its locked inputs in place, not
+  its PyPI packages in site-packages.
+
+  A profile whose Python packages all come from the Conda solve pins no wheels, so it has
+  nothing for `pip install` to install. It therefore gets a `python` launcher and **no**
+  `pip` launcher, and materializes without a wheelhouse. Needing one anyway would name a
+  directory the profile never asked for. Adding a PyPI package to such a profile is what
+  creates the wheelhouse and the launcher together.
+
+  That Conda interpreter supplies `pip` itself, as a package of the selected closure. If
+  the package set you locked does not include it, `sync` still succeeds — the profile is
+  correctly built — but it reports the problem at that point instead of leaving it for the
+  first install to discover:
+
+  ```text
+  Profile py/linux-64 ready: .isolock/profiles/py/linux-64/...
+  Activate: . .isolock/activate/py-linux-64
+  Warning: the restored Python at .../bin/python provides no pip, so `python -m pip
+  install` will fail with `No module named pip`; ...
+  ```
+
+  The fix is at planning time, not restore time: add the `pip` package to the Pixi
+  environment so the Conda solve pins it. Isolock will not fetch or install it for you,
+  for the same reason it will not fetch anything else a lockfile did not name.
+- **JavaScript:** locked destinations and executable entries are restored without running
+  lifecycle scripts. `bun x NAME`/`bunx NAME` dispatch only to restored executable names,
+  never registry resolution; missing names fail before calling Bun. Resolution-changing
+  Bun subcommands are disabled and normal execution uses `--no-install`. Node is exposed
+  with its verified runtime and restored tree. Only one distinct `node_modules` projection
+  may own a workspace; use separate workspaces for incompatible JavaScript profiles.
+
+`.isolock/receipts/PROFILE-PLATFORM.json` records manifest/provider/environment, exact
+original/linked artifact groups, shared payload paths, materializer versions, and derived
+Pixi input digests. Every reusable immutable tree is rehashed against its seal on sync;
+changed records, metadata, vendor files, wheelhouses, and seeds are not silently reused.
+Profile-local Isolock launchers wrap a single verified seed, never a copied binary.
+
+Launchers are **not an OS/network sandbox**. Arbitrary user programs can perform I/O or
+invoke binaries by absolute path; use external network isolation when that is required.
+The locked materializers/package-execution paths themselves never resolve upstream.
+
+### Explicit v1 boundaries
+
+Planning/materialization fails closed for Pixi source packages, PyPI sdists/unresolved
+markers, Yarn repacked ZIP-only integrity, unsafe archive links or special nodes, and
+ambiguous package/executable collisions. Use reviewed registry crates,
+platform-resolved wheels, tarball locks, and **link-free relocatable** runtime/seed
+archives (dereference safe links when preparing those artifacts). No implicit online build,
+post-link/lifecycle script, arbitrary archive path, or incompatible host fallback is used.
+
+### Cargo git dependencies
+
+A Cargo git dependency has no `checksum` in `Cargo.lock`, so the reviewed pin is the
+SHA-256 of `git archive` output for one resolved commit. Add a `git` object to its
+ingestion manifest artifact:
+
+```json
+{
+  "registry": "cargo",
+  "name": "lib",
+  "version": "0.1.0",
+  "sha256": "<digest of git archive for the commit>",
+  "filename": "lib-git.tar",
+  "source": "https://example.test/org/lib",
+  "git": {
+    "repository": "https://example.test/org/lib",
+    "revision": "<tag, branch, or commit>",
+    "commit": "<full lowercase commit SHA>"
+  }
+}
+```
+
+`ingest` fetches that revision shallowly into a disposable bare repository, exports the
+resolved commit, and refuses the batch unless every reviewed field agrees: the revision
+must resolve to exactly `commit`, and the archive must hash to exactly `sha256`. Both are
+re-checked before CAS is touched, so a moved tag or a rewritten branch fails closed.
+
+`git archive` is reproducible: it stamps entries with the commit's own timestamp, not the
+wall clock, so a reviewer who trusts a commit SHA can predict the digest on any machine and
+any day. Cargo's own `.cargo-checksum.json` for a vendored git source explicitly disclaims
+being a security mechanism; the CAS digest is what actually pins the bytes here.
+
+`--download` is refused for git pins, because there is no URL to download: the bytes are
+exported from the repository.
+
+**Planning** needs the digest from a reviewer, because `Cargo.lock` carries a commit but no
+content hash for a git package. Declare the pin in the profile:
+
+```toml
+[[profiles.rust.cargo-git]]
+name = "lib"
+version = "0.1.0"
+repository = "https://example.test/org/lib"
+commit = "<full lowercase commit>"
+digest = "sha256-<digest of git archive for that commit>"
+```
+
+`plan` accepts the lockfile's git package only when a pin matches it on name, version,
+commit, and repository; anything else fails closed. A git package whose lockfile entry has no
+resolved `#commit` fragment is rejected as unpinnable, and a pin that matches no git
+dependency in the lockfile is an error rather than dead configuration.
+
+**Materialization** unpacks the exported commit tree into a directory named
+`<crate>-<commit prefix>` under the vendor directory, and emits a Cargo `[source]` stanza
+that replaces `git+<repository>?rev=<commit>` with that tree. The directory is
+commit-addressed, so two commits of one crate never share a vendored tree, and the
+derivation identity includes the pins for the same reason.
+
+Cargo requires a `.cargo-checksum.json` in every vendored directory and fails without one,
+so one is written with real per-file digests and `"package": null`. That map is not a
+security boundary: its own comment says it only guards against accidental modification, and
+it cannot tell tampered bytes from the pinned commit. The actual anchor is the CAS digest,
+verified before the tree is materialized, plus the sealing receipt that refuses to reuse a
+tree which no longer matches its derivation.
+
+A profile that plans git dependencies therefore builds offline with the origin repository
+unreachable. Cargo's own `[patch]` cannot do this: it still resolves the original git source
+first. See `docs/architecture/cargo-git-dependencies.md` for why each alternative fails.
+
+## Garbage collection and CI
+
+```sh
+isolock gc                         # deterministic dry-run JSON
+isolock gc --root rust-pixi-linux-64
+isolock gc --apply                  # explicit deletion
+```
+
+`gc.roots = ["rust-pixi-linux-64"]` selects reviewed plan aliases. With no configured
+roots, all local aliases are roots. Active receipt manifests and validated ingestion
+objects are always retained, including ingested originals not yet published or selected by
+a profile. Damaged ingestion roots stop collection. All workspace registrations in a shared
+CAS are additional durable roots, so collecting one
+workspace cannot delete another workspace's bytes. Missing/corrupt roots or noncanonical
+CAS paths stop collection. Stale workspace registrations retain bytes conservatively;
+there is intentionally no automatic forgetting of a disappeared workspace. Plan/sync/fetch
+and GC serialize via a CAS operation lease. After an interrupted process, remove the lease
+only after confirming no owner is still running.
+
+CI explicitly selects `rust-pixi/linux-64` or `rust-standalone/linux-64` and executes only
+that profile's materialization test. Developer tools come from the existing reviewed
+sandbox; all Cargo tests/builds run offline. The real Pixi test uses a cold isolated cache,
+while the real standalone test builds a checksum-locked registry dependency through the
+verified Rust prefix and vendor source. Normal offline tests also cover Python, Bun,
+composition, overrides, manifest-first/selective transport, hostile archives, and shared
+GC roots through `rstest-bdd` bindings and integration tests.

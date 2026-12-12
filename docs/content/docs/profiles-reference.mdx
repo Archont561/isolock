@@ -1,0 +1,259 @@
+---
+title: Profile configuration reference
+description: What a profile declares, the template for each pin kind, and the lock semantics that follow.
+---
+
+This page is reference for the `[profiles]` configuration: what each field means, the template for
+each pin kind, and the lock semantics a declaration produces. For the operational walkthrough —
+initialise, plan, fetch, bootstrap — see
+[Materializing a locked profile](./profiles-materialize.mdx). For why a profile locks what it
+locks, see [What a locked profile guarantees](./profiles-semantics.mdx).
+
+## What a profile locks
+
+A profile selects a **provider**, **platform**, ecosystem lockfile roots, and independently
+verified seed tools. Isolock does not solve dependencies or download from registries while
+planning or materializing. The original reviewed artifacts must already be in a CAS or a
+configured storage snapshot.
+
+- **Pixi** selects exactly one environment/platform from `pixi.lock`. Only its Conda/wheel
+  records are selected, plus explicitly declared Cargo/PyPI/JavaScript roots.
+- **Standalone** selects reviewed relocatable runtime prefixes or single-file Node/Bun
+  executables, independently of Conda provenance.
+- **Composed** references constituent manifests. CAS identity is the original SHA-256,
+  so identical bytes are transferred/stored once even with multiple provenance records.
+
+The canonical planner uses `rattler_lock`, `cargo-lock`, and `chaste`. It receives a typed
+request, never reads configuration or environment variables, and never runs a solver.
+
+## Declare intent
+
+The skeleton below shows a fuller profile. Copy it into `isolock.toml` and replace every
+digest, version, and provenance URL with reviewed artifact information **before use**. The
+repeated `<sha256>` marks where a real digest goes; a zero digest will not pass
+`config check`.
+
+```toml
+schema-version = 1
+
+[storage]
+cas-dir = ".isolock/cas"
+transport = "directory"
+source = "/srv/isolock-snapshot"
+reference = "isolock/v1"
+
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "rust"
+pixi-lock = "pixi.lock"
+pixi-manifest = "pixi.toml"
+cargo-lock = "Cargo.lock"
+
+[profiles.rust-pixi.cargo]
+cargo-version = "1.100.0"
+target = "x86_64-unknown-linux-gnu"
+features = []
+all-features = false
+
+[profiles.rust-pixi.seeds.isolock]
+version = "0.1.0"
+platform = "linux-64"
+digest = "<sha256 of the reviewed bytes>"
+filename = "isolock-linux-64"
+source = "https://github.com/example/releases/isolock-linux-64"
+format = "raw"
+
+[profiles.rust-pixi.seeds.pixi]
+version = "0.84.2"
+platform = "linux-64"
+digest = "<sha256 of the reviewed bytes>"
+filename = "pixi-linux-64.tar.gz"
+source = "https://github.com/example/releases/pixi-linux-64.tar.gz"
+format = "tar-gz"
+entry = "pixi"
+```
+
+### Artifact template for each pin kind
+
+`init` leaves `isolock.ingest.json` empty because the two pin kinds need different fields,
+and only a reviewer knows which one an artifact is.
+
+**Registry pin.** `sha256` is the digest of the archive you downloaded:
+
+```json
+{
+  "schema-version": 1,
+  "artifacts": [
+    {
+      "registry": "cargo",
+      "name": "serde",
+      "version": "1.0.0",
+      "sha256": "<sha256 of serde-1.0.0.crate>",
+      "filename": "serde-1.0.0.crate",
+      "source": "https://static.crates.io/crates/serde/serde-1.0.0.crate"
+    }
+  ]
+}
+```
+
+**Git pin.** A git dependency has no `checksum` in `Cargo.lock`, so `sha256` is the digest of
+`git archive` for one resolved commit, and `git` records what that commit is. `revision` is
+what you reviewed (a tag, branch, or abbreviated commit); `commit` is the full SHA it must
+resolve to. Requiring both means a moving tag cannot silently change which tree is ingested:
+
+```json
+{
+  "schema-version": 1,
+  "artifacts": [
+    {
+      "registry": "cargo",
+      "name": "lib",
+      "version": "0.1.0",
+      "sha256": "<sha256 of git archive for the commit>",
+      "filename": "lib-git.tar",
+      "source": "https://example.test/org/lib",
+      "git": {
+        "repository": "https://example.test/org/lib",
+        "revision": "v0.1.0",
+        "commit": "<full 40- or 64-character commit SHA>"
+      }
+    }
+  ]
+}
+```
+
+`Cargo.lock` must also record the full commit. Cargo writes `?rev=<ref>#<sha>`; when the
+reference is a tag, a branch, or an abbreviated commit, the lockfile pins nothing that can be
+verified, so planning stops. isolock never resolves a tag or branch to a commit, because a
+reference that moves is not a reviewed pin. The error names the crate, the offending
+reference, the repository, and the command that records the commit:
+
+```text
+Cargo git dependency lib 0.1.0 from https://example.test/lib is pinned to v1.2.3, which
+is not a full lowercase commit. isolock does not resolve tags or branches, because a
+reference that moves is not a reviewed pin. Run `cargo update -p lib --precise <sha>` to
+record the exact commit, then pin it in the profile
+```
+
+Run that command, then put the resulting SHA in both `Cargo.lock` and the profile's
+`git.commit`. A lockfile with no resolved commit at all gets the same treatment.
+
+The ordering matters. `ingest` verifies bytes into the CAS, `plan` locks them, and `sync`
+materializes the profile:
+
+```sh
+isolock ingest --manifest isolock.ingest.json --artifacts ./originals
+isolock plan --profile dev --platform linux-64
+isolock sync --profile dev --platform linux-64 --offline
+```
+
+`--offline` reads the verified CAS directly, so a locally reviewed project needs no remote.
+Omit it once `storage.source` points at a published snapshot.
+
+A standalone profile replaces the Pixi selection with `provider = "standalone"` and a
+`runtimes.rust`, `runtimes.python`, `runtimes.node`, or `runtimes.bun` tool declaration.
+It still declares an Isolock seed. The tool fields are the same as above. Archive runtime
+`entry` selects a **prefix directory**; seed `entry` selects an **executable file**.
+Rust prefixes provide `bin/cargo` and `bin/rustc`; Python prefixes provide `bin/python`
+and its pip module. Runtime prefixes must be relocatable, including their support
+libraries. Bundled linker/support executables are added to the controlled launcher PATH;
+platform libc/linker requirements remain the distribution's responsibility.
+
+For multi-platform profiles, put platform-specific seed/runtime declarations under
+`profiles.NAME.platform-tools.PLATFORM.seeds.TOOL` and
+`profiles.NAME.platform-tools.PLATFORM.runtimes.TOOL`. Optional
+`platform-tools.PLATFORM.cargo` replaces the Cargo policy for that platform. Planning
+resolves just the selected platform; other platforms' artifacts are not imported.
+
+A composed profile declares only `provider = "composed"`, `platforms`, and
+`compose = ["rust-pixi", "python-standalone", "bun-standalone"]`. Constituents must agree
+on shared seed policy. Ambiguous executable names are rejected, not silently overwritten.
+
+### Python and JavaScript catalogs
+
+A standalone Python root uses `pypi-lock = "requirements.lock"` containing exact
+platform-resolved `name==version --hash=sha256:DIGEST` wheel pins. A JavaScript root uses
+`javascript-lock = "package-lock.json"` (also Bun, pnpm, or Yarn tarball locks).
+Declare `catalog = "catalog.json"` for either adapter. The JSON catalog is an array:
+
+```json
+[
+  {
+    "name": "example",
+    "version": "1.0.0",
+    "platform": "linux-64",
+    "digest": "0000000000000000000000000000000000000000000000000000000000000000",
+    "filename": "example-1.0.0-py3-none-any.whl",
+    "source": "https://files.pythonhosted.org/example-1.0.0-py3-none-any.whl",
+    "integrity": null
+  }
+]
+```
+
+JavaScript catalog entries additionally carry the exact lockfile SRI `integrity` and the
+original tarball filename/origin. Both SHA-256 and SRI are verified before extraction.
+The catalog itself, JavaScript package/workspace manifests, and selected lockfiles are
+recorded as immutable input digests.
+
+## Configuration and provenance
+
+```sh
+isolock config check
+isolock config show --profile rust-pixi
+isolock config explain storage.cas-dir
+```
+
+Precedence, lowest first: compiled defaults, user operational TOML, `isolock.toml`,
+`.isolock/config.local.toml`, environment, explicit flags. The default user file is
+`$XDG_CONFIG_HOME/isolock/config.toml` or `$HOME/.config/isolock/config.toml`;
+`--user-config` and `ISOLOCK_USER_CONFIG` can choose it. User TOML may only configure
+`storage.cas-dir` and GC roots, never introduce profiles or seeds.
+
+`ISOLOCK_CAS_DIR`, `ISOLOCK_STORAGE_REF`, `ISOLOCK_PIXI_ENVIRONMENT`, and
+`ISOLOCK_PIXI_VERSION` have named provenance. Profile-specific overrides require
+`--profile`. General nested settings use `ISOLOCK_CONFIG_`, double underscores between
+path components and single underscores for hyphens; for example
+`ISOLOCK_CONFIG_STORAGE__CAS_DIR`. Equivalent flags include `--cas-dir`,
+`--storage-ref`, `--pixi-environment`, and `--pixi-version`.
+
+The schema denies unknown fields and unsupported versions. The schema has **no inline secret
+fields**: credential-bearing URLs, signed query parameters, and userinfo are rejected.
+Invalid provider values/TOML are not echoed into diagnostics. Valid configuration
+rendering has no credential values to expose; use external package-manager credential
+facilities, not arbitrary strings in configuration. Explanations identify the winning
+provider without dumping rejected inputs.
+
+## A lock that names a workspace package
+
+A Pixi lock for a workspace usually contains at least one package built from a source
+directory rather than downloaded: the application itself. It has no digest, so it cannot be a
+verified artifact, and planning refuses it:
+
+```text
+source packages are not permitted in a locked Pixi profile: workspace-app has no digest to
+verify; declare it under omitted-workspace-packages to plan this lock without it
+```
+
+That refusal is deliberate — a source checkout is not a verified artifact. But the rest of
+the lock's closure is still third-party and still digestible, so a profile may say which
+workspace packages it knowingly leaves out:
+
+```toml
+[profiles.rust]
+provider = "pixi"
+omitted-workspace-packages = ["workspace-app"]
+```
+
+Planning then publishes the third-party closure and reports what it excluded:
+
+```text
+Profile rust/linux-64: 233cd092…
+plan: .isolock/plans/rust-linux-64.lock
+workspace package workspace-app is not in the payload: it has no digest to verify and was declared omitted
+```
+
+The declaration names packages, and only those. A boolean would have let a lock that grew a
+second workspace package pass without anyone deciding to leave it out; naming them means the
+refusal above returns for anything undeclared. The omitted package is never planned,
+published or restored as an artifact, and the profile's payload never pretends to contain it.

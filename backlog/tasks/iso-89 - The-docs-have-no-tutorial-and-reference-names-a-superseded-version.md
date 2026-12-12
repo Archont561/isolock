@@ -123,6 +123,21 @@ how-to. The page ends where the reader has a working build and points onward for
 - **Nothing prevents the sequence from being re-copied.** Fumadocs supports MDX imports and the
   docs currently import nothing, so a partial or a test asserting single ownership would work.
 
-These are recorded rather than done because each moves pages in the sidebar, and mixing a navigation
-change into a content fix makes both harder to review.
+**All three are now done, as a second pass on the same branch** rather than a separate task, because
+the first review is the right moment to look at navigation:
+
+- **`profiles.mdx` split by job.** It was 4 181 words and nine sections covering declaration,
+  operation, and retention. Now an index plus three pages: `profiles-reference` (what a profile
+  declares), `profiles-materialize` (init → plan → fetch → bootstrap), `profiles-semantics` (receipts,
+  retention, guarantees). Every original section survives exactly once — verified by counting section
+  headings across the resulting files — and no internal anchor existed to break.
+- **`loop-evidence` left the sidebar.** It is a record of a gate that was satisfied, not a guide.
+  Its description now says so, its opening paragraph redirects a reader who wanted the tutorial or
+  the procedural page, and `release-publication-order` links to it as evidence so it is not orphaned.
+- **`release-checklist` gained a sidebar entry.** It was reachable only by following a link from
+  `support.mdx`; that was a pre-existing gap unrelated to this task's two defects.
+
+Preventing re-copy with an MDX partial remains open: the loop sequence is now owned by the tutorial,
+but nothing enforces that, and the mechanism deserves its own decision rather than a rule added
+inside a documentation task.
 <!-- SECTION:NOTES:END -->
