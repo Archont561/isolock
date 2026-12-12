@@ -29,6 +29,11 @@ from _shared import (
 
 PLATFORM_COUNT = 3
 
+# The profile this project publishes for, and the release label its seed is staged under. Both
+# are spelled in the release workflow as well, so they are named here rather than repeated.
+SEED_PROFILE = "rust-pixi"
+
+
 # The newest glibc a seed may require: `ubuntu-latest` shipped 2.39, and a `gnu` build there
 # names it, so anything at or above this floor is loadable only on that generation of host.
 GLIBC_CEILING = (2, 39)
@@ -1440,6 +1445,172 @@ def publish_seed(args: argparse.Namespace) -> None:
     log(f"published the {version} seed {digest[:16]}… to the storage generation")
 
 
+def release_asset_digest(tag: str, asset: str) -> str:
+    """Return the sha256 the release records for one asset.
+
+    Read from the release rather than from a build, because the pin must name the bytes a
+    consumer will actually be served. The release is the statement of what those are.
+    """
+    try:
+        reported = capture(
+            [
+                "gh",
+                "api",
+                f"repos/{repository_slug()}/releases/tags/{tag}",
+                "--jq",
+                f'.assets[] | select(.name == "{asset}") | .digest',
+            ]
+        )
+    except (OSError, subprocess.CalledProcessError):
+        fail(f"cannot read the assets of release {tag}")
+    digest = reported.strip().removeprefix("sha256:")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        fail(f"release {tag} reports no sha256 for {asset} (got {reported.strip()!r})")
+    return digest
+
+
+def _seed_pin_block(version: str, asset: str, digest: str) -> str:
+    """Return the `seeds.isolock` block for one version, built from the published values."""
+    platform = SEED_PLATFORMS["linux-x86_64"]
+    source = f"https://github.com/{repository_slug()}/releases/download/v{version}/{asset}"
+    return (
+        f"\n[profiles.{SEED_PROFILE}.platform-tools.{platform}.seeds.isolock]\n"
+        f'version = "{version}"\n'
+        f'platform = "{platform}"\n'
+        f'digest = "{digest}"\n'
+        f'filename = "{asset}"\n'
+        f'source = "{source}"\n'
+        'format = "raw"\n'
+    )
+
+
+def repin_seed(args: argparse.Namespace) -> None:
+    """Point the configuration's seed pin at the release that was just published.
+
+    The pin is the last thing a release cannot write for itself: the tag names a commit, so no
+    commit can carry a pin naming the release built from it. This runs after the seed is in the
+    generation, which is the only moment the pin is *sound* -- a pin moved before delivery names
+    bytes a consumer cannot fetch, which is how `v0.2.1` shipped.
+
+    Edits one block and reads the digest from the release rather than from a build: the value
+    must be the bytes a consumer will actually be served, and the release metadata is the
+    statement of what those are. Nothing else in the file is touched, so the pixi seed block
+    beside it keeps its own version.
+    """
+    version = args.version.removeprefix("v")
+    asset = f"isolock-{args.platform}"
+    path = Path(args.config)
+    text = path.read_text(encoding="utf-8")
+    header = f"\n[profiles.{SEED_PROFILE}.platform-tools.{SEED_PLATFORMS[args.platform]}.seeds.isolock]\n"
+    # Before the network, and before anything is written: a checkout that has no block to
+    # re-pin is a configuration problem, and reading the release first reported it as one.
+    if header not in text:
+        fail(f"{path} has no `seeds.isolock` block to re-pin; expected {header.strip()!r}")
+    pin = _seed_pin_block(version, asset, release_asset_digest(f"v{version}", asset))
+    # The block runs to the next table header, wherever it is. Replacing only as far as the
+    # header keeps every following table exactly as it was written.
+    start = text.index(header)
+    following = text.find("\n\n[", start + len(header))
+    # Resume at the blank line before the next table, keeping that separator: the block's own
+    # trailing newline ends its last line, and the blank line belongs to whatever follows.
+    end = len(text) if following == -1 else following + 1
+    path.write_text(text[:start] + pin + text[end:], encoding="utf-8")
+    log(f"re-pinned the isolock seed to {version} in {path}")
+
+
+def relock_plan(args: argparse.Namespace) -> None:
+    """Lock the profile plan against the newly pinned seed, then regenerate the manifest.
+
+    Locked once and left alone afterwards. The plan is a function of the pinned digest, so a
+    second lock after publication would produce an object the generation does not carry --
+    `decision-19`'s constraint, applied to the loop the release now closes.
+    """
+    binary = os.environ.get("ISOLOCK_BIN", "")
+    if not binary:
+        fail("ISOLOCK_BIN is required to re-lock the plan")
+    run([binary, "plan", "--profile", args.profile, "--platform", args.platform])
+    run([binary, "seed-manifest", "--profile", args.profile, "--platform", args.platform])
+
+
+def publish_plan(args: argparse.Namespace) -> None:
+    """Publish the re-locked plan and its lockfile inputs into the storage generation."""
+    binary = os.environ.get("ISOLOCK_BIN", "")
+    if not binary:
+        fail("ISOLOCK_BIN is required to publish the re-locked plan")
+    sourced = os.environ.get("ISOLOCK_PLAN_SOURCE")
+    if not sourced:
+        fail("ISOLOCK_PLAN_SOURCE is required: the plan must be published from a repository")
+    run(
+        [
+            binary,
+            "push",
+            "--profile",
+            args.profile,
+            "--platform",
+            args.platform,
+            "--remote",
+            sourced,
+        ]
+    )
+
+
+def propose_pin(args: argparse.Namespace) -> None:
+    """Open a pull request carrying the new pin, the re-locked plan, and the manifest.
+
+    The loop stops here on purpose. Everything before it is mechanical and reversible; this
+    step would decide, unreviewed, what every consumer and CI job restores next, which is the
+    decision that made the plan a reviewed dispatch in the first place. A bot opening a pull
+    request automates the work and keeps the judgement where it belongs.
+    """
+    version = os.environ.get("VERSION", "").removeprefix("v")
+    if not version:
+        fail("VERSION is required: the pull request has to name the release it describes")
+    branch = f"release/v{version}"
+    tracked = [
+        args.config,
+        ".isolock/plans/rust-pixi-linux-64.lock",
+        ".isolock/seeds/rust-pixi-linux-64.manifest",
+    ]
+    # Only what the loop actually wrote. A step that committed everything would also commit
+    # whatever a build happened to leave behind, which is how a release PR grows untracked junk.
+    changed = [name for name in tracked if _has_changes(name)]
+    if not changed:
+        log("the pin and plan already match this release; nothing to propose")
+        return
+    run(["git", "checkout", "-b", branch])
+    run(["git", "add", *changed])
+    run(["git", "commit", "-m", f"Pin the {version} seed and re-lock the plan"])
+    run(["git", "push", "--force", "origin", branch])
+    body = (
+        f"The {version} release published its seed, re-locked the plan against it, and\n"
+        "regenerated the manifest. This commit is those three files and nothing else.\n\n"
+        f"`sh tools/run release check-seed-pin` and `check-plan-published` verify it.\n"
+    )
+    run(
+        [
+            "gh",
+            "pr",
+            "create",
+            "--base",
+            "main",
+            "--head",
+            branch,
+            "--title",
+            f"Pin the {version} seed and re-lock the plan",
+            "--body",
+            body,
+        ]
+    )
+
+
+def _has_changes(name: str) -> bool:
+    """Report whether a tracked path differs from `HEAD`, without failing on an absent one."""
+    try:
+        return bool(capture(["git", "status", "--porcelain", "--", name]).strip())
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
 def verify_oidc(_: argparse.Namespace) -> None:
     """Fail fast when the publishing job lacks GitHub OIDC token permissions."""
     missing = [
@@ -1804,6 +1975,29 @@ def register(groups: argparse._SubParsersAction) -> None:
     )
     seed.add_argument("--remote", default="origin", help="Publication remote.")
     seed.set_defaults(handler=publish_seed)
+
+    # The loop the release now closes: re-pin, re-lock, publish. Each is one command so the
+    # workflow stays a list of single-line calls; the order and its reasons are in
+    # docs/content/docs/release-publication-order.mdx.
+    repin = commands.add_parser("repin-seed", help="Point the seed pin at the release just published.")
+    repin.add_argument("--config", default="isolock.toml", help="Project configuration to edit.")
+    repin.add_argument("--version", required=True, help="Released version, with or without a v.")
+    repin.add_argument("--platform", default="linux-x86_64", choices=sorted(SEED_PLATFORMS))
+    repin.set_defaults(handler=repin_seed)
+
+    relock = commands.add_parser("relock-plan", help="Re-lock the profile plan and its manifest.")
+    relock.add_argument("--profile", default=SEED_PROFILE)
+    relock.add_argument("--platform", default="linux-64", choices=sorted(SEED_PLATFORMS.values()))
+    relock.set_defaults(handler=relock_plan)
+
+    propose = commands.add_parser("propose-pin", help="Open a pull request with the new pin.")
+    propose.add_argument("--config", default="isolock.toml", help="Project configuration to edit.")
+    propose.set_defaults(handler=propose_pin)
+
+    publish = commands.add_parser("publish-plan", help="Publish the re-locked plan to storage.")
+    publish.add_argument("--profile", default=SEED_PROFILE)
+    publish.add_argument("--platform", default="linux-64", choices=sorted(SEED_PLATFORMS.values()))
+    publish.set_defaults(handler=publish_plan)
 
     smoke_command = commands.add_parser("smoke", help="Smoke-test a standalone binary.")
     smoke_command.add_argument("--binary", required=True, help="Path to the binary under test.")

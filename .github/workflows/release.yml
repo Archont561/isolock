@@ -379,3 +379,30 @@ jobs:
         env:
           ISOLOCK_BIN: ${{ github.workspace }}/dist/release/isolock-linux-x86_64
         run: sh tools/run release publish-seed --platform linux-x86_64 --directory dist/release
+
+      # The seed is in the generation now, so a pin naming it is finally sound.
+      - name: Point the pin at the release just published
+        shell: bash
+        run: sh tools/run release repin-seed --version "${{ inputs.tag || github.ref_name }}"
+
+      # One lock, against a generation that already carries the new seed. Not repeated later.
+      - name: Re-lock the profile plan against the new pin
+        shell: bash
+        env:
+          ISOLOCK_BIN: ${{ github.workspace }}/dist/release/isolock-linux-x86_64
+        run: sh tools/run release relock-plan
+
+      - name: Publish the re-locked plan into the generation
+        shell: bash
+        env:
+          ISOLOCK_BIN: ${{ github.workspace }}/dist/release/isolock-linux-x86_64
+          ISOLOCK_PLAN_SOURCE: ${{ github.repositoryUrl }}
+        run: sh tools/run release publish-plan
+
+      # Reviewed, not pushed: the loop ends at a pull request, not a commit to the default branch.
+      - name: Open a pull request with the new pin and plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ inputs.tag || github.ref_name }}
+        run: sh tools/run release propose-pin

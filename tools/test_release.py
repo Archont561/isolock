@@ -1025,6 +1025,86 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             self.assertNotIn("push-inputs", argv)
 
 
+class RepinSeedTests(unittest.TestCase):
+    """The pin is the last thing a release cannot write for itself, so a bot writes it.
+
+    The value has to be the bytes a consumer will be served, and the block beside it -- pixi's
+    own seed -- has to survive untouched. Both are checked here, because a re-pin that rewrote
+    the neighbouring table would move an unrelated pin and nothing would notice.
+    """
+
+    CONFIG = """schema-version = 1
+
+[storage]
+source = "https://github.com/owner/project.git"
+
+[profiles.rust-pixi.platform-tools.linux-64.seeds.isolock]
+version = "0.2.1"
+platform = "linux-64"
+digest = "old"
+
+[profiles.rust-pixi.platform-tools.linux-64.seeds.pixi]
+version = "0.86.0"
+digest = "pixi-digest"
+"""
+
+    def repin(self, root: Path, digest: str = "a" * 64) -> str:
+        config = root / "isolock.toml"
+        config.write_text(self.CONFIG, encoding="utf-8")
+        arguments = _release.argparse.Namespace(
+            config=str(config), version="v0.2.2", platform="linux-x86_64"
+        )
+        with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
+            with mock.patch.object(_release, "release_asset_digest", return_value=digest):
+                _release.repin_seed(arguments)
+        return config.read_text(encoding="utf-8")
+
+    def test_the_pin_names_the_release_the_digest_and_its_source(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            written = self.repin(Path(scratch), "b" * 64)
+        self.assertIn('version = "0.2.2"', written)
+        self.assertIn(f'digest = "{"b" * 64}"', written)
+        self.assertIn(
+            'source = "https://github.com/owner/project/releases/download/v0.2.2/isolock-linux-x86_64"',
+            written,
+        )
+
+    def test_the_neighbouring_seed_block_is_left_alone(self) -> None:
+        # pixi's seed is pinned independently of ours. A re-pin that ate the following table
+        # would move a pin nobody was reviewing.
+        with tempfile.TemporaryDirectory() as scratch:
+            written = self.repin(Path(scratch))
+        self.assertIn("[profiles.rust-pixi.platform-tools.linux-64.seeds.pixi]", written)
+        self.assertIn('version = "0.86.0"', written)
+        self.assertIn('digest = "pixi-digest"', written)
+
+    def test_the_separator_before_the_next_table_survives(self) -> None:
+        # Two tables joined on one line still parse as one; the damage would be silent.
+        with tempfile.TemporaryDirectory() as scratch:
+            written = self.repin(Path(scratch))
+        self.assertIn('format = "raw"\n\n[profiles.rust-pixi.platform-tools.linux-64.seeds.pixi]', written)
+
+    def test_a_configuration_without_the_pin_block_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            config = root / "isolock.toml"
+            config.write_text("schema-version = 1\n", encoding="utf-8")
+            arguments = _release.argparse.Namespace(
+                config=str(config), version="v0.2.2", platform="linux-x86_64"
+            )
+            with self.assertRaises(SystemExit) as raised:
+                _release.repin_seed(arguments)
+        self.assertIn("no `seeds.isolock` block", str(raised.exception))
+
+    def test_a_release_that_reports_no_digest_is_refused(self) -> None:
+        # Guessing a digest would publish a pin that cannot be verified by the consumer.
+        with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
+            with mock.patch.object(_release, "capture", return_value=""):
+                with self.assertRaises(SystemExit) as raised:
+                    _release.release_asset_digest("v0.2.2", "isolock-linux-x86_64")
+        self.assertIn("no sha256", str(raised.exception))
+
+
 class DerivedSeedBlockTests(unittest.TestCase):
     """A seed block is six values, one of them a 64-character digest, typed by hand.
 
