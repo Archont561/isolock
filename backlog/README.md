@@ -58,7 +58,6 @@ Open work, all unmilestoned because none belongs to a scoped milestone:
 | Task | Title | Why it is open |
 | :--- | :--- | :--- |
 | `ISO-81` | Make a release runnable against the tree it builds | A tag-scoped run executes the dispatched ref's workflow against the tag's tree; tags before `89f7df0` cannot be re-run at all. `decision-17` takes option C, so its AC-1 waits for a `v0.2.2`-shaped tag |
-| `ISO-86` | A release pins a seed older than the configuration in its own tree | `v0.2.1` pins the `0.2.0` seed, which rejects `published-environment`; a tag can never pin its own release, so the skew is structural |
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,

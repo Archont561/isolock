@@ -281,6 +281,200 @@ def pinned_plans(root: Path) -> dict[str, str]:
     return plans
 
 
+def committed_lock_plan(root: Path, profile: str, platform: str) -> Path | None:
+    """Return the committed `plans/PROFILE-PLATFORM.lock` alias for this selection, if any.
+
+    The alias is not the plan object: it is the same manifest re-serialized, so its sha256
+    differs from the object's while its `configuration-digest` does not. That is why it is
+    read as a document rather than named to a consumer.
+    """
+    path = root / ".isolock" / "plans" / f"{profile}-{platform}.lock"
+    return path if path.is_file() else None
+
+
+def read_plan(path: Path) -> dict | None:
+    """Return a committed plan document, or `None` when it is absent or unreadable."""
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def plan_seed(plan: dict) -> tuple[str, str] | None:
+    """Return `(version, digest)` of the Isolock seed a plan locks, or `None`."""
+    seed = ((plan.get("specification") or {}).get("seeds") or {}).get("isolock")
+    if not isinstance(seed, dict):
+        return None
+    version, digest = seed.get("version"), seed.get("digest")
+    return (version, digest) if isinstance(version, str) and isinstance(digest, str) else None
+
+
+def digests_in(path: Path) -> set[str]:
+    """Return every 64-hex literal in a file.
+
+    Used to answer one question without reimplementing the client's canonical serializer:
+    does the plan this tree ships mention the configuration digest of the configuration it
+    ships? A plan locked before a field existed cannot.
+    """
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError:
+        return set()
+    return set(re.findall(r"\b[0-9a-f]{64}\b", text))
+
+
+def configuration_keys(config: Path) -> set[str]:
+    """Return the top-level `[profiles.NAME]` keys a configuration declares.
+
+    Deliberately not the whole schema: these are the keys a *plan's* locked specification also
+    records, so a plan that omits one was locked against a configuration older than this file.
+    """
+    try:
+        text = config.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read {config}: {error}")
+    keys: set[str] = set()
+    in_profile = False
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("["):
+            in_profile = re.match(r"\[profiles\.[^\].]+\]$", stripped) is not None
+            continue
+        if not in_profile or not stripped or stripped.startswith("#"):
+            continue
+        key, sep, _ = stripped.partition("=")
+        if sep:
+            keys.add(key.strip())
+    return keys
+
+
+def check_pinned_seed_reads_config(args: argparse.Namespace) -> None:
+    """Fail when the seed a release pins cannot read the configuration it ships.
+
+    `v0.2.1` passes every other gate in this file and is still unusable: its `isolock.toml`
+    declares `published-environment`, its pinned `0.2.0` seed predates that field, and
+    `bootstrap.sh` stops in `config check` with a schema complaint about a file the operator
+    did not write. A release can never pin *itself* (`decision-14`), so the skew is structural
+    and every release is exposed to it.
+
+    The question is therefore exactly "can the pinned seed read this tree", and the seed can
+    answer it, so no check here reimplements a digest. Two halves:
+
+    - `--seed PATH` runs the pinned released binary's own `config check`. This is the
+      consumer's failure, reproduced before the tag is public.
+    - without `--seed`, the offline half asks whether the plan this tree ships was locked
+      against a configuration that names the field the configuration now declares. The plan
+      cannot read the config, but a plan locked before a field existed does not mention it,
+      which is enough to refuse a release that would ship the mismatch.
+    """
+    root = Path(os.environ.get("ISOLOCK_PROJECT_ROOT", REPO))
+    config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
+    pins = seed_pin_versions(config)
+    if not pins:
+        log("no seed pin in the configuration to check")
+        return
+    plans = pinned_plans(root)
+    if not plans:
+        log("no committed .isolock/seeds/*.manifest to check")
+        return
+    problems: list[str] = []
+    for owner in sorted(pins):
+        plan_digest = plans.get(owner)
+        if plan_digest is None:
+            problems.append(f"{owner} pins a seed but no committed seed manifest names a plan")
+            continue
+        profile, _, platform = owner.partition("/")
+        plan = read_plan(root / ".isolock" / "plans" / "objects" / f"{plan_digest}.json")
+        if plan is None:
+            problems.append(
+                f"{owner} names plan {plan_digest[:16]}…, which is not committed under "
+                ".isolock/plans/objects/"
+            )
+            continue
+        seed = plan_seed(plan)
+        if seed is not None and seed[0] != pins[owner]:
+            problems.append(
+                f"{owner} pins seed {pins[owner]} but the plan a consumer fetches "
+                f"({plan_digest[:16]}…) was locked against {seed[0]}; repin and relock together"
+            )
+        # The offline half of the skew check. A plan locked before a configuration field
+        # existed cannot record that field, so it is the released plan -- not the committed
+        # alias -- that has to account for what the configuration now declares.
+        plan_spec = plan.get("specification") or {}
+        for key in sorted(configuration_keys(config)):
+            if key not in plan_spec:
+                problems.append(
+                    f"{owner}: this tree's configuration declares `{key}` but the plan a "
+                    f"consumer fetches ({plan_digest[:16]}…) was locked before it existed, so "
+                    "the pinned seed cannot read this configuration"
+                )
+    if problems:
+        fail(
+            "; ".join(problems)
+            + ". A consumer restores through the plan the manifest names, which must agree with "
+            "the configuration before tagging (ISO-86)."
+        )
+    if args.seed is not None and args.fetch_seed:
+        fail("--seed and --fetch-seed select different binaries; pass one of them")
+    if args.seed is None and not args.fetch_seed:
+        log(
+            "seed manifest, plan, and configuration pin agree; no --seed given, so the pinned "
+            "binary was not asked to read the configuration"
+        )
+        return
+    seed_path = Path(args.seed) if args.seed is not None else None
+    if args.fetch_seed:
+        # Read the pinned seed out of the generation rather than trusting a path the runner
+        # happens to have: the generation is the delivery the pin names, and the bytes are
+        # verified here by `check-seed-published` immediately before this runs.
+        commit = _resolved(STORAGE_REF)
+        if not commit:
+            fail(
+                "no fetched storage generation to read the pinned seed from; run with "
+                "--fetch (or after check-seed-published --fetch) to deliver it"
+            )
+        digest = sorted(seed_digests(config).values())[0]
+        blobs = [
+            f"cas/tools/sha256/{digest[:2]}/{digest[2:4]}/{digest}",
+            f"cas/sha256/{digest[:2]}/{digest[2:4]}/{digest}",
+        ]
+        blob = next((name for name in blobs if _object_present(commit, name)), None)
+        if blob is None:
+            fail(f"the pinned seed {digest[:16]}… is not in {commit[:12]}, so it cannot be read")
+        seed_path = Path(tempfile.mkdtemp(prefix="isolock-pinned-seed.")) / "isolock"
+        shown = subprocess.run(
+            ["git", "show", f"{commit}:{blob}"],
+            cwd=str(REPO),
+            capture_output=True,
+            check=False,
+        )
+        if shown.returncode != 0:
+            fail(f"cannot read {blob} out of {commit[:12]}")
+        seed_path.write_bytes(shown.stdout)
+        seed_path.chmod(0o755)
+    if seed_path is None:
+        fail("no pinned seed was supplied to read the configuration with")
+    if not seed_path.is_file():
+        fail(f"--seed {seed_path} does not exist; pass the released binary the configuration pins")
+    completed = subprocess.run(
+        [str(seed_path), "config", "check"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        version = pins[sorted(pins)[0]]
+        fail(
+            f"the pinned seed {version} cannot read this tree's configuration: "
+            f"{(completed.stderr or completed.stdout).strip().splitlines()[-1:] or ['no diagnostic']}. "
+            "A consumer's bootstrap stops here, before any payload is verified. The message names "
+            "no field because the typed loader discards the parser's error, so compare the "
+            "[profiles] tables against the seed's schema before tagging (ISO-86)."
+        )
+    log(f"the pinned seed {pins[sorted(pins)[0]]} reads this tree's configuration")
+
+
 def check_plan_published(args: argparse.Namespace) -> None:
     """Fail when a committed seed manifest names a plan object the generation does not carry.
 
@@ -1224,6 +1418,22 @@ def register(groups: argparse._SubParsersAction) -> None:
         help="Tag being rehearsed, for the message only; defaults to GITHUB_REF_NAME.",
     )
     parity.set_defaults(handler=check_tool_parity)
+
+    readable = commands.add_parser(
+        "check-pinned-seed-reads-config",
+        help="Require the pinned seed to read the configuration this tree ships.",
+    )
+    readable.add_argument(
+        "--seed",
+        default=None,
+        help="Pinned released seed to run `config check` with; omit for the structural checks only.",
+    )
+    readable.add_argument(
+        "--fetch-seed",
+        action="store_true",
+        help="Read the pinned seed out of the fetched storage generation instead of --seed.",
+    )
+    readable.set_defaults(handler=check_pinned_seed_reads_config)
 
     conda = commands.add_parser("build-conda", help="Build the Conda package.")
     conda.add_argument("--platform", help="Target Conda subdir, for example linux-64.")
