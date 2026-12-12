@@ -1,3 +1,8 @@
+<!--
+  Generated file — do not edit README.md by hand.
+  Source template: templates/README.md.j2
+-->
+
 # Isolock
 
 [![CI](https://github.com/Archont561/isolock/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Archont561/isolock/actions/workflows/ci.yml)
@@ -9,7 +14,7 @@
 
 Build and test software hermetically without internet access or container daemons: resolve dependencies once, commit immutable artifacts to a Git orphan branch, and intercept native package managers through an ephemeral loopback proxy. Restore and activate full execution environments with a single pure POSIX shell script.
 
-> Status: active development `0.1.0`. M5 provides locked profile planning and offline materialization. M6 adds scoped CLI sessions, extendable registry composition, bounded proxy workers, and selected strict Clippy gates. M7 adds reviewed ingestion, explicit linear publication, and source-pinned atomic epoch rollover with locked-profile retention. Registry resolution and automatic legacy/shard conversion remain outside that scope. See [ingestion](docs/content/docs/ingestion.mdx), [storage epochs](docs/content/docs/storage-epochs.mdx), the [profile guide](docs/content/docs/profiles.mdx), [proxy limits](docs/content/docs/proxy.mdx), and [quality policy](docs/content/docs/quality.mdx) for supported behavior and explicit boundaries.
+> Status: active development `0.2.2`. M5 provides locked profile planning and offline materialization. M6 adds scoped CLI sessions, extendable registry composition, bounded proxy workers, and selected strict Clippy gates. M7 adds reviewed ingestion, explicit linear publication, and source-pinned atomic epoch rollover with locked-profile retention. Registry resolution and automatic legacy/shard conversion remain outside that scope. See [ingestion](docs/content/docs/ingestion.mdx), [storage epochs](docs/content/docs/storage-epochs.mdx), the [profile guide](docs/content/docs/profiles.mdx), [proxy limits](docs/content/docs/proxy.mdx), and [quality policy](docs/content/docs/quality.mdx) for supported behavior and explicit boundaries.
 
 | Crate / Tool | What it is | Description |
 | :-- | :-- | :-- |
