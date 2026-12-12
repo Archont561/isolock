@@ -9,12 +9,15 @@
     "storage-epochs",
     "adoption",
     "profiles",
+    "profiles-reference",
+    "profiles-materialize",
+    "profiles-semantics",
     "proxy",
     "quality",
     "architecture",
     "architecture-layers",
-    "loop-evidence",
     "release-publication-order",
+    "release-checklist",
     "minimum-configuration"
   ]
 }
