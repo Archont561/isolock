@@ -1365,6 +1365,19 @@ def publish_seed(args: argparse.Namespace) -> None:
     binary = os.environ.get("ISOLOCK_BIN", "")
     if not binary:
         fail("ISOLOCK_BIN is required to publish the released seed")
+    # An uploaded GitHub Actions artifact does not keep the executable bit, so the downloaded
+    # seed arrives mode 0644 and `run` raises `PermissionError` before the binary is ever
+    # executed -- no output, no exit status, nothing naming the mode. The bit is restored here
+    # for the same reason `stage-binaries` sets it before archiving and the pinned-seed read
+    # sets it on the blob it extracts: a file that is about to be executed is made executable
+    # at the point it is obtained, not left to whatever preserved its mode last.
+    executable = Path(binary)
+    if executable.is_file() and not os.access(executable, os.X_OK):
+        # Only when it cannot be run. An already-executable seed keeps the mode it was staged
+        # with, because widening 0750 to 0755 would change owner/group/other in a way the
+        # publisher never asked for. 0700 / 0777 on a sandbox file would do the same, so the
+        # mode is *set*, not read-modify-written.
+        executable.chmod(0o755)
     record = {
         "schema-version": 1,
         "artifacts": [
