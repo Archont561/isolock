@@ -69,11 +69,11 @@ green rehearsal is what would have demonstrated otherwise.
 <!-- SECTION:ACCEPTANCE:BEGIN -->
 - [ ] #1 A rehearsal of the newest released tag, dispatched from `main`, either passes or fails
   naming a real defect in the tag's tree rather than a missing tool subcommand.
-- [ ] #2 The mechanism is stated: a workflow dispatched from one ref against another's tree must
+- [x] #2 The mechanism is stated: a workflow dispatched from one ref against another's tree must
   not assume the target tree has the tooling the workflow invokes.
-- [ ] #3 The chosen resolution among the options below is recorded with its cost, in the manner
+- [x] #3 The chosen resolution among the options below is recorded with its cost, in the manner
   `decisions/` records elsewhere in this backlog.
-- [ ] #4 A test or gate fails when `release.yml` invokes a `tools` subcommand that the tag it
+- [x] #4 A test or gate fails when `release.yml` invokes a `tools` subcommand that the tag it
   checks out does not provide, so this cannot silently recur on the next tag.
 <!-- SECTION:ACCEPTANCE:END -->
 
@@ -92,6 +92,54 @@ A third failure was found while checking this, and it outranks both: `v0.2.1` ca
 by a consumer at all, because its seed manifest names a plan object the generation never held.
 See `ISO-84`. Until `v0.2.2`-shaped releases publish their plan, AC-1 here cannot be demonstrated
 — a rehearsal fails at the missing plan before it reaches anything this task controls.
+
+### Resolution: option C, recorded as `decision-17`
+
+The choice is made and its cost recorded in
+`backlog/decisions/decision-17 - A-tag-scoped-run-uses-the-tags-own-tooling.md`. Option C with a
+refusal that names the missing subcommand and the commit that introduced it; A rejected as the
+wrong fix for this defect, B as debt that hides absences.
+
+That record also states the mechanism AC-2 asks for, and — importantly for AC-1 — that AC-1 is
+**deferred rather than satisfied**: a rehearsal of `v0.2.1` fails at its missing plan, which
+`ISO-84` now owns, so there is nothing this task can measure until a `v0.2.2`-shaped tag publishes
+its plan. AC-1 should be checked at that tag and not closed on a proxy.
+
+The options below are kept as the record of what was weighed.
+
+### AC-4: the gate, and the direction it had to be built in
+
+`release check-tool-parity` scans every `tools/run GROUP COMMAND` in the executing workflow,
+probes each one against the `tools/cli.py` in the checked-out tree, and fails naming the call, the
+executing ref and the tag. It runs as the first step of both acceptance jobs in `release.yml`,
+before `ci restore`, so it reports the real reason rather than a downstream parse error.
+
+The first version of this gate was wrong in a way worth recording: it scanned the *checkout's*
+`release.yml`. A tag's own workflow is self-consistent by construction, so that version passed
+`v0.2.1` — a tag this task exists because of. `v0.2.1`'s workflow calls `bash scripts/restore.sh`,
+and only the dispatched ref's YAML calls `ci restore`. The executing file is not the one on disk,
+so the gate materializes the executed ref from `GITHUB_WORKFLOW_REF` and refuses rather than
+falling back when it cannot read it.
+
+Measured on the real tag, both sides:
+
+| Tree | Executing workflow | Result |
+| --- | --- | --- |
+| `v0.2.1` | its own | passes — 11 invocations, all provided |
+| `v0.2.1` | `main`'s | **fails**: `does not provide tools/run ci restore` |
+| current `main` | `main`'s | passes — 17 invocations |
+
+The refusal reads:
+
+```
+v0.2.1 cannot be rehearsed: its tree does not provide `tools/run ci restore`, which
+.github/workflows/release.yml at refs/heads/main invokes. The workflow comes from the
+dispatched ref and the tree from the tag, so a tag older than a subcommand cannot run a
+workflow that calls it (decision-17).
+```
+
+Eight tests in `tools/test_release.py` pin it, including a synthetic tree whose `ci` exists but
+lacks `restore` — the `v0.2.1` shape, built rather than borrowed.
 
 ### The three options, with their costs
 

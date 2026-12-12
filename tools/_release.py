@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
@@ -324,6 +325,137 @@ def check_plan_published(args: argparse.Namespace) -> None:
             "before any payload, so a consumer cannot restore this release."
         )
     log(f"plan objects named by the seed manifests are present in {commit[:12]} on {reference}")
+
+
+# A `run:` step in `release.yml` may only delegate to the tool CLI, so every command it can
+# invoke is a literal in the workflow text. The first group is the group name, the second the
+# subcommand; anything else on the line is arguments.
+TOOL_INVOCATION = re.compile(r"\btools/run\s+([a-z][a-z0-9-]*)\s+([a-z][a-z0-9-]*)")
+
+
+def tool_invocations(workflow: Path) -> set[tuple[str, str]]:
+    """Return every `tools/run GROUP COMMAND` the workflow text asks for.
+
+    Read as text rather than parsed: `tools/` runs on machines without PyYAML, which is why
+    `test_ci.py` reads `native-smoke.yml` the same way. The set is the contract a tag's tree has
+    to satisfy -- see `decision-17`.
+    """
+    try:
+        text = workflow.read_text(encoding="utf-8")
+    except OSError as error:
+        fail(f"cannot read {workflow}: {error}")
+    return set(TOOL_INVOCATION.findall(text))
+
+
+def probe_tool_invocations(root: Path, invocations: set[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Return the invocations `root`'s tool CLI refuses, by asking it rather than by reading it.
+
+    `--help` on the group is the difference between "the CLI has this group" and "argparse would
+    have rejected the step": a group that exists but lacks the subcommand still exits non-zero
+    and names the choices it does have, which is exactly the `invalid choice: 'restore'` message
+    `v0.2.1` produced.
+    """
+    missing: list[tuple[str, str]] = []
+    for group, command in sorted(invocations):
+        completed = subprocess.run(
+            [sys.executable, "-B", str(root / "tools" / "cli.py"), group, command, "--help"],
+            cwd=str(root),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if completed.returncode != 0:
+            missing.append((group, command))
+    return missing
+
+
+def running_workflow() -> tuple[str, str] | None:
+    """Return `(relative path, ref)` for the workflow that is executing, or `None` outside Actions.
+
+    A run dispatched from `main` against a tag's tree has `main`'s YAML in the runner and the
+    tag's YAML in the checkout, and only the first one's `run:` lines execute. `GITHUB_WORKFLOW_REF`
+    names both halves: `owner/repo/.github/workflows/release.yml@refs/heads/main`.
+    """
+    reference = os.environ.get("GITHUB_WORKFLOW_REF", "")
+    if "@" not in reference:
+        return None
+    path, ref = reference.split("@", 1)
+    path = path.replace("\\", "/")
+    marker = ".github/workflows/"
+    if marker not in path:
+        return None
+    return f".github/workflows/{path.split(marker, 1)[1].strip('/')}", ref
+
+
+def workflow_text(root: Path, ref: str, path: str) -> str | None:
+    """Read `path` as it exists at `ref` on origin, fetching that ref if this clone lacks it.
+
+    The executing workflow is not the checked-out one, and the checkout usually has a single
+    shallow ref, so the executed YAML has to be materialized. Returns `None` when it cannot be
+    read, which the caller reports instead of falling back to the checkout -- a fallback would
+    compare the tag against itself and pass every disagreement, which is the defect.
+    """
+    completed = subprocess.run(
+        ["git", "fetch", "--depth=1", "--no-tags", "origin", ref],
+        cwd=str(root),
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        check=False,
+    )
+    if completed.returncode != 0:
+        return None
+    shown = subprocess.run(
+        ["git", "show", f"FETCH_HEAD:{path}"],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return shown.stdout if shown.returncode == 0 else None
+
+
+def check_tool_parity(args: argparse.Namespace) -> None:
+    """Fail when the executing workflow calls a tool subcommand the tag's tree lacks.
+
+    `release.yml` checks out `ref: ${{ inputs.tag || github.ref }}` while its `run:` lines come
+    from the dispatched ref. When those disagree, the run dies inside a step with argparse
+    output and no input can make it pass. Two real failures came from this: `v0.2.0` has no `ci`
+    group, and `v0.2.1` has no `ci restore`.
+
+    The tree is probed on disk, so the CLI is the tag's own; the *workflow* is the one that is
+    running, because that is where the `run:` lines come from. Reading the checked-out YAML
+    instead would compare the tag against itself and pass every time -- which is what the first
+    version of this gate did.
+    """
+    root = Path(os.environ.get("ISOLOCK_PROJECT_ROOT", REPO))
+    executing = running_workflow()
+    if executing:
+        path, ref = executing
+        text = workflow_text(root, ref, path)
+        if text is None:
+            fail(
+                f"cannot read {path} as it exists at {ref}, so this run cannot tell whether the "
+                "checked-out tree provides the tooling it invokes. Refusing rather than assuming "
+                "the checkout's copy is the one running (decision-17)."
+            )
+        source = f"{path} at {ref}"
+        invocations = set(TOOL_INVOCATION.findall(text))
+    else:
+        workflow = root / ".github" / "workflows" / "release.yml"
+        invocations = tool_invocations(workflow)
+        source = "this checkout's release.yml"
+    if not invocations:
+        fail(f"{source} invokes no `tools/run GROUP COMMAND`; the scanner found nothing to check")
+    missing = probe_tool_invocations(root, invocations)
+    if missing:
+        detail = ", ".join(f"`tools/run {group} {command}`" for group, command in missing)
+        tag = args.tag or os.environ.get("GITHUB_REF_NAME", "") or "this tree"
+        fail(
+            f"{tag} cannot be rehearsed: its tree does not provide {detail}, which {source} "
+            "invokes. The workflow comes from the dispatched ref and the tree from the tag, so a "
+            "tag older than a subcommand cannot run a workflow that calls it (decision-17)."
+        )
+    log(f"this tree provides all {len(invocations)} tool invocations {source} asks for")
 
 
 def published_seeds(commit: str, profile: str, platform: str) -> dict[str, dict[str, str]]:
@@ -1081,6 +1213,17 @@ def register(groups: argparse._SubParsersAction) -> None:
         help="Fetch the storage reference first instead of reading an existing ref.",
     )
     plans.set_defaults(handler=check_plan_published)
+
+    parity = commands.add_parser(
+        "check-tool-parity",
+        help="Require this tree to provide every tool subcommand release.yml invokes.",
+    )
+    parity.add_argument(
+        "--tag",
+        default="",
+        help="Tag being rehearsed, for the message only; defaults to GITHUB_REF_NAME.",
+    )
+    parity.set_defaults(handler=check_tool_parity)
 
     conda = commands.add_parser("build-conda", help="Build the Conda package.")
     conda.add_argument("--platform", help="Target Conda subdir, for example linux-64.")
