@@ -1,7 +1,7 @@
 ---
 id: ISO-81
 title: Make a release runnable against the tree it builds
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-11 17:30'
 labels: []
@@ -252,4 +252,43 @@ then fails inside an extracted archive because there is no Git remote to fetch t
 from — a different failure, and the expected one for a tarball. The distinction that matters is
 `invalid choice` (the tool cannot do this) versus any later failure (the tool can, the environment
 could not).
+### The v0.2.2 release run: the release path is exercised, and the seed step fails twice
+
+`v0.2.2` was tagged on `1302fa30` after a green rehearsal from `main`, and its run
+(`49001252537`) came out **eleven jobs successful and one failed**. Every acceptance job, the
+builds, both verification jobs, the Conda packages, and the GitHub Release passed. The failure is
+the last step of `publish-github`, `Publish the released seed into the storage generation`, and the
+generation tip is still `d4690d72`: the release published ten assets and delivered no seed.
+
+That is the `v0.2.1` defect reproduced on a tag cut by exactly the route `ISO-91` chose, which is
+worth recording precisely because everything this task was about did work.
+
+**Defect one: a GitHub Actions artifact does not keep the executable bit.** The downloaded seed
+arrives mode `0644`, so executing it raises `PermissionError` with no output and no exit status.
+`release publish-seed` now sets `0755` before running the binary — only when the file cannot already
+be executed, so a `0750` seed keeps `0750` rather than being widened. Fixed in `1302fa30`.
+
+**Defect two: the job had no git author.** Publishing the seed commits the generation and pushes it.
+`contents: write` is granted and has nothing to do with it; the push fails with
+`Author identity unknown`, which reads like a permissions problem. The ingestion workflow has always
+run `airlock git-author`, and that is why the seed has been deliverable by dispatch and never by the
+release. Fixed in `d34737c9`.
+
+**The shape is this task's own subject.** A job that runs a downloaded binary and pushes a commit
+assumed two things about its environment — an executable bit and an author — that nothing verified,
+and each failure looked like a different problem. The first fix did not fix the release, which is the
+lesson worth keeping: a step with two prerequisites fails twice.
+
+**Why the tag was cut twice, and what that cost.** The first `v0.2.2` tag run failed on defect one;
+the tag was withdrawn, the fix merged, a rehearsal passed, and the tag was re-cut. The second run
+failed on defect two. A tag run executes its own commit, so neither fix could be applied by
+re-running: each needed a new tag. Both fixes are now on `main`, and the next tag cut from `main`
+carries them.
+
+**Still open, deliberately.** No third tag was cut. `v0.2.2` remains published with its seed absent
+from the generation, which is a known and stated break rather than a repaired one — the same
+treatment `decision-16` prescribed for `v0.2.1`. `check-seed-pin` currently fails on `main`, because
+`v0.2.2` is published and `rust-pixi/linux-64` still pins `0.2.1`. That failure is accurate: the pin
+cannot move to a seed that storage does not carry.
+
 <!-- SECTION:NOTES:END -->
