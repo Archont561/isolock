@@ -193,9 +193,10 @@ def upgrade(args: argparse.Namespace) -> None:
                 "digest to review, and a manifest record without one is not a pin"
             )
 
-        # Locked before publication, not after: `airlock ingest` reads the input list from the
-        # plan on disk, and the export refuses to proceed when an input it names is not
-        # supplied. Locking afterwards would leave it publishing the previous lockfile.
+        # Locked before publication because `airlock ingest` reads its input list from the plan
+        # on disk: publishing first would carry the previous `Cargo.lock`. The plan this writes
+        # pins a commit that cannot yet hold the crate, so this lock is only good enough to name
+        # the inputs -- the profile is locked again below, once the generation carries them.
         run(["sh", "tools/run", "release", "relock-plan"], env={**os.environ, "ISOLOCK_BIN": binary})
 
         # The record now comes from the domain, which derives it from the plan it just wrote.
@@ -210,9 +211,10 @@ def upgrade(args: argparse.Namespace) -> None:
         (REPO / "Cargo.lock").write_text(original, encoding="utf-8")
         raise
 
-    # Publication, in the airlock's own order: the reviewed crate and the lockfile inputs, then
-    # the profile the plan describes. The profile is published here because the plan is already
-    # locked against the generation this run is about to extend.
+    # First publication: the crate and the lockfile inputs, and deliberately no profile. The
+    # plan written above pins the commit this publication is about to create, and a profile
+    # publication verifies every payload against the commit its own plan names -- so publishing
+    # the profile here would refuse on the very crate this run added.
     run(
         ["sh", "tools/run", "airlock", "ingest"],
         env={
@@ -227,8 +229,22 @@ def upgrade(args: argparse.Namespace) -> None:
             "ISOLOCK_PROFILE": args.profile,
             "ISOLOCK_PLATFORM": args.platform,
             "ISOLOCK_PAYLOADS_ONLY": "false",
+            "ISOLOCK_PUBLISH_INPUTS": "true",
         },
     )
+
+    # Second lock, now that the generation carries the new input and the crate that changed it.
+    # `decision-19` forbids re-locking a plan that has been published, which is why the first
+    # lock is never published: it exists to name the inputs, and this one is the plan that ships.
+    run(["sh", "tools/run", "release", "relock-plan"], env={**os.environ, "ISOLOCK_BIN": binary})
+
+    # The reviewed record is derived from the plan that ships, so it is refreshed here rather
+    # than from the draft lock above; the digest is the same, but the record must belong to the
+    # plan the manifest names.
+    record = _derived_record(binary, name, to_version)
+    if _write_record(name, record):
+        log(f"isolock.ingest.json re-records {name} {to_version} at {record['sha256'][:16]}…")
+
     run(
         ["sh", "tools/run", "release", "publish-plan"],
         env={**os.environ, "ISOLOCK_BIN": binary},

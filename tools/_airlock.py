@@ -158,6 +158,9 @@ def ingest(_: argparse.Namespace) -> None:
         fail("ISOLOCK_BIN, ISOLOCK_INGEST_MANIFEST, and ISOLOCK_REGISTRY are required")
     if bool(profile) != bool(platform):
         fail("ISOLOCK_PROFILE and ISOLOCK_PLATFORM are set together or not at all")
+    if os.environ.get("ISOLOCK_PUBLISH_INPUTS", "").strip().lower() == "true":
+        if not (profile and platform):
+            fail("ISOLOCK_PUBLISH_INPUTS requires ISOLOCK_PROFILE and ISOLOCK_PLATFORM")
     if not packages:
         fail("an explicit reviewed package selection is required")
     subprocess.run(
@@ -174,6 +177,12 @@ def ingest(_: argparse.Namespace) -> None:
     # while reading the lock. They are project files with no URL, so they publish by being
     # supplied. This runs as its own step, after the reviewed selection is already pushed, so
     # a failure here cannot undo or obscure a generation those payloads published.
+    # The lockfile inputs belong to the *plan*, not to the profile publication that reads the
+    # same plan: a bump changes `Cargo.lock`, and the profile cannot be published until a
+    # generation carries both the new input and the crate that changed it. So an explicit
+    # request publishes the inputs while the profile stays behind, and the caller locks again
+    # afterwards against the generation these two publications just built.
+    inputs_only = os.environ.get("ISOLOCK_PUBLISH_INPUTS", "").strip().lower() == "true"
     if profile and platform:
         publish_inputs(binary, profile, platform)
     # Payloads alone are not a published profile: the plan guard extracts the storage snapshot
@@ -181,6 +190,13 @@ def ingest(_: argparse.Namespace) -> None:
     # profile is published only when asked for, because it is only sound when the reviewed
     # selection is the complete closure the plan locks — a subset would publish a profile
     # naming bytes this generation does not carry.
+    if inputs_only:
+        # The caller asked for the inputs alone: the plan it holds pins the commit this
+        # publication is about to create, and a profile publication verifies its payloads
+        # against that commit, so pushing the profile now would refuse on the very bytes the
+        # publication just added.
+        _notice("Published the lockfile inputs only; the caller locks and publishes the profile.")
+        return
     if profile and platform:
         # A profile publication names the plan to publish, and publication must not replan:
         # the reviewed selection just published is this generation's closure only when the
