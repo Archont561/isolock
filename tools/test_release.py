@@ -992,8 +992,12 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             root = Path(scratch)
             self.project(root, "1" * 64)
             commands: list[list[str]] = []
-            with self.assertRaises(SystemExit) as raised:
-                self.run_publish(root, commands, published=False)
+            # Pinned, not inherited: with a token in the environment this refusal takes the
+            # credential branch instead, so the test passed on a developer's machine and failed
+            # in CI. A test that reads the ambient environment is testing the machine.
+            with mock.patch.dict(os.environ, {"GH_TOKEN": "t", "GITHUB_TOKEN": ""}, clear=False):
+                with self.assertRaises(SystemExit) as raised:
+                    self.run_publish(root, commands, published=False)
             # Nothing reached the generation: the refusal is before the first command.
             self.assertEqual(commands, [])
             self.assertIn("v0.2.2 is not published", str(raised.exception))
