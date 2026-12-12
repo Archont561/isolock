@@ -81,21 +81,53 @@ class UpgradeTests(unittest.TestCase):
         )
         self.calls: list[list[str]] = []
         self.environments: list[dict] = []
+        # (argv, env) together: `capture` carries no env, so the two lists fall out of step.
+        self.ran: list[tuple[list[str], dict]] = []
 
         def fake_run(argv, *, cwd=None, env=None):
             self.calls.append([str(part) for part in argv])
             if env:
                 self.environments.append(dict(env))
+            self.ran.append(([str(part) for part in argv], dict(env or {})))
             # `cargo update` is the one call whose effect the rest of the step reads.
             if argv[:2] == ["cargo", "update"]:
                 (self.root / "Cargo.lock").write_text(
                     _lock(version="1.0.157", checksum="ef" * 32), encoding="utf-8"
                 )
 
-        for target in ("_upgrade.run",):
-            patcher = mock.patch(target, fake_run)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        def fake_capture(argv, *, cwd=None):
+            self.calls.append([str(part) for part in argv])
+            self.ran.append(([str(part) for part in argv], {}))
+            # The CLI derives the record from the re-locked plan, digest included.
+            document = {
+                "artifacts": [
+                    {
+                        "registry": "cargo",
+                        "name": "serde_json",
+                        "version": "1.0.157",
+                        "sha256": "ef" * 32,
+                        "filename": "serde_json-1.0.157.crate",
+                        "source": (
+                            "https://static.crates.io/crates/serde_json/"
+                            "serde_json-1.0.157.crate"
+                        ),
+                        "metadata": {
+                            "filename": None,
+                            "subdir": None,
+                            "registry_metadata": None,
+                            "requires_python": None,
+                        },
+                    }
+                ]
+            }
+            return "report before\n" + json.dumps(document) + "\nreport after"
+
+        patcher = mock.patch.object(_upgrade, "run", fake_run)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        patcher = mock.patch.object(_upgrade, "capture", fake_capture)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         patcher = mock.patch.object(_upgrade, "REPO", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -105,7 +137,13 @@ class UpgradeTests(unittest.TestCase):
         self.addCleanup(self.scratch.cleanup)
 
     def _args(self) -> argparse.Namespace:
-        return argparse.Namespace(package="serde_json", to="1.0.157", binary="/tmp/isolock")
+        return argparse.Namespace(
+            package="serde_json",
+            to="1.0.157",
+            binary="/tmp/isolock",
+            profile="rust-pixi",
+            platform="linux-64",
+        )
 
     def _commands(self) -> list[str]:
         return [" ".join(call) for call in self.calls]
@@ -151,13 +189,19 @@ class UpgradeTests(unittest.TestCase):
         self.assertNotIn("[source", config)
         self.assertIn("crates-io", config)
 
-    def test_the_manifest_digest_is_cargos_checksum_rather_than_a_transcription(self) -> None:
+    def test_the_record_is_the_one_the_domain_derived(self) -> None:
+        # The record is not assembled here any more: the shape of the ingestion contract is the
+        # domain's, and a second copy of it drifts. This asserts the derived record is used as
+        # given, digest and source included.
         _upgrade.upgrade(self._args())
         document = json.loads((self.root / "isolock.ingest.json").read_text(encoding="utf-8"))
         moved = next(item for item in document["artifacts"] if item["name"] == "serde_json")
         self.assertEqual(moved["version"], "1.0.157")
         self.assertEqual(moved["sha256"], "ef" * 32)
-        self.assertEqual(moved["source"], "https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate")
+        self.assertEqual(
+            moved["source"],
+            "https://static.crates.io/crates/serde_json/serde_json-1.0.157.crate",
+        )
 
     def test_the_other_records_are_left_alone(self) -> None:
         _upgrade.upgrade(self._args())
@@ -166,26 +210,41 @@ class UpgradeTests(unittest.TestCase):
         self.assertEqual(untouched["version"], "1.0.200")
         self.assertEqual(untouched["sha256"], "cd" * 32)
 
-    def test_the_crate_is_published_before_the_plan_is_locked(self) -> None:
-        # The order ISO-91 cost a release to learn: a plan locked against a generation that
-        # lacks its inputs breaks every consumer restore, and it looks like corruption.
+    def test_the_plan_is_locked_before_the_inputs_are_published(self) -> None:
+        # An earlier shape published payloads first and then re-locked, which silently skipped
+        # the lockfile inputs: `publish_inputs` reads its list from the plan on disk and sits
+        # behind the same profile gate the payloads-only flag blanks. Locking first is what
+        # makes the input the bump changed the one that gets published.
         _upgrade.upgrade(self._args())
         commands = self._commands()
-        ingest = next(index for index, call in enumerate(commands) if "airlock ingest" in call)
         relock = next(index for index, call in enumerate(commands) if "relock-plan" in call)
+        derived = next(index for index, call in enumerate(commands) if "ingest-pins" in call)
+        ingest = next(index for index, call in enumerate(commands) if "airlock ingest" in call)
         publish = next(index for index, call in enumerate(commands) if "publish-plan" in call)
-        self.assertLess(ingest, relock)
-        self.assertLess(relock, publish)
+        self.assertLess(relock, derived)
+        self.assertLess(derived, ingest)
+        self.assertLess(ingest, publish)
 
-    def test_the_payloads_are_published_without_the_stale_profile(self) -> None:
-        # The old plan names the old crate. Publishing it beside the new payloads would put a
-        # broken profile in the generation, so the ingest publishes payloads only.
+    def test_the_inputs_are_published_with_the_crate(self) -> None:
+        # Payloads-only blanks the profile pair, and `publish_inputs` is gated on that same
+        # pair. The bump changes Cargo.lock, which is a plan input, so it has to publish.
         _upgrade.upgrade(self._args())
         ingest_env = next(
-            env for env, call in zip(self.environments, self.calls) if "ingest" in call
+            env for call, env in self.ran if "airlock" in call and "ingest" in call
         )
-        self.assertEqual(ingest_env["ISOLOCK_PAYLOADS_ONLY"], "true")
+        self.assertEqual(ingest_env["ISOLOCK_PAYLOADS_ONLY"], "false")
+        self.assertEqual(ingest_env["ISOLOCK_PROFILE"], "rust-pixi")
+        self.assertEqual(ingest_env["ISOLOCK_PLATFORM"], "linux-64")
+
+    def test_the_published_selection_names_only_the_moved_crate(self) -> None:
+        # The reviewed selection is the crate this run moved. A wider selection would publish
+        # artifacts no review asked for, and `ingest` refuses a package the manifest lacks.
+        _upgrade.upgrade(self._args())
+        ingest_env = next(
+            env for call, env in self.ran if "airlock" in call and "ingest" in call
+        )
         self.assertEqual(ingest_env["ISOLOCK_PACKAGES"], "serde_json==1.0.157")
+        self.assertEqual(ingest_env["ISOLOCK_REGISTRY"], "cargo")
 
     def test_a_pull_request_ends_the_run_and_nothing_is_pushed_to_main(self) -> None:
         _upgrade.upgrade(self._args())
@@ -228,13 +287,29 @@ class UpgradeTests(unittest.TestCase):
     def test_an_already_moved_crate_is_refused(self) -> None:
         # Re-running a published upgrade would re-lock a plan against bytes already moved.
         with self.assertRaises(SystemExit) as raised:
-            _upgrade.upgrade(argparse.Namespace(package="serde_json", to="1.0.154", binary="/tmp/x"))
+            _upgrade.upgrade(
+                argparse.Namespace(
+                    package="serde_json",
+                    to="1.0.154",
+                    binary="/tmp/x",
+                    profile="rust-pixi",
+                    platform="linux-64",
+                )
+            )
         self.assertIn("already", str(raised.exception))
 
     def test_a_crate_the_manifest_does_not_track_is_refused(self) -> None:
         # Adding a package to the reviewed selection is a review, not a bump.
         with self.assertRaises(SystemExit) as raised:
-            _upgrade.upgrade(argparse.Namespace(package="serde", to="9.9.9", binary="/tmp/x"))
+            _upgrade.upgrade(
+                argparse.Namespace(
+                    package="serde",
+                    to="9.9.9",
+                    binary="/tmp/x",
+                    profile="rust-pixi",
+                    platform="linux-64",
+                )
+            )
         # `serde` is absent from the shipped lock in this fixture only when renamed; here it is
         # present, so the refusal must come from the resolution rather than the manifest.
         self.assertTrue(str(raised.exception))
