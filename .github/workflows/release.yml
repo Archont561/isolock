@@ -399,7 +399,7 @@ jobs:
         shell: bash
         env:
           ISOLOCK_BIN: ${{ github.workspace }}/dist/release/isolock-linux-x86_64
-          ISOLOCK_PLAN_SOURCE: ${{ github.repositoryUrl }}
+          ISOLOCK_PLAN_SOURCE: ${{ github.server_url }}/${{ github.repository }}.git
         run: sh tools/run release publish-plan
 
       # Reviewed, not pushed: the loop ends at a pull request, not a commit to the default branch.

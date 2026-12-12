@@ -51,5 +51,5 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISOLOCK_BIN: ${{ github.workspace }}/target/debug/isolock
-          ISOLOCK_PLAN_SOURCE: ${{ github.repositoryUrl }}
+          ISOLOCK_PLAN_SOURCE: ${{ github.server_url }}/${{ github.repository }}.git
         run: .pixi/tools/linux-64/pixi run --as-is --offline tools upgrade crate --package "${{ inputs.package }}" --to "${{ inputs.version }}" --binary "${{ github.workspace }}/target/debug/isolock"

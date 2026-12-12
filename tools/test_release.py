@@ -66,6 +66,37 @@ def named_libraries(binary: Path) -> int:
     return sum(1 for line in readelf(binary, "-d").splitlines() if "NEEDED" in line)
 
 
+
+class PublicationSourceTests(unittest.TestCase):
+    """The value a workflow reaches for is not one the publisher accepts.
+
+    `${{ github.repositoryUrl }}` is a `git://` URL. The CLI refuses it deep inside a `push`,
+    three processes down, with `invalid publication remote` -- so the guard names the variable
+    on the step that owns the decision instead.
+    """
+
+    def test_an_https_remote_is_accepted(self) -> None:
+        source = "https://github.com/Archont561/isolock.git"
+        self.assertEqual(_release.publication_source(source), source)
+
+    def test_a_local_directory_is_accepted(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            self.assertEqual(_release.publication_source(scratch), scratch)
+
+    def test_a_git_url_is_refused_with_the_substitution_named(self) -> None:
+        # This is the defect: the workflows shipped `github.repositoryUrl` for the whole life
+        # of the step, and the step could never have succeeded.
+        with self.assertRaises(SystemExit) as raised:
+            _release.publication_source("git://github.com/Archont561/isolock.git")
+        message = str(raised.exception)
+        self.assertIn("github.repositoryUrl", message)
+        self.assertIn("github.repository", message)
+
+    def test_an_empty_source_is_refused(self) -> None:
+        with self.assertRaises(SystemExit) as raised:
+            _release.publication_source("")
+        self.assertIn("ISOLOCK_PLAN_SOURCE is required", str(raised.exception))
+
 class AStaticSeedIsAccepted(unittest.TestCase):
     """The published seeds are portable, so the gate has to say so."""
 
