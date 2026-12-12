@@ -1,7 +1,15 @@
 ---
-title: 0.1 release validation checklist
-description: Reproducible go/no-go procedure for the first public Isolock release.
+title: Release validation checklist
+description: Reproducible go/no-go procedure for cutting a release.
 ---
+
+## Scope of this checklist
+
+The procedure below is the one used to cut a release; the recorded evidence under
+[evidence record](#evidence-record) is from `0.1.0` and is kept as the worked example.
+
+**Current as of 0.2.1.** The gates named here run in `release.yml` on every release, so a
+candidate that would not be restorable fails there rather than at a consumer.
 
 ## Release scope
 
