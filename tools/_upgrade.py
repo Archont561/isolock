@@ -130,11 +130,7 @@ def upgrade(args: argparse.Namespace) -> None:
             "a run that re-locks anyway would publish a plan with no change behind it"
         )
 
-    # The whole point of this job is that it can reach the registry, so an offline profile
-    # restored for the build must not follow it here. The error a stale `CARGO_NET_OFFLINE`
-    # produces names a missing crate and never the variable that caused it.
-    environment = {key: value for key, value in os.environ.items() if key != "CARGO_NET_OFFLINE"}
-    environment.update({"CARGO_NET_OFFLINE": "false"})
+    environment = _online_cargo_environment()
 
     # The lockfile as committed, so a move that cannot be recorded is undone rather than left
     # half-applied: `cargo update` writes Cargo.lock before anything reads its checksum, and a
@@ -250,3 +246,32 @@ def register(groups: argparse._SubParsersAction) -> None:
         help="The isolock CLI this checkout built, used for ingestion and locking.",
     )
     mover.set_defaults(handler=upgrade)
+
+
+def _online_cargo_environment() -> dict[str, str]:
+    """Return an environment in which cargo may resolve from crates.io.
+
+    Clearing `CARGO_NET_OFFLINE` is not enough, and the reason cost a CI run. The profile that
+    `ci restore` exports does more than offline: its `config.toml` sets
+    `replace-with = "isolock-vendor"`, which *substitutes* a directory of the 417 crates the
+    current lockfile names for the registry itself. Cargo therefore never consults the network
+    and never reports that it was told not to; it reports `failed to load source for
+    dependency serde`, which names a crate and hides the substitution.
+
+    So the upgrade runs under a cargo home of its own, holding only the registry scheme the
+    repository already declares and no source replacement. The profile's home is left untouched:
+    it is content-addressed and shared with every other step.
+    """
+    import tempfile
+
+    environment = {key: value for key, value in os.environ.items() if key != "CARGO_NET_OFFLINE"}
+    environment["CARGO_NET_OFFLINE"] = "false"
+    home = Path(tempfile.mkdtemp(prefix="isolock-upgrade-cargo-"))
+    (home / "config.toml").write_text(
+        # Reproducible resolution, and no `[source]` table at all -- that absence is the point.
+        "[registries.crates-io]\nprotocol = \"sparse\"\n",
+        encoding="utf-8",
+    )
+    environment["CARGO_HOME"] = str(home)
+    log(f"resolving against crates.io through a clean cargo home at {home}")
+    return environment

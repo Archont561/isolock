@@ -126,6 +126,31 @@ class UpgradeTests(unittest.TestCase):
             _upgrade.upgrade(self._args())
         self.assertEqual(self.environments[0]["CARGO_NET_OFFLINE"], "false")
 
+    def test_the_restored_profiles_cargo_home_does_not_follow_the_upgrade(self) -> None:
+        # `ci restore` exports a home whose config.toml sets `replace-with = "isolock-vendor"`,
+        # substituting a directory for crates.io. This cost a CI run: clearing offline alone
+        # changed nothing, because cargo never consulted the network in the first place.
+        vendored = self.root / "profile-cargo-home"
+        vendored.mkdir()
+        (vendored / "config.toml").write_text(
+            '[source.crates-io]\nreplace-with = "isolock-vendor"\n\n[source.isolock-vendor]\n'
+            'directory = "/nowhere"\n',
+            encoding="utf-8",
+        )
+        with mock.patch.dict(os.environ, {"CARGO_HOME": str(vendored), "CARGO_NET_OFFLINE": "true"}):
+            _upgrade.upgrade(self._args())
+        used = self.environments[0]["CARGO_HOME"]
+        self.assertNotEqual(used, str(vendored))
+        self.assertEqual(self.environments[0]["CARGO_NET_OFFLINE"], "false")
+
+    def test_the_registry_home_carries_no_source_substitution(self) -> None:
+        with mock.patch.dict(os.environ, {"CARGO_HOME": "/somewhere/vendored"}):
+            environment = _upgrade._online_cargo_environment()
+        config = (Path(environment["CARGO_HOME"]) / "config.toml").read_text(encoding="utf-8")
+        self.assertNotIn("replace-with", config)
+        self.assertNotIn("[source", config)
+        self.assertIn("crates-io", config)
+
     def test_the_manifest_digest_is_cargos_checksum_rather_than_a_transcription(self) -> None:
         _upgrade.upgrade(self._args())
         document = json.loads((self.root / "isolock.ingest.json").read_text(encoding="utf-8"))
