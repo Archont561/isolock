@@ -834,6 +834,7 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
         root: Path,
         commands: list[list[str]],
         manifests: list[dict] | None = None,
+        published: bool = True,
     ) -> None:
         """Run `publish_seed`, recording commands and any manifest body it handed `ingest`.
 
@@ -854,9 +855,10 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
         )
         with mock.patch.object(_release, "workspace_version", return_value="0.2.2"):
             with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
-                with mock.patch.dict(os.environ, {"ISOLOCK_BIN": "/bin/isolock"}, clear=False):
-                    with mock.patch.object(_release, "run", side_effect=record):
-                        _release.publish_seed(arguments)
+                with mock.patch.object(_release, "release_published", return_value=published):
+                    with mock.patch.dict(os.environ, {"ISOLOCK_BIN": "/bin/isolock"}, clear=False):
+                        with mock.patch.object(_release, "run", side_effect=record):
+                            _release.publish_seed(arguments)
 
     def test_the_released_seed_is_ingested_and_pushed(self) -> None:
         with tempfile.TemporaryDirectory() as scratch:
@@ -906,15 +908,18 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             binary.chmod(0o644)
             with mock.patch.object(_release, "workspace_version", return_value="0.2.2"):
                 with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
-                    with mock.patch.dict(os.environ, {"ISOLOCK_BIN": str(binary)}, clear=False):
-                        with mock.patch.object(_release, "run"):
-                            _release.publish_seed(
-                                _release.argparse.Namespace(
-                                    platform="linux-x86_64",
-                                    directory=str(root / "dist" / "release"),
-                                    remote="origin",
+                    with mock.patch.object(_release, "release_published", return_value=True):
+                        with mock.patch.dict(
+                            os.environ, {"ISOLOCK_BIN": str(binary)}, clear=False
+                        ):
+                            with mock.patch.object(_release, "run"):
+                                _release.publish_seed(
+                                    _release.argparse.Namespace(
+                                        platform="linux-x86_64",
+                                        directory=str(root / "dist" / "release"),
+                                        remote="origin",
+                                    )
                                 )
-                            )
             # Asserted inside the temporary directory, because the file is gone after it.
             self.assertTrue(
                 os.access(binary, os.X_OK),
@@ -932,15 +937,18 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             binary.chmod(0o750)
             with mock.patch.object(_release, "workspace_version", return_value="0.2.2"):
                 with mock.patch.object(_release, "repository_slug", return_value="owner/project"):
-                    with mock.patch.dict(os.environ, {"ISOLOCK_BIN": str(binary)}, clear=False):
-                        with mock.patch.object(_release, "run"):
-                            _release.publish_seed(
-                                _release.argparse.Namespace(
-                                    platform="linux-x86_64",
-                                    directory=str(root / "dist" / "release"),
-                                    remote="origin",
+                    with mock.patch.object(_release, "release_published", return_value=True):
+                        with mock.patch.dict(
+                            os.environ, {"ISOLOCK_BIN": str(binary)}, clear=False
+                        ):
+                            with mock.patch.object(_release, "run"):
+                                _release.publish_seed(
+                                    _release.argparse.Namespace(
+                                        platform="linux-x86_64",
+                                        directory=str(root / "dist" / "release"),
+                                        remote="origin",
+                                    )
                                 )
-                            )
             self.assertEqual(binary.stat().st_mode & 0o777, 0o750)
 
     def test_the_artifact_directory_is_the_candidate_bundle(self) -> None:
@@ -974,6 +982,35 @@ class ReleasePublishesItsSeedTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as raised:
                 self.run_publish(root, [])
         self.assertIn("isolock-linux-x86_64", str(raised.exception))
+
+    def test_a_seed_is_not_published_before_its_release_exists(self) -> None:
+        # A delivery is two things: the blob in the generation, and the file its `source` URL
+        # names. This step can now be re-run on its own, so it has to check the second rather
+        # than inherit it from the job order -- publishing only the blob yields a pin whose
+        # digest is right and whose only download address is a 404, which is what v0.2.1 was.
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            self.project(root, "1" * 64)
+            commands: list[list[str]] = []
+            with self.assertRaises(SystemExit) as raised:
+                self.run_publish(root, commands, published=False)
+            # Nothing reached the generation: the refusal is before the first command.
+            self.assertEqual(commands, [])
+            self.assertIn("v0.2.2 is not published", str(raised.exception))
+
+    def test_a_release_query_that_cannot_answer_means_not_published(self) -> None:
+        # An unanswerable question is not evidence of a release. A missing token, an absent
+        # `gh`, or a non-zero exit must all read as "not published" so the step refuses.
+        for failure in (subprocess.CalledProcessError(1, ["gh"]), FileNotFoundError("gh")):
+            with mock.patch.object(_release, "capture", side_effect=failure):
+                self.assertFalse(
+                    _release.release_published("v0.2.2"),
+                    f"{type(failure).__name__} must not be read as a published release",
+                )
+
+    def test_a_release_that_exists_is_read_from_its_reported_metadata(self) -> None:
+        with mock.patch.object(_release, "capture", return_value="tag_name: v0.2.2\n"):
+            self.assertTrue(_release.release_published("v0.2.2"))
 
     def test_no_plan_is_published_beside_the_seed(self) -> None:
         # A plan published here would have to be locked against a commit this step creates,
