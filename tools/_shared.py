@@ -38,10 +38,36 @@ def run(
     cwd: Path | str | None = None,
     env: Mapping[str, str] | None = None,
 ) -> None:
-    """Run a foreground command in the current workspace, echoing its argv."""
+    """Run a foreground command in the current workspace, echoing its argv.
+
+    A failed child's own output is relayed as a refusal rather than left to the caller's
+    traceback. Two reasons, both learned from a CI run that failed with only "exit code 1"
+    in its annotations: the message a tool prints is the whole diagnosis, and stderr is not
+    where an operator looking at run annotations can see it. Relaying it as a `SystemExit`
+    puts it through the one path that does reach them.
+    """
     printable = " ".join(str(part) for part in argv)
     log(f"+ {printable}")
-    subprocess.run(list(argv), cwd=str(cwd or Path.cwd()), env=env, check=True)
+    result = subprocess.run(
+        list(argv),
+        cwd=str(cwd or Path.cwd()),
+        env=env,
+        check=False,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        # The child's stream is echoed so a human reading the log sees it in place, and the
+        # last line is the refusal: tools here end with one actionable line.
+        if detail:
+            print(detail, file=sys.stderr, flush=True)
+        last = detail.splitlines()[-1] if detail else ""
+        fail(
+            f"`{printable}` exited {result.returncode}"
+            + (f": {last}" if last else " with no output")
+        )
 
 
 def capture(argv: Sequence[str], *, cwd: Path | str | None = None) -> str:
