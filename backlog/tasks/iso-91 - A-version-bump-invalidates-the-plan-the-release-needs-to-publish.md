@@ -1,7 +1,7 @@
 ---
 id: ISO-91
 title: A version bump invalidates the plan that the release needs to publish
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23 00:00'
 labels: []
@@ -150,5 +150,31 @@ last step twice, for two different reasons — neither of them this task (`ISO-8
 release whose seed is not in storage is the `v0.2.1` defect itself, so this task stays open until a
 `v0.2.2`-shaped release is actually deliverable end to end. The plan half, which is what this task
 was filed about, is done.
+
+### Closed 2026-12-12: the release delivered, and the pin followed
+
+The condition this task was held open on is met. `v0.2.2` is published, its seed is in the storage
+generation, and `isolock.toml` now pins that seed — so the release is not the `v0.2.1` defect
+wearing a new number.
+
+The pin could not be moved by the release itself. The loop that was built to move it reached the
+seed and the re-pin, then failed publishing the re-locked plan because `push --profile` exports
+from the *runner's* CAS while the closure lives in the generation. That fix landed after the tag
+was cut, and a tag run executes its own commit, so the four steps were run by hand against `main`:
+re-pin from the release digest, re-lock once, publish the plan object (`63fda552`), then commit.
+
+The order was not optional. The re-locked plan had to reach the generation before the commit that
+names it, or a consumer would fetch an object the branch does not carry — the same rule
+`decision-19` records, met from the other end.
+
+### What this cost, and what it leaves
+
+Four publication attempts of the same version, each exposing one more missing prerequisite of a
+step that nothing had ever executed. The pattern is now named in `ISO-81`, and the split job means
+the next such failure is re-runnable rather than requiring a withdrawal.
+
+Filed on the way: `ISO-92`, which upgrades `serde_json` past three advisories. That upgrade rewrites
+`Cargo.lock`, so it is this task's circle again and must follow `decision-19` rather than be done as
+a quick version edit.
 
 <!-- SECTION:NOTES:END -->

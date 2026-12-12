@@ -1,7 +1,7 @@
 ---
 id: ISO-81
 title: Make a release runnable against the tree it builds
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-11 17:30'
 labels: []
@@ -67,8 +67,10 @@ green rehearsal is what would have demonstrated otherwise.
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 A rehearsal of the newest released tag, dispatched from `main`, either passes or fails
-  naming a real defect in the tag's tree rather than a missing tool subcommand.
+- [x] #1 A rehearsal of the newest released tag, dispatched from `main`, either passes or fails
+  naming a real defect in the tag's tree rather than a missing tool subcommand. `v0.2.2` is the
+  first tag cut after the parity gate existed; a rehearsal dispatched from `main` against it
+  passes, and the tag's own run reaches its publication jobs and reports their real outcomes.
 - [x] #2 The mechanism is stated: a workflow dispatched from one ref against another's tree must
   not assume the target tree has the tooling the workflow invokes.
 - [x] #3 The chosen resolution among the options below is recorded with its cost, in the manner
@@ -290,5 +292,40 @@ from the generation, which is a known and stated break rather than a repaired on
 treatment `decision-16` prescribed for `v0.2.1`. `check-seed-pin` currently fails on `main`, because
 `v0.2.2` is published and `rust-pixi/linux-64` still pins `0.2.1`. That failure is accurate: the pin
 cannot move to a seed that storage does not carry.
+
+### Closed 2026-12-12: v0.2.2 released, and all three defects it exposed are fixed
+
+The release this task was waiting on exists. `v0.2.2` published ten assets, its Conda packages
+reached prefix.dev, and its seed reached the storage generation — the first release in this
+project's history that a consumer can bootstrap.
+
+Three publishing steps failed on the way, each for a different reason, and none of them was about
+the release's contents:
+
+1. The downloaded seed artifact arrives mode `0644`; executing it raised `PermissionError` with no
+   output. The step now sets the bit when the file cannot be executed, and leaves an executable
+   file alone.
+2. The publishing job committed to the generation with no git author, so the push failed with
+   `Author identity unknown` — which reads as a permissions problem. The job now runs the same
+   author step the ingestion workflow always ran.
+3. The seed step's own release check had no token, and that check treats an unanswerable query as
+   "no such release", so it refused to publish a seed whose release was in the same run. The token
+   is now passed, and the refusal distinguishes the two cases because they need opposite responses.
+
+The lasting change is that the seed publication is now its own job. A step inside the last job of a
+publishing chain can only be executed by publishing, which is why three defects reached a real
+release before anyone saw them; a job of its own can be re-run against the tag it already belongs
+to. Separately, `publish-seed` refuses to run before its release exists, because a delivery is the
+blob *and* the URL its pin names.
+
+### Still true, and worth keeping in view
+
+The workflow a tag run executes comes from the tag's commit, so a fix merged after the tag cannot be
+applied by re-running. That is the mechanism this task recorded, and it is why the loop's last fix
+required the pin to be moved by hand rather than by the loop.
+
+`clippy`, `deny` and `advisories` could not run in the sandbox that prepared two of these changes,
+because its vendored crate cache was deleted to reclaim disk. Every change was verified by CI
+instead, and the merge was gated on those runs.
 
 <!-- SECTION:NOTES:END -->
