@@ -1122,6 +1122,44 @@ digest = "pixi-digest"
         self.assertIn("no sha256", str(raised.exception))
 
 
+class PublishPlanTests(unittest.TestCase):
+    """`push --profile` exports from the local CAS, so the closure has to be there first.
+
+    v0.2.2's release run failed here: the runner held the seed it had just built and nothing
+    else, the push selected 473 payloads as missing, and it died on the first one with
+    `cannot export a profile: the artifact ... is not in CAS` -- a message that reads like a
+    corrupt generation and is an empty local cache.
+    """
+
+    def run_publish(self, commands: list[list[str]]) -> None:
+        arguments = _release.argparse.Namespace(profile="rust-pixi", platform="linux-64")
+        with mock.patch.dict(os.environ, {"ISOLOCK_BIN": "/bin/isolock"}, clear=False):
+            with mock.patch.dict(
+                os.environ, {"ISOLOCK_PLAN_SOURCE": "https://example.invalid/repo.git"}
+            ):
+                with mock.patch.object(_release, "run", side_effect=commands.append):
+                    _release.publish_plan(arguments)
+
+    def test_the_closure_is_fetched_before_it_is_pushed(self) -> None:
+        commands: list[list[str]] = []
+        self.run_publish(commands)
+        self.assertEqual(
+            [argv[1] for argv in commands],
+            ["fetch", "push"],
+            "exporting a closure the machine does not hold fails on the first missing artifact",
+        )
+
+    def test_the_fetch_names_the_same_profile_and_platform_as_the_push(self) -> None:
+        # Fetching a different selection would populate the CAS for something else and leave
+        # the push exactly as broken.
+        commands: list[list[str]] = []
+        self.run_publish(commands)
+        fetch, push = commands
+        for argv in (fetch, push):
+            self.assertEqual(argv[argv.index("--profile") + 1], "rust-pixi")
+            self.assertEqual(argv[argv.index("--platform") + 1], "linux-64")
+
+
 class DerivedSeedBlockTests(unittest.TestCase):
     """A seed block is six values, one of them a 64-character digest, typed by hand.
 

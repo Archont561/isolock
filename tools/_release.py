@@ -1547,6 +1547,15 @@ def publish_plan(args: argparse.Namespace) -> None:
     sourced = os.environ.get("ISOLOCK_PLAN_SOURCE")
     if not sourced:
         fail("ISOLOCK_PLAN_SOURCE is required: the plan must be published from a repository")
+    # Publication exports the closure from *this machine's* CAS, and a release runner holds only
+    # the seed it just built -- the 477 payloads are in the generation, not on the host. Without
+    # this the push selects every payload as missing and fails on the first one it cannot export:
+    # `cannot export a profile: the artifact ... is not in CAS`, which reads like a corrupt
+    # generation and is an empty local cache.
+    #
+    # `fetch` retrieves the closure from the generation by the digests the re-locked plan pins,
+    # which is the same thing the ingestion path does before its push, for the same reason.
+    run([binary, "fetch", "--profile", args.profile, "--platform", args.platform])
     run(
         [
             binary,
