@@ -13,6 +13,7 @@ handmade ELF headers would pass while the published artifact was refused.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -530,6 +531,286 @@ class PlanDeliveryTests(unittest.TestCase):
                         _release.check_plan_published(
                             _release.argparse.Namespace(fetch=False)
                         )
+        self.assertIn("--fetch", logged.call_args_list[0].args[0])
+
+
+class TheStorageReferenceDefaultTests(unittest.TestCase):
+    """This repository's own configuration omits `[storage] reference` and always has.
+
+    `v0.2.1` declares it; `main` does not, and no commit on `main` ever removed it -- the key
+    was never added there. The client fills the default in (`Storage::default`), the docs
+    describe it as a default, and `bootstrap.sh` reads `isolock/v1` from a tree that never names
+    it. The Python gates disagreed and aborted before reading anything, so three release gates
+    could not run against the tree they ship from.
+    """
+
+    def config(self, scratch: Path, body: str) -> Path:
+        path = scratch / "isolock.toml"
+        path.write_text(body, encoding="utf-8")
+        return path
+
+    def test_an_omitted_reference_is_the_documented_default(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            path = self.config(
+                Path(scratch),
+                '[storage]\nsource = "https://example.invalid/repo.git"\ntransport = "git"\n',
+            )
+            self.assertEqual(_release.storage_reference(path), "isolock/v1")
+
+    def test_a_declared_reference_still_wins(self) -> None:
+        # The default must not shadow configuration: a project that publishes somewhere else
+        # is the reason this is read rather than assumed.
+        with tempfile.TemporaryDirectory() as scratch:
+            path = self.config(Path(scratch), '[storage]\nreference = "elsewhere/v2"\n')
+            self.assertEqual(_release.storage_reference(path), "elsewhere/v2")
+
+    def test_a_reference_outside_the_storage_table_is_not_read(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            path = self.config(
+                Path(scratch),
+                '[storage]\ntransport = "git"\n[proxy]\nreference = "not/a/generation"\n',
+            )
+            self.assertEqual(_release.storage_reference(path), "isolock/v1")
+
+
+class PayloadCoverageTests(unittest.TestCase):
+    """A plan lists 474 payloads and nothing asked whether the generation held them.
+
+    ISO-87 tried to answer that by modelling one layout -- an unsharded blob under `cas/` --
+    and reported `rust-1.100.0-h4b5dc2e_0.conda` missing when it had been published as three
+    parts and a manifest. The false finding is why these tests build generations from real Git
+    objects in every layout rather than mocking presence: a check that models the layouts
+    wrongly has to fail here, not in a release.
+
+    `f8cec49d…` in the live generation is exactly this shape, and ISO-88 AC-1 names it. The
+    fixture is synthetic because a test needing a 204 MB blob and a network fetch is a test
+    that never runs; the *shape* is copied from the real manifest, parts and all.
+    """
+
+    PLAN = "3a20dc5237d628371232b4a59dbd65d000b265532f577a803e6b7c0db5262916"
+
+    @staticmethod
+    def digest(seed: str) -> str:
+        return hashlib.sha256(seed.encode()).hexdigest()
+
+    @staticmethod
+    def manifest(original: str, parts: list[tuple[int, int]]) -> dict:
+        """A shard manifest exactly as `sharding.rs` writes one for `original`."""
+        return {
+            "schema_version": 1,
+            "original_filename": original,
+            "original_size_bytes": sum(size for size, _ in parts),
+            "original_sha256": original,
+            "chunk_size_bytes": 10,
+            "chunks": [
+                {
+                    "index": index,
+                    "part_filename": f"{original}.part{index:03d}",
+                    "size_bytes": size,
+                    "sha256": str(recorded) * 64,
+                }
+                for index, (size, recorded) in enumerate(parts)
+            ],
+        }
+
+    def generation(self, scratch: Path, *, complete: bool = True) -> tuple[Path, str]:
+        """Build a commit carrying a plan and its payloads, and return it with its id."""
+        env = {
+            **os.environ,
+            "GIT_AUTHOR_NAME": "test",
+            "GIT_AUTHOR_EMAIL": "test@example.invalid",
+            "GIT_COMMITTER_NAME": "test",
+            "GIT_COMMITTER_EMAIL": "test@example.invalid",
+        }
+        repository = scratch / "generation"
+        repository.mkdir(parents=True)
+
+        def git(*arguments: str, stdin: bytes | None = None) -> str:
+            return subprocess.run(
+                ["git", *arguments],
+                cwd=str(repository),
+                input=stdin,
+                capture_output=True,
+                check=True,
+                env=env,
+            ).stdout.decode().strip()
+
+        git("init", "--quiet", ".")
+
+        def put(path: str, data: bytes) -> None:
+            blob = git("hash-object", "-w", "--stdin", stdin=data)
+            git("update-index", "--add", "--cacheinfo", f"100644,{blob},{path}")
+
+        whole, sharded = self.digest("whole"), self.digest("sharded")
+        put(f"cas/sha256/{whole[:2]}/{whole[2:4]}/{whole}", b"whole")
+        # A shard set is published beside the artifact's address, part names and all.
+        for index, payload in enumerate((b"x" * 10, b"x" * 5)):
+            put(f"cas/sha256/{sharded[:2]}/{sharded[2:4]}/{sharded}.part{index:03d}", payload)
+        put(
+            f"cas/sha256/{sharded[:2]}/{sharded[2:4]}/{sharded}.shards.json",
+            json.dumps(self.manifest(sharded, [(10, 1), (5, 2)])).encode(),
+        )
+        artifacts = [
+            {"kind": "cargo", "digest": whole},
+            {"kind": "conda", "digest": sharded},
+        ]
+        if not complete:
+            short = self.digest("short")
+            absent = self.digest("absent")
+            # A manifest promising a second part the tree never received: the shape an
+            # interrupted push leaves, and the one a first-part check would call complete.
+            put(f"cas/sha256/{short[:2]}/{short[2:4]}/{short}.part000", b"y" * 10)
+            put(
+                f"cas/sha256/{short[:2]}/{short[2:4]}/{short}.shards.json",
+                json.dumps(self.manifest(short, [(10, 1), (10, 2)])).encode(),
+            )
+            # A manifest that arrived without its parts: the other half of an interrupted
+            # push, and the case a check that stops once it has seen *a* shard file calls
+            # present.
+            lonely = self.digest("lonely")
+            put(
+                f"cas/sha256/{lonely[:2]}/{lonely[2:4]}/{lonely}.shards.json",
+                json.dumps(self.manifest(lonely, [(10, 1)])).encode(),
+            )
+            artifacts += [
+                {"kind": "conda", "digest": short},
+                {"kind": "conda", "digest": lonely},
+                {"kind": "cargo", "digest": absent},
+            ]
+        put(
+            f"plans/objects/{self.PLAN}.json",
+            json.dumps({"artifacts": artifacts, "inputs": {}}).encode(),
+        )
+        return repository, git("commit-tree", git("write-tree"), "-m", "generation")
+
+    def gate(self, repository: Path, commit: str):
+        """Point the gate at a scratch generation: its repo, its ref, its plan."""
+        config = repository.parent / "isolock.toml"
+        config.write_text('[storage]\nreference = "isolock/v1"\n', encoding="utf-8")
+
+        def present(candidate: str, path: str) -> bool:
+            return (
+                subprocess.run(
+                    ["git", "cat-file", "-e", f"{candidate}:{path}"],
+                    cwd=str(repository),
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                ).returncode
+                == 0
+            )
+
+        patches = [
+            mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False),
+            mock.patch.object(_release, "REPO", repository),
+            mock.patch.object(_release, "pinned_plans", return_value={"rust-pixi/linux-64": self.PLAN}),
+            mock.patch.object(_release, "_resolved", return_value=commit),
+            mock.patch.object(_release, "_object_present", side_effect=present),
+        ]
+        return patches
+
+    def run_gate(self, repository: Path, commit: str) -> str:
+        import contextlib
+
+        with contextlib.ExitStack() as stack:
+            for patch in self.gate(repository, commit):
+                stack.enter_context(patch)
+            with self.assertRaises(SystemExit) as raised:
+                _release.check_payload_coverage(_release.argparse.Namespace(fetch=False))
+        return str(raised.exception)
+
+    def test_a_complete_shard_set_counts_as_the_payload_it_describes(self) -> None:
+        # The half of ISO-88 AC-1 that withdrew ISO-87: three parts and a manifest *are* the
+        # artifact, and a checker looking only for a file named after the digest calls a
+        # published payload missing.
+        with tempfile.TemporaryDirectory() as scratch:
+            repository, commit = self.generation(Path(scratch))
+            import contextlib
+
+            with contextlib.ExitStack() as stack:
+                for patch in self.gate(repository, commit):
+                    stack.enter_context(patch)
+                with mock.patch.object(_release, "log") as logged:
+                    _release.check_payload_coverage(_release.argparse.Namespace(fetch=False))
+        self.assertIn("2 locked payload(s)", logged.call_args_list[-1].args[0])
+        self.assertIn("1 as a shard set", logged.call_args_list[-1].args[0])
+
+    def test_an_absent_payload_fails_naming_the_digest_and_the_layouts(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            repository, commit = self.generation(Path(scratch), complete=False)
+            message = self.run_gate(repository, commit)
+        self.assertIn(self.digest("absent")[:16], message)
+        # The message has to name the layouts that were tried, or a false negative caused by
+        # the wrong layout is indistinguishable from a genuinely absent payload.
+        self.assertIn("single blob", message)
+        self.assertIn("shard set", message)
+
+    def test_an_incomplete_shard_set_fails_naming_the_missing_part(self) -> None:
+        with tempfile.TemporaryDirectory() as scratch:
+            repository, commit = self.generation(Path(scratch), complete=False)
+            message = self.run_gate(repository, commit)
+        self.assertIn("shard set is incomplete", message)
+        self.assertIn(f"{self.digest('short')}.part001 is absent", message)
+
+    def test_a_manifest_without_its_parts_is_not_a_present_payload(self) -> None:
+        # The manifest is its own Git object, so it can land without the bytes it describes.
+        # "A shard set exists" is the shape ISO-87 got wrong; "every part it names exists" is
+        # the only claim that matches what the client can reassemble.
+        with tempfile.TemporaryDirectory() as scratch:
+            repository, commit = self.generation(Path(scratch), complete=False)
+            message = self.run_gate(repository, commit)
+        self.assertIn(f"{self.digest('lonely')}.part000 is absent", message)
+
+    def test_a_shard_manifest_for_another_digest_is_not_this_payload(self) -> None:
+        # A manifest naming a different original would pass a check that only counted parts,
+        # and the client would then refuse the set it described.
+        manifest = self.manifest(self.digest("sharded"), [(10, 1)])
+        manifest["original_sha256"] = self.digest("elsewhere")
+        defect = _release.shard_set_defect("0" * 40, "cas/sha256/aa/bb/x", self.digest("sharded"), manifest)
+        self.assertIsNotNone(defect)
+        self.assertIn("describes", defect)
+
+    def test_parts_that_are_present_and_the_wrong_total_are_refused(self) -> None:
+        # Every part exists and the concatenation is still not the artifact. Size is checkable
+        # without fetching the bytes; the digest check happens after `isolock fetch` reassembles.
+        manifest = self.manifest(self.digest("sharded"), [(10, 1)])
+        manifest["original_size_bytes"] = 999
+        with tempfile.TemporaryDirectory() as scratch:
+            repository, commit = self.generation(Path(scratch))
+            sharded = self.digest("sharded")
+            prefix = f"cas/sha256/{sharded[:2]}/{sharded[2:4]}/{sharded}"
+
+            def present(candidate: str, path: str) -> bool:
+                return (
+                    subprocess.run(
+                        ["git", "cat-file", "-e", f"{candidate}:{path}"],
+                        cwd=str(repository),
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    ).returncode
+                    == 0
+                )
+
+            with mock.patch.object(_release, "_object_present", side_effect=present):
+                defect = _release.shard_set_defect(commit, prefix, sharded, manifest)
+        self.assertIn("bytes rather than the recorded", defect)
+
+    def test_an_unfetched_generation_says_so_instead_of_passing_silently(self) -> None:
+        # Reading an unfetched ref must not read as a clean bill of health: that is how the
+        # 0.2.1 defect stayed invisible while a checkout reported green.
+        with tempfile.TemporaryDirectory() as scratch:
+            config = Path(scratch) / "isolock.toml"
+            config.write_text('[storage]\nreference = "isolock/v1"\n', encoding="utf-8")
+            with mock.patch.dict(os.environ, {"ISOLOCK_CONFIG": str(config)}, clear=False):
+                with mock.patch.object(
+                    _release, "pinned_plans", return_value={"rust-pixi/linux-64": self.PLAN}
+                ):
+                    with mock.patch.object(_release, "_resolved", return_value=""):
+                        with mock.patch.object(_release, "log") as logged:
+                            _release.check_payload_coverage(
+                                _release.argparse.Namespace(fetch=False)
+                            )
         self.assertIn("--fetch", logged.call_args_list[0].args[0])
 
 

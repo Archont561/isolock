@@ -188,6 +188,11 @@ def check_seed_pin(_: argparse.Namespace) -> None:
 # `FETCH_HEAD` does not.
 STORAGE_REF = "refs/isolock/storage"
 
+# The generation a project publishes to when its configuration names none. Kept in step with
+# `Storage::default` in `crates/isolock/src/configuration/model.rs` and with the default
+# `minimum-configuration.mdx` documents.
+STORAGE_REFERENCE_DEFAULT = "isolock/v1"
+
 
 def _resolved(reference: str) -> str:
     """Resolve `reference` to a commit id, or return an empty string when it is not present."""
@@ -219,6 +224,12 @@ def storage_reference(config: Path) -> str:
     Read from `[storage] reference` rather than assumed, because the branch a project
     publishes to is configuration, and a check that hardcoded it would silently address the
     wrong branch on any project that named its generation differently.
+
+    An omitted key is the configured default, not a misconfiguration. `Storage::default` in
+    `configuration/model.rs` supplies `isolock/v1`, `minimum-configuration.mdx` documents that
+    default, and this repository's own `isolock.toml` relies on it -- it declares `source` and
+    `transport` and no reference at all. Requiring the key made every gate that reads it abort
+    on the tree it ships from, which `ISO-88` measured and `ISO-90` owns.
     """
     try:
         text = config.read_text(encoding="utf-8")
@@ -234,7 +245,7 @@ def storage_reference(config: Path) -> str:
             match = re.fullmatch(r'reference\s*=\s*"([^"]+)"', stripped)
             if match:
                 return match.group(1)
-    fail(f"{config} declares no [storage] reference")
+    return STORAGE_REFERENCE_DEFAULT
 
 
 def seed_digests(config: Path) -> dict[str, str]:
@@ -857,6 +868,242 @@ def check_seed_published(args: argparse.Namespace) -> None:
     log(f"seed pins are delivered by {commit[:12]} on {reference}")
 
 
+# How a payload can be laid out in a generation, in the order the client resolves them.
+# `transport.rs` tries the channel path, then the sharded set, and falls back to the pre-split
+# `cas/` tree for a seed; a checker that models one layout reports false negatives that read
+# as findings, which is what withdrew ISO-87.
+LAYOUT_WHOLE = "single blob"
+LAYOUT_SHARDED = "shard set"
+LAYOUT_PRE_SPLIT = "pre-split cas/ tree"
+
+# A shard set is bounded in part count by the artifact fitting in one generation, but the
+# checker only ever reads the manifest's own chunk list; this caps a malformed manifest at a
+# size that cannot be a real artifact rather than trusting it to be small.
+MAX_SHARD_PARTS = 4096
+
+
+def payload_paths(digest: str, kind: str, channels: set[str]) -> list[tuple[str, str]]:
+    """Return `(layout, path)` candidates for one payload, in the order the client tries them.
+
+    The client's order is not arbitrary and the order here matches it, because a checker that
+    disagrees with the client gets disbelieved on the one occasion it matters. A seed or
+    runtime that is absent from `cas/tools/` is read from `cas/` for generations published
+    before the split; a reviewed artifact never lives anywhere but `cas/sha256/`.
+    """
+    tools = kind in ("seed", "runtime") or "tools" in channels
+    candidates: list[tuple[str, str]] = []
+    if tools:
+        candidates.append((LAYOUT_WHOLE, f"cas/tools/sha256/{digest[:2]}/{digest[2:4]}/{digest}"))
+        candidates.append(
+            (LAYOUT_PRE_SPLIT, f"cas/sha256/{digest[:2]}/{digest[2:4]}/{digest}")
+        )
+    else:
+        candidates.append((LAYOUT_WHOLE, f"cas/sha256/{digest[:2]}/{digest[2:4]}/{digest}"))
+    return candidates
+
+
+def sharded_prefix(digest: str, kind: str, channels: set[str]) -> list[str]:
+    """Return the directories a shard set for this payload could be published under.
+
+    Same order as `payload_paths`: the channel the artifact belongs to first, then the
+    pre-split tree, because a shard set published before the split is still a complete set.
+    """
+    tools = kind in ("seed", "runtime") or "tools" in channels
+    prefixes = []
+    if tools:
+        prefixes.append(f"cas/tools/sha256/{digest[:2]}/{digest[2:4]}/{digest}")
+    prefixes.append(f"cas/sha256/{digest[:2]}/{digest[2:4]}/{digest}")
+    return prefixes
+
+
+def read_shard_manifest(commit: str, prefix: str) -> dict | None:
+    """Return the parsed shard manifest at `prefix.shards.json`, or `None` when absent.
+
+    Absent and unreadable are deliberately the same answer here: both mean this is not the
+    layout that holds the payload, and reporting a malformed manifest as "missing payload"
+    would hide the one failure a reader needs to see.
+    """
+    completed = subprocess.run(
+        ["git", "cat-file", "-p", f"{commit}:{prefix}.shards.json"],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if completed.returncode != 0:
+        return None
+    try:
+        manifest = json.loads(completed.stdout)
+    except json.JSONDecodeError:
+        return None
+    return manifest if isinstance(manifest, dict) else None
+
+
+def shard_set_defect(commit: str, prefix: str, digest: str, manifest: dict) -> str | None:
+    """Return why this shard set is not the payload it claims to be, or `None` when complete.
+
+    Presence of `.part000` is not presence of the artifact. A part set, its manifest, and the
+    original are separate Git objects, so an interrupted push can publish some of them, and a
+    gate that stopped at the first part would pass a generation carrying one third of a
+    payload -- ISO-87's mistake in a new form.
+    """
+    if manifest.get("original_sha256") != digest:
+        return (
+            f"its shard manifest describes {str(manifest.get('original_sha256'))[:16]}… "
+            f"rather than {digest[:16]}…"
+        )
+    chunks = manifest.get("chunks")
+    if not isinstance(chunks, list) or not chunks:
+        return "its shard manifest lists no parts"
+    if len(chunks) > MAX_SHARD_PARTS:
+        return f"its shard manifest lists {len(chunks)} parts, which no artifact has"
+    total = 0
+    for position, chunk in enumerate(chunks):
+        if not isinstance(chunk, dict):
+            return f"part {position} is not a record"
+        # The manifest stays authoritative for part *names*: a part is the original filename
+        # plus `.partNNN`, and deriving the name here would silently accept a set the client
+        # cannot reassemble.
+        name = chunk.get("part_filename")
+        size = chunk.get("size_bytes")
+        original = str(manifest.get("original_filename"))
+        if not isinstance(name, str) or not name.startswith(f"{original}."):
+            return f"part {position} is not named after the artifact"
+        if chunk.get("index") != position:
+            return f"part {position} is recorded out of sequence"
+        if not isinstance(size, int) or size < 0:
+            return f"part {position} has no usable size"
+        total += size
+        # A part is published beside the artifact it belongs to, so only the suffix the
+        # manifest records is appended: the artifact's address is the directory it sits in.
+        path = f"{prefix}{name[len(original):]}"
+        if not _object_present(commit, path):
+            return f"part {name} is absent"
+    expected = manifest.get("original_size_bytes")
+    if isinstance(expected, int) and total != expected:
+        # Parts that are all present and the wrong total mean the set is not the artifact:
+        # the concatenation cannot reproduce the digest the plan locks. Size is checkable
+        # without fetching 195 MB, and a byte-level digest is what `isolock fetch` verifies.
+        return f"its parts sum to {total} bytes rather than the recorded {expected}"
+    return None
+
+
+def check_payload_coverage(args: argparse.Namespace) -> None:
+    """Fail when a plan the seed manifests name locks a payload the generation does not carry.
+
+    The release gates check the seed's bytes, the plan object, and the configuration the
+    pinned seed reads. None of them walks the plan's `artifacts[]` and asks whether the
+    generation holds each digest, so every payload a plan locks could be absent and a release
+    would still report success.
+
+    The plan is read from the fetched generation, not from the working tree: a plan edited in
+    the checkout describes what someone intends to publish, while the generation is what a
+    consumer restores. Reading the generation also means the check is silent about a plan that
+    was never published -- `check-plan-published` owns that failure and names it precisely.
+    """
+    root = Path(os.environ.get("ISOLOCK_PROJECT_ROOT", REPO))
+    plans = pinned_plans(root)
+    if not plans:
+        log("no committed .isolock/seeds/*.manifest to check")
+        return
+    config = Path(os.environ.get("ISOLOCK_CONFIG", REPO / "isolock.toml"))
+    reference = storage_reference(config)
+    if args.fetch:
+        run(
+            [
+                "git",
+                "fetch",
+                "--depth=1",
+                "--no-tags",
+                "origin",
+                f"+refs/heads/{reference}:{STORAGE_REF}",
+            ]
+        )
+    commit = _resolved(STORAGE_REF)
+    if not commit:
+        log(f"no fetched {reference} to inspect; run with --fetch to check payload coverage")
+        return
+    missing: list[str] = []
+    sharded = 0
+    covered = 0
+    for owner, plan_digest in sorted(plans.items()):
+        completed = subprocess.run(
+            ["git", "cat-file", "-p", f"{commit}:plans/objects/{plan_digest}.json"],
+            cwd=str(REPO),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if completed.returncode != 0:
+            continue
+        try:
+            plan = json.loads(completed.stdout)
+        except json.JSONDecodeError:
+            continue
+        payloads: list[tuple[str, str, set[str]]] = []
+        for path, digest in (plan.get("inputs") or {}).items():
+            # A lock input is a reviewed artifact by definition: `cas/sha256/` and no channel.
+            payloads.append((digest, "", set()))
+        for artifact in plan.get("artifacts") or []:
+            if not isinstance(artifact, dict):
+                continue
+            digest = artifact.get("digest")
+            if not isinstance(digest, str) or len(digest) != 64:
+                continue
+            channels = set(artifact.get("destinations") or [])
+            payloads.append((digest, str(artifact.get("kind", "")), channels))
+        for digest, kind, channels in payloads:
+            expected = ", ".join(layout for layout, _ in payload_paths(digest, kind, channels))
+            expected = f"{expected}, {LAYOUT_SHARDED}"
+            found = False
+            for _, path in payload_paths(digest, kind, channels):
+                if _object_present(commit, path):
+                    found = True
+                    break
+            if found:
+                covered += 1
+                continue
+            for prefix in sharded_prefix(digest, kind, channels):
+                manifest = read_shard_manifest(commit, prefix)
+                if manifest is None:
+                    continue
+                defect = shard_set_defect(commit, prefix, digest, manifest)
+                if defect is None:
+                    found = True
+                else:
+                    missing.append(
+                        f"{owner} locks {digest[:16]}… ({kind}) whose shard set is incomplete: "
+                        f"{defect}"
+                    )
+                break
+            if found:
+                sharded += 1
+                covered += 1
+                continue
+            if any(
+                m.startswith(f"{owner} locks {digest[:16]}…") for m in missing
+            ):
+                continue
+            missing.append(
+                f"{owner} locks {digest[:16]}… ({kind}), which {commit[:12]} on {reference} "
+                f"does not carry; expected {expected}"
+            )
+    if missing:
+        listed = "\n  ".join(missing)
+        fail(
+            f"the plans these seed manifests name lock payloads the storage generation does "
+            f"not carry:\n  {listed}\n\n"
+            "A release whose closure is short is a release a consumer cannot restore. Publish "
+            "the missing payloads to the generation before tagging. The layout named for each "
+            "is the one the plan's kind implies; a payload reported under the wrong layout "
+            "means the artifact kind and its storage channel disagree."
+        )
+    log(
+        f"{covered} locked payload(s) are carried by {commit[:12]} on {reference} "
+        f"({sharded} as a shard set)"
+    )
+
+
 def tag_under_build() -> str:
     """Return the bare version of the tag this run is building, or an empty string.
 
@@ -1407,6 +1654,17 @@ def register(groups: argparse._SubParsersAction) -> None:
         help="Fetch the storage reference first instead of reading an existing ref.",
     )
     plans.set_defaults(handler=check_plan_published)
+
+    coverage = commands.add_parser(
+        "check-payload-coverage",
+        help="Require every payload the published plans lock to be in the generation.",
+    )
+    coverage.add_argument(
+        "--fetch",
+        action="store_true",
+        help="Fetch the storage reference first instead of reading an existing ref.",
+    )
+    coverage.set_defaults(handler=check_payload_coverage)
 
     parity = commands.add_parser(
         "check-tool-parity",

@@ -258,6 +258,10 @@ jobs:
       - name: Check the plan named by each seed manifest is delivered by the generation
         shell: bash
         run: sh tools/run release check-plan-published --fetch
+      # A delivered plan whose payloads are not all delivered is a release nobody can restore.
+      - name: Check every payload the published plans lock is carried by the generation
+        shell: bash
+        run: sh tools/run release check-payload-coverage --fetch
       # A delivered plan the pinned seed cannot read is still unusable (ISO-86).
       - name: Check the pinned seed reads the configuration this tree ships
         shell: bash
