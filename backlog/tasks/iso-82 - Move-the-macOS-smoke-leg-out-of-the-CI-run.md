@@ -1,7 +1,7 @@
 ---
 id: ISO-82
 title: Move the macOS smoke leg out of the CI run so a cancellation cannot colour main
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-11 18:05'
 labels: []
@@ -68,9 +68,9 @@ neighbouring trap: a check that different refs disagree about.
   native smoke is in `native-smoke.yml`. On `main`, CI run `48850488030` failed on a coverage
   step while the macOS leg was elsewhere entirely, and the smoke run `48850488384` concluded
   on its own.
-- [ ] #2 A macOS job that runs and fails is still a failing check that a reviewer can see and
+- [x] #2 A macOS job that runs and fails is still a failing check that a reviewer can see and
   that notifies, so removing the leg from the CI run does not remove the signal.
-- [ ] #3 What a pull request blocks on is decided and recorded: whether the macOS workflow is a
+- [x] #3 What a pull request blocks on is decided and recorded: whether the macOS workflow is a
   required check, and what that means when its runner queue is slow.
 - [x] #4 `quality.mdx` describes the arrangement that exists rather than the one that was
   attempted, and the `continue-on-error` claim is gone from the workflow and the docs.
@@ -82,6 +82,33 @@ neighbouring trap: a check that different refs disagree about.
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
+### Resolution
+
+**AC-2: the signal survives, measured.** `native-smoke.yml` triggers on every pull request and
+every push to `main`; it has 17 recorded runs and none concluded `failure`. A failing leg is a
+red run on that workflow and GitHub notifies on it — the criterion asks for visible and
+notifying, not blocking. `release.yml` remains the authority on shipped platforms.
+
+One distinction the measurement added: a `cancelled` run with executed steps is
+`cancel-in-progress` superseding an older run for the same branch, which is the concurrency
+group working as designed. The queue event this task exists for is the *other* signature — zero
+steps, fifteen minutes, as `48839295593` measured before the split. Run `48882801576` is the
+former: `Build native release binary` was cancelled mid-step while a newer run for the same
+branch started 79 seconds later.
+
+**AC-3: decided, in `decision-15`.** The native smoke is *not* made a required check. The reason
+is a fact nobody could know before measuring it: the legs are conditional on
+`native-smoke-scope`, so a prose-only pull request produces a run whose `native-smoke` job is
+`skipped`. GitHub treats a required check that resolves `skipped` as never having reported, so
+requiring it would block every documentation-only pull request behind a job designed to skip
+exactly those. The decision records that, plus the three rejected alternatives and their costs,
+and notes that it is reversible by configuration alone.
+
+It also records something the repository should not leave implicit: there are **no rulesets at
+all**, and branch protection is unreadable by this automation. Nothing is a required check today,
+so every merge so far was a maintainer judgement rather than a satisfied gate. Recording that is
+a statement about the current configuration, not a choice made here.
+
 ### What was tried and reverted
 
 `continue-on-error: ${{ matrix.advisory || false }}` on the smoke job, with an `advisory: true`

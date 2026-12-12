@@ -137,9 +137,16 @@ What this changes and what it does not:
 - `ci.yml` keeps a small `native-smoke-elsewhere` job so the smoke's absence from it is stated
   rather than silent. That job prints one line and asserts nothing.
 
-Whether the native smoke should be a *required* check is a configuration decision outside the
-repository, recorded in `ISO-82`; this change makes the question askable by removing the
-runner queue from the answer.
+Whether the native smoke should be a *required* check is not asked here, because the answer is
+no, and [decision-15](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-15%20-%20The-native-smoke-is-not-a-required-check.md)
+records why. The reason is a property of this workflow rather than a preference: the legs are
+conditional on `native-smoke-scope`, so a documentation-only pull request produces a run whose
+`native-smoke` job is `skipped`. GitHub treats a required check that resolves `skipped` as never
+having reported, so requiring it would block every prose-only pull request behind a job designed
+to skip exactly those.
+
+Nothing in the repository is a required check today — there are no rulesets, and every merge is a
+maintainer judgement. That is worth knowing when reading a green pull request.
 
 ## Archive filename case
 
