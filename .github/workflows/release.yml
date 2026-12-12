@@ -348,6 +348,11 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+      # Publishing commits the generation, so this job needs the bot identity too.
+      - name: Configure the publication author
+        shell: bash
+        run: sh tools/run airlock git-author
+
       # Runs last because the seed's source URL is the release asset published above.
       - name: Publish the released seed into the storage generation
         shell: bash
