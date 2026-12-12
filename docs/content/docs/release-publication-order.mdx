@@ -127,9 +127,13 @@ instead of reaching a consumer. The check is the guarantee; publishing the objec
 sh tools/run release check-seed-pin
 sh tools/run release check-seed-published --fetch
 sh tools/run release check-plan-published --fetch
+sh tools/run release check-payload-coverage --fetch
 ```
 
-All three run in `release.yml`'s `verify-release-assets` job on every release, so a candidate that
-would not be restorable fails there rather than at a consumer. A recorded run of the whole loop against this
+All four run in `release.yml`'s `verify-release-assets` job on every release, so a candidate that
+would not be restorable fails there rather than at a consumer. The last one is the closure check:
+it walks every payload the published plan locks and asks whether the generation carries each
+digest, in whichever of the three layouts it was published in. A plan is delivered and a release
+still unrestorable when a payload it names is not. A recorded run of the whole loop against this
 repository is kept as [the loop evidence](./loop-evidence.mdx). Running them locally after step 3
 is the same comparison against the same generation.

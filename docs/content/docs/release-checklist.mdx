@@ -215,7 +215,8 @@ against it, because the digest would name a seed no consumer can fetch.
 2. Confirm delivery: `sh tools/run release check-seed-published --fetch` must pass. It compares
    the pinned digest against the blobs the storage commit actually carries, under either
    `cas/tools/` or the pre-split `cas/` layout. Then confirm the plan the seed manifest names is
-   there too: `sh tools/run release check-plan-published --fetch`. Both run in
+   there too: `sh tools/run release check-plan-published --fetch`. Then confirm every payload those
+   plans lock is carried: `sh tools/run release check-payload-coverage --fetch`. All three run in
    `verify-release-assets` on every release, so a candidate that would not restore fails there
    rather than at a consumer.
 3. Take the finished block from the `Build (linux-x86_64)` job's **Emit the seed pin block** step,
