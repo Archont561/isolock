@@ -37,7 +37,7 @@ broken vendor tree at build time.
 Verified 2026-11-24: `app -> outer(git) -> inner(git)` produces two git sources in
 Cargo.lock (`git+file:///tmp/transdep/outer#...` and
 `git+file:///tmp/transdep/inner?rev=...#...`). The nested source does not inherit the
-outer crate's pin. `docs/architecture/cargo-git-dependencies.md` lists this as an open
+outer crate's pin. `backlog/docs/doc-10 - Cargo-git-dependencies-in-a-locked-profile.md` lists this as an open
 question; it is ranked above the ergonomics tasks because the failure is a build error
 rather than tedium.
 

@@ -130,14 +130,14 @@ from `PATH`.
 
 From here:
 
-- **[Adopting Isolock](./adoption.mdx)** — the files a consumer commits and the order that produces
+- **[Adopting Isolock](./guides/adoption.mdx)** — the files a consumer commits and the order that produces
   a published profile.
-- **[Reviewed ingestion and publication](./ingestion.mdx)** — how artifacts become verified
+- **[Reviewed ingestion and publication](./guides/ingestion.mdx)** — how artifacts become verified
   payloads in the first place.
-- **[Locked environment profiles](./profiles.mdx)** — declaring a different closure than
+- **[Locked environment profiles](./guides/profiles.mdx)** — declaring a different closure than
   `rust-pixi`.
 
 If step 2 failed, the cause is almost always one of two things: the generation does not carry the
 plan object this tree's seed manifest names, or the pinned seed cannot read this `isolock.toml`.
 Both are release-time defects with their own gates, described in
-[publication order](./release-publication-order.mdx).
+[publication order](./architecture/release-publication-order.mdx).

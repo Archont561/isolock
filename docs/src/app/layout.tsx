@@ -4,10 +4,7 @@ import type { ReactNode } from "react";
 import "./global.css";
 
 export const metadata: Metadata = {
-  title: {
-    default: "Isolock Documentation",
-    template: "%s | Isolock Documentation",
-  },
+  title: { default: "Isolock", template: "%s · Isolock" },
   description:
     "Hermetic multi-ecosystem dependency airlock and local registry proxy manager.",
 };

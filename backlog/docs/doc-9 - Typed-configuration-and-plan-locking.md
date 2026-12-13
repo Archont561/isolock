@@ -62,5 +62,5 @@ operational and excluded from profile/artifact identity. User operational defaul
 set proxy port, Cargo home, and limits, but cannot change the expected plan or proxy mode.
 The public proxy crate receives a `ProxyConfig` and never reads environment variables.
 
-See the [proxy guide](../../docs/content/docs/proxy.mdx) for defaults, environment aliases,
+See the [proxy guide](../../docs/content/docs/guides/proxy.mdx) for defaults, environment aliases,
 overload handling, cancellation, and explicit accounting for grace-expired adapters.

@@ -1,31 +1,82 @@
 ---
 title: Welcome to Isolock
-description: Hermetic dependency airlock engine and local proxy manager.
+description: Hermetic dependency airlock and local registry proxy manager.
+icon: Lock
 ---
 
-## Hello World
+import { Terminal, Lock, GitBranch } from "lucide-react";
 
-Welcome to the **Isolock** documentation site built with [Fumadocs](https://fumadocs.dev).
+Isolock makes a dependency closure something you can **hold**, not something you
+re-resolve. You declare what a profile needs, lock it once, and restore exactly
+those bytes offline — from a storage generation whose contents are auditable.
 
-Isolock is a deterministic, content-addressable dependency airlock system designed for reproducible builds, compliance auditing, and secure software supply chains across multi-language repositories.
+<Cards>
+<Card title="Getting started" icon={<Terminal/>} href="/docs/getting-started">Declare a profile, lock it, restore it twice.</Card>
+<Card title="Build offline" icon={<Lock/>} href="/docs/tutorial-offline-build">Clone to compiled workspace in six steps, no network.</Card>
+<Card title="Publication order" icon={<GitBranch/>} href="/docs/architecture/release-publication-order">Why a plan ships after its inputs.</Card>
+</Cards>
 
-## Start here
+## The shape of a lock
 
-New to Isolock? **[Build this repository offline](./tutorial-offline-build.mdx)** takes you from a
-clone to a compiled workspace in six steps, with a toolchain verified by digest and no network. It
-is the shortest path to seeing the loop work.
+<Steps>
+<Step>
 
-## Quick Links
+### Declare
 
-- **[Support and Test Matrix](./support.mdx)**: See the native host targets, tested workflows, and explicit limits.
-- **[Getting Started](./getting-started.mdx)**: Install Isolock, plan lockfiles, and run in airlock mode.
-- **[Reviewed Ingestion](./ingestion.mdx)**: Verify pinned originals, publish explicitly, and restore offline.
-- **[Storage Epochs](./storage-epochs.mdx)**: Review budgets, retain locked profiles, and atomically publish an orphan successor.
-- **[Architecture Overview](./architecture.mdx)**: Learn about `isolock-core`, `isolock-cas`, `isolock-plan`, and `isolock-proxy`.
+A profile names the ecosystems it draws from. Nothing is resolved at this point.
 
-## Core Features
+```toml
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+```
 
-- **Multi-Ecosystem Interception**: Transparent proxy routing for Conda, PyPI, npm, and Cargo.
-- **Fail-Closed Package Paths**: Missing proxy artifacts fail closed; locked materializers do not resolve upstream. These are not OS/network sandboxes.
-- **Content-Addressable Storage (CAS)**: SHA-256 sharded storage engine caching verified upstream artifacts.
-- **Lockfile Drift Guard**: Detects tampered, missing, or mismatched package digests before deployment.
+</Step>
+<Step>
+
+### Lock
+
+One lock produces a plan whose digests come from the inputs it read, not from a
+registry query.
+
+```bash
+isolock plan --profile rust-pixi --platform linux-64
+```
+
+</Step>
+<Step>
+
+### Restore
+
+The closure comes back from CAS, verified against the plan's own digests.
+
+```bash
+isolock fetch --profile rust-pixi --platform linux-64
+isolock sync  --profile rust-pixi --platform linux-64
+```
+
+</Step>
+</Steps>
+
+<Callout title="Why the order matters">
+A plan names the lockfiles it was locked against. Publish the plan before those
+inputs and every consumer restore fails — the generation cannot carry what the
+plan claims. This is the failure `ISO-91` records.
+</Callout>
+
+## What a profile holds
+
+<Files>
+<Folder name=".isolock" defaultOpen>
+<Folder name="plans" defaultOpen>
+<File name="rust-pixi-linux-64.lock" />
+<Folder name="objects" defaultOpen>
+<File name="2b481ef1….json" />
+</Folder>
+</Folder>
+<Folder name="seeds" defaultOpen>
+<File name="rust-pixi-linux-64.manifest" />
+</Folder>
+<File name="bootstrap.sh" />
+</Folder>
+</Files>

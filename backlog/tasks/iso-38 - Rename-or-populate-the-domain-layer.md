@@ -27,7 +27,7 @@ types in, or rename the directory to say what it holds.
 - [x] #1 Decide and record: rename to `configuration`, or move the domain types into `domain`.
 - [x] #2 The chosen path preserves the `domain-has-no-adapters` (or successor) import gate.
 - [x] #3 No file moves across crate boundaries without a test proving the seam still holds.
-- [x] #4 The decision and its reason are recorded in `docs/architecture/architecture-layers.mdx`.
+- [x] #4 The decision and its reason are recorded in `docs/content/docs/architecture/architecture-layers.mdx`.
 <!-- AC:END -->
 
 Closed 2026-12-02. The answer is **rename, and do not populate**.

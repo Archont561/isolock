@@ -24,7 +24,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Publication order, and why the plan is not published here, is in docs/content/docs/release-publication-order.mdx.
+  # Publication order, and why the plan is not published here, is in docs/content/docs/architecture/release-publication-order.mdx.
   release-acceptance:
     name: Required release acceptance
     runs-on: ubuntu-latest

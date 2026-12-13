@@ -1,23 +1,15 @@
 {
-  "title": "Isolock Documentation",
+  "title": "Isolock",
   "pages": [
     "index",
-    "support",
+    "---Start here---",
     "getting-started",
     "tutorial-offline-build",
-    "ingestion",
-    "storage-epochs",
-    "adoption",
-    "profiles",
-    "profiles-reference",
-    "profiles-materialize",
-    "profiles-semantics",
-    "proxy",
-    "quality",
+    "guides",
+    "---Reference---",
+    "reference",
+    "---Architecture---",
     "architecture",
-    "architecture-layers",
-    "release-publication-order",
-    "release-checklist",
-    "minimum-configuration"
+    "[GitHub](https://github.com/Archont561/isolock)"
   ]
 }

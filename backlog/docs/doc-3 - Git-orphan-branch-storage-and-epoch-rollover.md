@@ -9,8 +9,8 @@ updated_date: '2026-11-18 12:00'
 ## Implemented storage boundary
 
 The reviewed ingestion/publication path is implemented by the `isolock` CLI, not by the
-CAS sharding library. See the [ingestion guide](../../docs/content/docs/ingestion.mdx),
-[epoch policy guide](../../docs/content/docs/storage-epochs.mdx), and
+CAS sharding library. See the [ingestion guide](../../docs/content/docs/guides/ingestion.mdx),
+[epoch policy guide](../../docs/content/docs/guides/storage-epochs.mdx), and
 [executed rollover contracts](../features/git-orphan-branch.feature).
 
 1. **Dedicated storage generation:** `push` targets only a positive `isolock/vN` branch.

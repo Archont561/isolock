@@ -16,7 +16,7 @@ exits 0. Neither mode discovers dependencies from arbitrary project manifests or
 upstream metadata.
 
 Explicit profile planning/checking uses the supported lockfile adapters, reviewed catalogs,
-configuration, and input digests described in [profiles](../../docs/content/docs/profiles.mdx).
+configuration, and input digests described in [profiles](../../docs/content/docs/guides/profiles.mdx).
 Locked checks do not change the closure or fetch upstream packages. Configured
 Git storage is pinned to a payload commit; explicit storage transfer is separate from
 registry acquisition.
@@ -55,6 +55,6 @@ Profile aliases are `.isolock/plans/PROFILE-PLATFORM.lock` JSON with immutable
 `.isolock/plans/objects/DIGEST.json` objects. The reviewed ingestion schema is separate.
 The `.isolock/isolock.lock` TOML protocol is not implemented.
 
-See [reviewed ingestion and publication](../../docs/content/docs/ingestion.mdx) for the
+See [reviewed ingestion and publication](../../docs/content/docs/guides/ingestion.mdx) for the
 input schema, cold-consumer path, profile payload-before-manifest rule, storage budgets,
 and the explicit deferred registry-resolution boundary.

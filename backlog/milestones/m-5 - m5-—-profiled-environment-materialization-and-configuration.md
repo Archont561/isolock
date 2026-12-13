@@ -20,7 +20,7 @@ Deliver profile-scoped plans that materialize only the runtime, package-manager 
 
 **Implemented** (ISO-13–18).
 
-The profile contracts have executable `rstest-bdd` bindings, plus negative trust-boundary/transport tests. Real-tool integration validates cold-cache offline Pixi linking and a verified standalone Rust vendor build; CI runs each with explicit profile/platform selection. See the [profile guide](../../docs/content/docs/profiles.mdx) for supported inputs and fail-closed limitations.
+The profile contracts have executable `rstest-bdd` bindings, plus negative trust-boundary/transport tests. Real-tool integration validates cold-cache offline Pixi linking and a verified standalone Rust vendor build; CI runs each with explicit profile/platform selection. See the [profile guide](../../docs/content/docs/guides/profiles.mdx) for supported inputs and fail-closed limitations.
 
 ## Tasks
 

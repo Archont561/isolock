@@ -13,6 +13,9 @@ const config = {
   basePath,
   output: "export",
   reactStrictMode: true,
+  // The enclosing repo has its own bun.lock, so Next would otherwise infer the
+  // repository root as the workspace root. Pin it to the docs site.
+  turbopack: { root: import.meta.dirname },
 };
 
 export default withMDX(config);

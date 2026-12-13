@@ -14,7 +14,7 @@
 
 Build and test software hermetically without internet access or container daemons: resolve dependencies once, commit immutable artifacts to a Git orphan branch, and intercept native package managers through an ephemeral loopback proxy. Restore and activate full execution environments with a single pure POSIX shell script.
 
-> Status: active development `0.2.2`. M5 provides locked profile planning and offline materialization. M6 adds scoped CLI sessions, extendable registry composition, bounded proxy workers, and selected strict Clippy gates. M7 adds reviewed ingestion, explicit linear publication, and source-pinned atomic epoch rollover with locked-profile retention. Registry resolution and automatic legacy/shard conversion remain outside that scope. See [ingestion](docs/content/docs/ingestion.mdx), [storage epochs](docs/content/docs/storage-epochs.mdx), the [profile guide](docs/content/docs/profiles.mdx), [proxy limits](docs/content/docs/proxy.mdx), and [quality policy](docs/content/docs/quality.mdx) for supported behavior and explicit boundaries.
+> Status: active development `0.2.2`. M5 provides locked profile planning and offline materialization. M6 adds scoped CLI sessions, extendable registry composition, bounded proxy workers, and selected strict Clippy gates. M7 adds reviewed ingestion, explicit linear publication, and source-pinned atomic epoch rollover with locked-profile retention. Registry resolution and automatic legacy/shard conversion remain outside that scope. See [ingestion](docs/content/docs/guides/ingestion.mdx), [storage epochs](docs/content/docs/guides/storage-epochs.mdx), the [profile guide](docs/content/docs/guides/profiles.mdx), [proxy limits](docs/content/docs/guides/proxy.mdx), and [quality policy](docs/content/docs/reference/quality.mdx) for supported behavior and explicit boundaries.
 
 | Crate / Tool | What it is | Description |
 | :-- | :-- | :-- |
@@ -27,9 +27,9 @@ Build and test software hermetically without internet access or container daemon
 ## Quickstart
 
 Prepare reviewed `isolock.toml` profile intent and original artifacts as described in the
-[profile guide](docs/content/docs/profiles.mdx). Populate the CAS with
+[profile guide](docs/content/docs/guides/profiles.mdx). Populate the CAS with
 `isolock ingest --manifest isolock.ingest.json --artifacts originals`;
-[publication](docs/content/docs/ingestion.mdx) is a separate explicit step. Then:
+[publication](docs/content/docs/guides/ingestion.mdx) is a separate explicit step. Then:
 
 ```sh
 isolock config check
@@ -68,8 +68,8 @@ pixi run --as-is --offline tools test coverage
 
 - [Architecture Documents](backlog/docs/) - CAS layout, Git orphan branch storage, loopback proxy interception, and POSIX bootstrapping
 - [Architecture Decisions](backlog/decisions/) - recorded ADRs for zero-infrastructure storage, pure shell bootstrapping, and canonical crate reuse
-- [0.1 Support Matrix](docs/content/docs/support.mdx) - tested targets, workflows, and explicit release limits
-- [0.1 Release Checklist](docs/content/docs/release-checklist.mdx) - candidate gate, rehearsal, and go/no-go record
+- [0.1 Support Matrix](docs/content/docs/reference/support.mdx) - tested targets, workflows, and explicit release limits
+- [0.1 Release Checklist](docs/content/docs/reference/release-checklist.mdx) - candidate gate, rehearsal, and go/no-go record
 - [Backlog & Roadmap](backlog/README.md) - delivery milestones, tasks, and acceptance criteria
 - [Gherkin Contracts](backlog/features/) - executable specification scenarios for CAS, proxy, and plan verification
 

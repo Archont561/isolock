@@ -27,7 +27,7 @@ crates/
 `crates/isolock` is split into four layers with one enforced dependency rule:
 `domain <- application <- infrastructure`, with `cli` above the application layer as the
 `clifacet` adapter and the composition root. `main` only calls `isolock::run()`. See
-[layering and dependency rule](/docs/architecture/architecture-layers) for the responsibilities, the ports,
+[layering and dependency rule](./architecture-layers.mdx) for the responsibilities, the ports,
 and the four `.alint.yml` guardrails that fail the quality gate on a violation.
 
 ## Command-line boundary
@@ -70,7 +70,7 @@ reachable historical blobs. Overflow constructs a verified retained closure and 
 publishes an orphan successor plus an unchanged-tree source seal. Old refs and immutable
 profile identities stay intact; adoption is explicit. Registry solving and automatic
 legacy/shard conversion remain outside this boundary. See
-[reviewed ingestion](/docs/guides/ingestion) and [storage epochs](/docs/guides/storage-epochs).
+[reviewed ingestion](./../guides/ingestion.mdx) and [storage epochs](./../guides/storage-epochs.mdx).
 
 ## Execution and proxy ownership
 
@@ -83,4 +83,4 @@ Core planning, CAS, and proxy crates never read operational process configuratio
 `default_adapters` owns registry composition, while the server owns loopback admission and
 routing. Separate request, response, and resource modules implement HTTP parsing, closed
 response classification/transforms, absolute socket deadlines, and bounded worker accounting.
-See [proxy execution and limits](/docs/guides/proxy) and the [Rust quality policy](/docs/reference/quality).
+See [proxy execution and limits](./../guides/proxy.mdx) and the [Rust quality policy](./../reference/quality.mdx).
