@@ -49,10 +49,8 @@ TRACKED = (
     ".isolock/seeds/rust-pixi-linux-64.manifest",
 )
 
-#: The plan object itself is part of the commit, not only the alias that names it. `PROPOSED`
-#: matches every file the two locks wrote, which is why it is a prefix rather than a path: a
-#: re-locked plan's object name is its digest, and it is not knowable before the lock runs.
-PROPOSED = ".isolock/plans/objects/"
+#: The seed manifest the second lock writes, read to find which plan object actually shipped.
+MANIFEST = ".isolock/seeds/rust-pixi-linux-64.manifest"
 
 
 def _crates_lock() -> dict:
@@ -259,7 +257,7 @@ def upgrade(args: argparse.Namespace) -> None:
     # A plan object is written by the lock, and leaving it out commits an alias that names a
     # file the repository does not carry: `check-plan-published` passes because the generation
     # has it, while a reader of the tree cannot see which plan shipped.
-    written.extend(_untracked_plan_objects())
+    written.extend(_shipped_plan_object())
     if not written:
         log("the lockfile, manifest, and plan already match; nothing to propose")
         return
@@ -296,16 +294,36 @@ def upgrade(args: argparse.Namespace) -> None:
 
 
 
-def _untracked_plan_objects() -> list[str]:
-    """Plan objects the lock wrote that the branch does not track yet.
+def _shipped_plan_object() -> list[str]:
+    """The plan object the seed manifest names, when the branch does not track it yet.
 
-    Asked of git rather than assumed: the object's name is its digest, so the only reliable
-    list is the one the filesystem now holds and the index does not.
+    Only that one. The upgrade locks twice -- once to name the inputs, once to ship -- and the
+    first lock writes an object too, describing a generation that does not carry the crate. It
+    is discarded by the second lock and never published, so committing it would put a plan in
+    the tree that no generation holds, which is the failure `ISO-91` is about.
+
+    The manifest is the authority on which plan shipped, rather than a directory listing: the
+    rule here is the one `pinned_plans` already uses for the release gates.
     """
     from subprocess import DEVNULL, run as spawn
 
+    manifest = REPO / MANIFEST
+    if not manifest.is_file():
+        return []
+    fields = manifest.read_text(encoding="utf-8").split("\n")
+    # `manifest <profile> <plan-digest> <platform> <seed-digest> <source>` -- the plan is the
+    # third field of the line naming this profile, and the file holds one line per owner.
+    digests = [
+        line.split()[2]
+        for line in fields
+        if line.startswith("manifest ") and len(line.split()) > 2
+    ]
+    shipped = [f".isolock/plans/objects/{digest}.json" for digest in digests]
+    present = [path for path in shipped if (REPO / path).is_file()]
+    if not present:
+        return []
     listing = spawn(
-        ["git", "ls-files", "--others", "--exclude-standard", "--", PROPOSED],
+        ["git", "ls-files", "--others", "--exclude-standard", "--", *present],
         cwd=str(REPO),
         capture_output=True,
         text=True,
