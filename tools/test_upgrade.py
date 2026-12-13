@@ -291,6 +291,19 @@ class UpgradeTests(unittest.TestCase):
         add = next(call for call in self.calls if call[:2] == ["git", "add"])
         self.assertEqual(add[2:], list(_upgrade.TRACKED))
 
+    def test_the_plan_object_is_committed_and_not_only_named(self) -> None:
+        # The alias and the manifest name the plan; the object is what a reader of the tree can
+        # check it against. The pin PR committed one and the upgrade did not, which no gate
+        # catches: `check-plan-published` asks the generation, not the checkout.
+        object_path = ".isolock/plans/objects/" + "ab" * 32 + ".json"
+        with mock.patch.object(_upgrade, "_changed", lambda path: path in _upgrade.TRACKED):
+            with mock.patch.object(
+                _upgrade, "_untracked_plan_objects", lambda: [object_path]
+            ):
+                _upgrade.upgrade(self._args())
+        add = next(call for call in self.calls if call[:2] == ["git", "add"])
+        self.assertIn(object_path, add)
+
     def test_a_crate_without_a_checksum_is_refused_and_the_lockfile_is_restored(self) -> None:
         # Cargo writes the new lockfile before anything reads its checksum, so the refusal has
         # to undo that write; otherwise the tree names a crate the manifest cannot describe.

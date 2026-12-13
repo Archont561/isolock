@@ -49,6 +49,11 @@ TRACKED = (
     ".isolock/seeds/rust-pixi-linux-64.manifest",
 )
 
+#: The plan object itself is part of the commit, not only the alias that names it. `PROPOSED`
+#: matches every file the two locks wrote, which is why it is a prefix rather than a path: a
+#: re-locked plan's object name is its digest, and it is not knowable before the lock runs.
+PROPOSED = ".isolock/plans/objects/"
+
 
 def _crates_lock() -> dict:
     """Parse `Cargo.lock`, which is TOML despite its name."""
@@ -251,6 +256,10 @@ def upgrade(args: argparse.Namespace) -> None:
     )
 
     written = [path for path in TRACKED if _changed(path)]
+    # A plan object is written by the lock, and leaving it out commits an alias that names a
+    # file the repository does not carry: `check-plan-published` passes because the generation
+    # has it, while a reader of the tree cannot see which plan shipped.
+    written.extend(_untracked_plan_objects())
     if not written:
         log("the lockfile, manifest, and plan already match; nothing to propose")
         return
@@ -285,6 +294,27 @@ def upgrade(args: argparse.Namespace) -> None:
         ]
     )
 
+
+
+def _untracked_plan_objects() -> list[str]:
+    """Plan objects the lock wrote that the branch does not track yet.
+
+    Asked of git rather than assumed: the object's name is its digest, so the only reliable
+    list is the one the filesystem now holds and the index does not.
+    """
+    from subprocess import DEVNULL, run as spawn
+
+    listing = spawn(
+        ["git", "ls-files", "--others", "--exclude-standard", "--", PROPOSED],
+        cwd=str(REPO),
+        capture_output=True,
+        text=True,
+        check=False,
+        errors="replace",
+    )
+    if listing.returncode != 0:
+        return []
+    return [line for line in listing.stdout.splitlines() if line.strip()]
 
 def _changed(path: str) -> bool:
     """Whether `path` differs from what the branch has committed."""
