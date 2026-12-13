@@ -2,7 +2,7 @@
   "schema-version": 1,
   "profile": "rust-pixi",
   "platform": "linux-64",
-  "configuration-digest": "ce2ed44332835ecffe5a5227343fc0231d06e21dc2658b8a58c48640991838dc",
+  "configuration-digest": "9b639d03e62ca44b0393d9aeb7e776d34a1f417b05e0e6cce8a472be1a4047ce",
   "specification": {
     "provider": "pixi",
     "platforms": [
@@ -51,10 +51,10 @@
     "kind": "git",
     "repository": "https://github.com/Archont561/isolock.git",
     "reference": "isolock/v1",
-    "commit": "ed0d36fba8ab531470f62570b9f92f670fed26dd"
+    "commit": "f2c4b627d6aee470dd14e59863c0d128a3592a21"
   },
   "inputs": {
-    "Cargo.lock": "2e0db34ae9601fab88b8c643c619b4ea6a49ae23c35412c267d698e00c38207b",
+    "Cargo.lock": "4a6aa908a6a905efe189ffe9d8afeb20565ec5fe388968470954f4d45851799d",
     "pixi.lock": "aaf0861333ce9157c19a65dce5476a4d3b2149c4d1e2b51349654f2a118ad82f",
     "pixi.toml": "25b8808b28520a77190bfbeb0d5a7b5faede269f9638f6fa96f5f69f24b2f03f"
   },
@@ -3398,10 +3398,10 @@
     {
       "kind": "cargo",
       "name": "serde_json",
-      "version": "1.0.154",
+      "version": "1.0.157",
       "platform": "linux-64",
-      "digest": "e7e9cc8b1b85264074fbcc02a88680c4096b1e47df8f739dceb03bf482f04bd6",
-      "filename": "serde_json-1.0.154.crate",
+      "digest": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc",
+      "filename": "serde_json-1.0.157.crate",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "metadata": null,
       "integrity": null,
@@ -7011,9 +7011,9 @@
     }
   ],
   "cargo-payloads": {
-    "adfada5abd4ea592ce773edca82abb23ddbaadac829e7ccf5a20ef57655bd19c": {
+    "0fd3baff2c1c7c0aaa0ceee38538f7ba3a15c9accdd01c3682981d2a0bc7713f": {
       "schema-version": 1,
-      "lock-digest": "2e0db34ae9601fab88b8c643c619b4ea6a49ae23c35412c267d698e00c38207b",
+      "lock-digest": "4a6aa908a6a905efe189ffe9d8afeb20565ec5fe388968470954f4d45851799d",
       "platform": "linux-64",
       "policy": {
         "cargo-version": "1.100.0",
