@@ -291,18 +291,41 @@ class UpgradeTests(unittest.TestCase):
         add = next(call for call in self.calls if call[:2] == ["git", "add"])
         self.assertEqual(add[2:], list(_upgrade.TRACKED))
 
-    def test_the_plan_object_is_committed_and_not_only_named(self) -> None:
-        # The alias and the manifest name the plan; the object is what a reader of the tree can
-        # check it against. The pin PR committed one and the upgrade did not, which no gate
-        # catches: `check-plan-published` asks the generation, not the checkout.
-        object_path = ".isolock/plans/objects/" + "ab" * 32 + ".json"
+    def test_only_the_shipped_plan_object_is_committed(self) -> None:
+        # The upgrade locks twice, and the first lock writes an object describing a generation
+        # that does not carry the crate. Committing everything the locks wrote put both in the
+        # tree, and the stale one names a generation no consumer can fetch.
+        shipped = "fb42" * 16
+        stale = "2d6b" * 16
+        (self.root / ".isolock" / "seeds").mkdir(parents=True, exist_ok=True)
+        (self.root / ".isolock" / "plans" / "objects").mkdir(parents=True, exist_ok=True)
+        (self.root / _upgrade.MANIFEST).write_text(
+            f"manifest rust-pixi {shipped} linux-64 {'c' * 64} -\n", encoding="utf-8"
+        )
+        for digest in (shipped, stale):
+            path = self.root / f".isolock/plans/objects/{digest}.json"
+            path.write_text("{}", encoding="utf-8")
+
+        def listing(argv, **kwargs):
+            # Both objects exist on disk and neither is tracked, so the answer depends entirely
+            # on what the step asked git about: a stub returning a fixed answer cannot catch the
+            # difference between asking for the shipped plan and asking for the directory.
+            class Result:
+                returncode = 0
+                stdout = "\n".join(
+                    f".isolock/plans/objects/{digest}.json"
+                    for digest in (shipped, stale)
+                    if any(digest in str(part) for part in argv)
+                )
+
+            return Result()
+
         with mock.patch.object(_upgrade, "_changed", lambda path: path in _upgrade.TRACKED):
-            with mock.patch.object(
-                _upgrade, "_untracked_plan_objects", lambda: [object_path]
-            ):
+            with mock.patch("subprocess.run", listing):
                 _upgrade.upgrade(self._args())
         add = next(call for call in self.calls if call[:2] == ["git", "add"])
-        self.assertIn(object_path, add)
+        self.assertIn(f".isolock/plans/objects/{shipped}.json", add)
+        self.assertNotIn(f".isolock/plans/objects/{stale}.json", add)
 
     def test_a_crate_without_a_checksum_is_refused_and_the_lockfile_is_restored(self) -> None:
         # Cargo writes the new lockfile before anything reads its checksum, so the refusal has
