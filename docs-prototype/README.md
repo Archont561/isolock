@@ -33,7 +33,7 @@ carry over, the identity is isolock's own.
 **Grouped sidebar (`content/docs/meta.json` + per-folder `meta.json`)** — the
 flat 18-entry list becomes:
 
-```
+```text
 index
 ---Start here---
 getting-started
