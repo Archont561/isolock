@@ -1,0 +1,15 @@
+{
+  "title": "Isolock",
+  "pages": [
+    "index",
+    "---Start here---",
+    "getting-started",
+    "tutorial-offline-build",
+    "guides",
+    "---Reference---",
+    "reference",
+    "---Architecture---",
+    "architecture",
+    "[GitHub](https://github.com/Archont561/isolock)"
+  ]
+}

@@ -16,3 +16,7 @@ docs/.next/
 /node_modules/
 docs/node_modules/
 docs/.source/
+docs-prototype/node_modules/
+docs-prototype/.next/
+docs-prototype/.source/
+docs-prototype/.logogen/

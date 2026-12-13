@@ -1,0 +1,166 @@
+---
+title: Publication order for a release
+description: The one sequence that delivers a release to the storage generation, and which step cannot be automated.
+---
+
+A release publishes artifacts to two destinations that look equivalent and are not. The GitHub
+Release and prefix.dev are where a user *finds* a file. The storage generation — the
+`isolock/v1` branch — is where a consumer *gets* it. `bootstrap.sh --remote` fetches
+`refs/heads/<storage reference>` and reads the blob out of that commit; the `source` URL in a pin
+records only availability. So a release that skips the generation produces a digest that is
+correct, matches a real published artifact, and is undeliverable.
+
+This page is the single statement of the order. The release workflow and the release checklist
+both point here rather than restating it, because two copies of an order disagree the moment one
+is edited.
+
+## The sequence
+
+Two of these steps happen in `release.yml` and need nothing from a maintainer. One cannot be
+automated, and that is a property of the pin rather than a gap in the workflow.
+
+1. **The plan reaches the generation, locked against a commit that holds its payloads.** Startup
+   tooling plus this project's own profile. This is `Isolock Airlock Guard & Ingestion` building
+   the plan; it is a `workflow_dispatch` because the plan it publishes is reviewed data.
+2. **A release is tagged and published.** `release.yml` builds the binaries, publishes the Conda
+   packages, creates the GitHub Release, and — since this page was written — publishes the
+   released seed into the generation as a final step of `publish-github`. The seed is available
+   the moment the release reports success.
+3. **A maintainer re-pins, re-locks, and regenerates the seed manifest.** `isolock.toml` names
+   the seed the release just published; the plan is re-locked against the generation that now
+   carries that seed; the manifest is regenerated from the new plan. The three land together.
+4. **The next release's gates confirm it.** `check-seed-pin` fails if the pin names an older
+   release than the newest published one. `check-seed-published` fails if the pinned digest is
+   absent from the generation. `check-plan-published` fails if a committed seed manifest names a
+   plan object the generation does not carry.
+
+Steps 1 and 4 are checks on state that already exists. Step 2 is the release. Step 3 is the one
+that needs a human, and the rest of this page is why.
+
+## Which ref restores, and which one drifts
+
+Three refs can each be called "the pin", and only one of them is what a consumer reads. This is the
+single statement of the difference; `ISO-84`'s task records the measurement behind it.
+
+| Ref | What it pins | Carries a plan object? | Expected to restore |
+| --- | --- | --- | --- |
+| `main` | The newest published seed, and a plan re-locked in the same commit | Yes — published by the Airlock dispatch | **Yes.** This is the only ref the loop's verification runs from. |
+| A tag, `vX.Y.Z` | The seed that was newest when the tag was cut | Only inside that tag's own tree, at `.isolock/plans/objects/` | **Only if that object was published.** A tag is frozen; the generation keeps moving. |
+| The generation tip, `isolock/v1` | Nothing. It is what gets read. | — | It is the authority: everything else is a claim about it. |
+
+Two consequences follow, and both were measured rather than inferred.
+
+**The generation tip is the authority, not the plan's recorded commit.** `bootstrap.sh --remote`
+resolves `refs/heads/<storage reference>` and reads the seed manifest and every payload blob out of
+*that* commit. A plan's `storage.commit` is provenance, not a fetch target. So a release whose plan
+and payloads sit in the tip restores, whatever commit the plan was locked against — and one whose
+plan never reached the tip cannot, whatever its tag contains.
+
+**A tag's pin drifts the moment the next release is published.** The pin names a delivery, so
+correctness is a fact about the generation at the time of reading, not at the time of tagging. A
+tag cut between two publications is sound; the same tag read after the next one is not obliged to
+be. Nothing in a frozen tag can detect that, which is why the check for it lives in the release run
+(step 4) and not in the tag.
+
+A tag therefore never restores "because it is a release". It restores because the generation
+carries the two objects `bootstrap.sh` needs before anything is verified: the plan object its seed
+manifest names, and the payloads that plan locks.
+
+## Why the release cannot do step 3
+
+A tag names a commit. The digest of the artifact built from that commit is only known once the
+build has finished, so a commit can never carry a pin naming the release it is part of. The best
+a release run can do is publish its seed and leave the pin for the *next* release — which is what
+step 2 now does.
+
+Step 3 also edits reviewed data. `isolock.toml`'s pin, the locked plan, and the seed manifest must
+agree exactly, or the next `isolock sync --locked` refuses with a specification change. The plan
+is a function of the pinned digest, so re-pinning changes the plan; regenerating the manifest by
+hand would invent a derivation the client already owns. Automating that means an automation
+deciding what a maintainer reviews, and a wrong decision there publishes a plan naming bytes the
+generation does not carry — the defect this page exists to prevent.
+
+So the release publishes its seed and fails loudly rather than silently if it cannot. What is
+*not* accepted is a release reporting success while step 3 is still undone and nothing says so:
+that is how `v0.2.1` shipped unrestorable.
+
+## Two things the seed step needs before it works
+
+The final step of `publish-github` runs a downloaded artifact and commits to the generation, and
+both of those have a prerequisite that is invisible until it is missing. Neither was obvious when
+the step was written, and each cost a `v0.2.2` publication attempt to find.
+
+**The downloaded artifact must be executable.** A GitHub Actions artifact does not preserve the
+executable bit, so the seed arrives mode `0644` and executing it raises `PermissionError` with no
+output, no exit status, and nothing naming the mode. `release publish-seed` sets the bit itself
+before running the binary — but only when the file cannot already be executed, so a seed staged
+`0750` keeps `0750` rather than being widened to `0755`. The general rule the rest of this
+repository already followed: a file that is about to be executed is made executable at the point it
+is obtained, not left to whatever preserved its mode last.
+
+**The job must have a git identity.** Publishing the seed commits the generation and pushes it. If
+no author is configured, the push fails with `Author identity unknown`, which reads like a
+permissions problem and is not one. `contents: write` is granted and irrelevant to it. The job runs
+`airlock git-author` — the same command the ingestion workflow has always run — before the seed
+step. The private repository that holds the generation inherits the checkout's configuration, so an
+identity set in the workspace is the one the publication commit uses.
+
+Both defects are the same shape as the rest of this page: the step assumes something about its
+environment that nothing verifies. A publication job that runs a binary and pushes a commit needs
+both, and the failure of the second arrives looking like the first was not fixed.
+
+## What a mis-ordered run looks like
+
+Each symptom names something other than its cause, which is why they are worth recognizing:
+
+| Symptom | Actual cause |
+| --- | --- |
+| `selected source object is missing` | The seed was never delivered to the generation. |
+| `plans/objects/<digest>.json does not exist in '<commit>'` | The plan was published without its payloads, or locked against a commit that predates them, or never published at all. |
+| `locked payload lookup failed: commit <sha> does not carry <path>` | The plan's pinned commit predates the payload, so it is a stale pin rather than an unpublished payload. |
+| `locked storage commit <sha> carries <path>, but with different bytes` | The payload at that path is genuinely not the verified one. |
+| `the published Isolock seed cannot read this project's configuration` | The tag pins a seed older than the configuration fields the same tag declares. |
+| `PermissionError: [Errno 13]` while publishing the seed | The downloaded artifact lost its executable bit; the step restores it. |
+| `Author identity unknown` while publishing the seed | The publishing job has no git author; `contents: write` does not supply one. |
+
+The third and fourth are deliberately different sentences. `rev-parse` reports a missing path and
+a bad revision identically, so before this was split, a stale pin and a corrupt publication read
+the same and needed opposite fixes. The last row is not a publication fault at all: it is a config
+field the pinned seed predates, and it can only be reached once the first two rows are resolved.
+
+## What a consumer can and cannot do with a past release
+
+Given the table above, the honest statement for `v0.2.1` — the newest release at the time of
+writing — is:
+
+- **It cannot be bootstrapped, and the cause is not only the missing plan.** Against a generation
+  that carries its plan object, a cold clone at the tag gets past the plan fetch and stops in
+  `config check`: the `0.2.0` seed the tag pins is older than `published-environment`, a field the
+  same tag's `isolock.toml` declares. Measured both ways, because a one-object repair had to be
+  ruled out by evidence rather than by preference.
+- **No edit to the tag repairs it.** The pin is inside the tag, so changing it means re-cutting the
+  tag, and a re-cut tag at the same version is a different release wearing the same number.
+- **Publishing the plan object is still worth doing.** It is one object in a generation whose
+  payloads are already 473 of 474 present, so it removes the first and louder failure and makes the
+  remaining one a configuration message instead of a missing path.
+
+That last point is the useful one for a release cut now: `check-plan-published` compares a
+committed seed manifest against the generation, so a candidate in this state fails its release run
+instead of reaching a consumer. The check is the guarantee; publishing the object is the repair.
+
+## Checking the order took effect
+
+```bash
+sh tools/run release check-seed-pin
+sh tools/run release check-seed-published --fetch
+sh tools/run release check-plan-published --fetch
+sh tools/run release check-payload-coverage --fetch
+```
+
+All four run in `release.yml`'s `verify-release-assets` job on every release, so a candidate that
+would not be restorable fails there rather than at a consumer. The last one is the closure check:
+it walks every payload the published plan locks and asks whether the generation carries each
+digest, in whichever of the three layouts it was published in. A plan is delivered and a release
+still unrestorable when a payload it names is not. A recorded run of the whole loop against this
+repository is kept as [the loop evidence](/docs/architecture/loop-evidence). Running them locally after step 3
+is the same comparison against the same generation.

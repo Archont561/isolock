@@ -1,0 +1,262 @@
+---
+title: Release validation checklist
+description: Reproducible go/no-go procedure for cutting a release.
+---
+
+## Scope of this checklist
+
+The procedure below is the one used to cut a release; the recorded evidence under
+[evidence record](#evidence-record) is from `0.1.0` and is kept as the worked example.
+
+**Current as of 0.2.1.** The gates named here run in `release.yml` on every release, so a
+candidate that would not be restorable fails there rather than at a consumer.
+
+## Release scope
+
+The first release is `0.1.0` (`v0.1.0`). The tested support statement is in the
+[0.1 support matrix](/docs/reference/support). It is intentionally narrower than the project's
+architecture: no registry solver, no automatic legacy/sharded storage conversion, and no
+profile-materialization claim for macOS or Windows.
+
+## Precondition for 0.2 and later
+
+`0.1` released on fixture evidence: every mechanism had a passing test, and no test asked
+whether the product could publish and restore its own toolchain. Attempting that on 2026-12-07
+found four defects in sequence, none of which any fixture could see, because a fixture names
+the artifact it wants and a real lockfile names 472 nobody chose.
+
+So the 0.2 gate is evidence, not assurance. [M13](https://github.com/Archont561/isolock/blob/main/backlog/milestones/m-13%20-%20m13-%E2%80%94-the-loop-an-operator-can-actually-walk.md)
+must be `Done` before a `v0.2.0` tag is pushed, and ISO-60 is the spike that closes it: the full
+loop run against this repository's own `isolock.toml`, with the commands, output, digests, and
+measured generation size committed. A release note claiming the loop works, without that
+transcript, fails this gate.
+
+This is deliberately a gate rather than advice. A milestone can be postponed; a precondition on
+tagging cannot be argued past at the moment someone wants to ship.
+
+## Required evidence before tagging
+
+Record the exact candidate commit and complete every item below against that commit. A CI
+run on a different SHA is useful context, but is not a substitute for evidence on the
+candidate.
+
+- [ ] The candidate is merged to `main`; record its full 40-character commit SHA.
+- [ ] The required CI checks pass on that SHA: quality/security, workspace tests and
+  coverage, CLI/profile/storage acceptance, both Linux profile jobs, and native standalone
+  release-artifact smoke jobs for Linux x86_64, macOS arm64, and Windows x86_64.
+- [ ] The **Release & Publish** acceptance jobs pass on that SHA. Profile journeys run as
+  separate required jobs (`Required release profile rust-pixi / linux-64` and
+  `rust-standalone / linux-64`), matching CI's split. Do not fold them back into one job:
+  a single runner cannot hold the restored sandbox, the full `target/` tree, and a profile
+  build at once, so the journeys fail on disk exhaustion rather than on product behavior.
+- [ ] The **Release & Publish** workflow is dispatched on that candidate with
+  `publish=false`. Its Linux/macOS/Windows binary and Conda-package builds succeed, native
+  archive checksums and extracted-binary smoke tests pass, Conda artifact checksums and
+  archive integrity verify, a combined candidate asset bundle is produced, and both
+  publication jobs are skipped.
+- [ ] Review the workflow run and its job summaries; confirm the candidate SHA matches the
+  one selected above and that no release tag was pushed during rehearsal.
+- [ ] The 0.1 release-scope review is signed. [decision-8](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-8%20-%200.1-release-scope-review.md)
+  must have every approval field filled by a maintainer, not left `pending`. A GO recorded
+  while the review is still `proposed` does not count, because it asserts a claim set nobody
+  approved.
+- [ ] The seed pin in `isolock.toml` names the newest **published** release, and
+  `sh tools/run release check-seed-pin` exits zero on the candidate. It cannot name the version
+  being tagged, because that artifact does not exist yet; the check excludes the tag under build
+  for exactly that reason.
+- [ ] A maintainer records an explicit GO/NO-GO decision, date, candidate SHA, and links to
+  the CI and non-publishing release workflow runs below.
+
+### Published — 0.2.0
+
+[Release v0.2.0](https://github.com/Archont561/isolock/releases/tag/v0.2.0), 11 assets, no
+prerelease flag. Tag `v0.2.0` on `c6ad9de4c9db263c7c11bf6d3018da2e26b7167a`; the publishing
+menu is [run 48322374987](https://github.com/Archont561/isolock/actions/runs/48322374987),
+dispatched with `tag=v0.2.0` and `publish=true`, 12 of 12 jobs green.
+
+The Conda packages are labelled `0.2.0` and none of the assets carries `0.1.0`. That is the
+first publish `check-tag` guarded; it compared the tag against both the workspace version and
+the recipe context before any artifact was built.
+
+**A dispatch cannot be retried on a tag push.** The first attempt was the tag push itself
+([48315901881](https://github.com/Archont561/isolock/actions/runs/48315901881)), which has no
+inputs, so `check-tag` never ran and a failed job would never have been re-gated. Publication
+therefore goes through `workflow_dispatch` with the tag named explicitly.
+
+**A starved macOS runner is not a product failure, and both failures died at the same wall.**
+The tag-push run lost `Build (macos-arm64)`; the first dispatch lost `Verify standalone
+artifact / macos-arm64`. Both were cancelled at exactly 15m02s queued, with GitHub reporting
+that no runner of type `hosted` was acquired. Their `timeout-minutes` are 45 and 15, so the
+shared 15 minutes is a queue limit rather than either timeout. `gh run rerun --failed` then
+completed both, so the remedy is to retry the failed jobs rather than to re-tag or re-dispatch.
+
+The macOS verification cannot be moved off macOS. `smoke` executes the binary — `--version`,
+`--help`, `config check`, `plan --ci` — so an arm64 Mach-O needs an arm64 macOS host.
+
+**The published Linux seed is musl.** v0.1.0 shipped a gnu seed requiring `GLIBC_2.39`; the new
+seed is `sha256:69b19a3a4f51e4060a2afa0fc2282e95bf32b84412f934a53376ee5de6a239e4`, and
+`assert_portable` fails at a floor of `>= 2.39`, so the verification job passing means the
+floor is below it. Whether the binary is statically linked could not be read directly: release
+assets and Actions artifacts are both unreachable from the environment that checked, so the
+floor is established by the gate rather than by `readelf`. ISO-65 AC-1 should confirm
+statically linked before the pins move.
+
+### Rehearsal recorded — 0.2.0
+
+Dispatched on `82f5e93e690bf1296d8efe7a6a9184249c4bd66e` (`main`, workspace
+version `0.2.0`) with `publish=false`, run [48307344472](https://github.com/Archont561/isolock/actions/runs/48307344472).
+
+Every job succeeded and both publication jobs were skipped: `Required release acceptance`,
+`Required release profile rust-pixi / linux-64` and `rust-standalone / linux-64`, all three
+native builds, all three standalone-artifact verifications, and the Conda verification and
+candidate assembly. No tag was pushed (`git ls-remote --tags` reports only `v0.1.0`) and no
+release was created.
+
+It also exercises `check-tag`'s new comparison in rehearsal mode, where publication is
+disabled and the tag is empty by design.
+
+What this dispatch does **not** establish is which Linux artifact the release produces. The
+build job installs the static musl toolchain and declares `seed_target:
+x86_64-unknown-linux-musl`, and the same steps ran in the 0.1.0-era rehearsal, so the flag is
+not new. Whether `v0.1.0`'s `isolock-linux-x86_64` was musl or gnu cannot be settled from
+here — release assets are unreachable from this environment — and ISO-65 rests on it being
+gnu. Resolve that before re-deriving the pins, because it decides whether AC-1 needs a new
+release at all.
+
+### Rehearsal recorded — 0.1.0
+
+Dispatched on `c7bead58bb749fac7ffc4f823229cea7986be350` with `publish=false`
+(run [48179013779](https://github.com/Archont561/isolock/actions/runs/48179013779)):
+
+```text
+success  Required release acceptance
+success  Required release profile rust-pixi / linux-64
+success  Required release profile rust-standalone / linux-64
+success  Build (linux-x86_64) · Build (macos-arm64) · Build (windows-x86_64)
+success  Verify standalone artifact / linux-x86_64 · macos-arm64 · windows-x86_64
+success  Verify Conda packages and assemble release candidate
+skipped  Publish Conda Packages to prefix.dev
+skipped  Publish GitHub Release
+```
+
+Both publication jobs skipped, no tag pushed (`git ls-remote --tags` lists only `v0.1.0`), and no
+release created. The first three attempts failed on the release tooling rather than on the
+product, and each failure is described in the checks below because they are the kind that recur:
+
+- `verify-binary` was invoked with `--platform` but the flag was never registered, so argparse
+  exited 2 before running anything, on every platform.
+- Making the flag required then broke a caller that omits it, which broke this workflow's own
+  acceptance job.
+- The host-floor guard inspected the archive member's name instead of the staged file, so
+  `readelf` was pointed at a path that does not exist and the step died as a traceback.
+
+Only after a GO, create and push the annotated `v0.1.0` tag at the reviewed commit. A `v*`
+tag push intentionally starts the publishing workflow: it publishes the Conda packages to
+Prefix.dev and creates the GitHub Release with standalone archives, Conda packages, and
+`SHA256SUMS`. Do not use a tag push as a rehearsal. The manual workflow's `publish=false`
+mode is the rehearsal path and does not publish either destination.
+
+## Evidence record
+
+Keep one record for each candidate; do not replace a record for a previous SHA with a newer
+one.
+
+| Candidate SHA | CI run | Non-publishing release run | Decision / date |
+| --- | --- | --- | --- |
+| `416239cc34bdff000ee00212c927375c4ac7a8f9` (superseded PR #20 revision) | [checks passed](https://github.com/Archont561/isolock/actions/runs/45196395631) | [initial build/smoke rehearsal passed](https://github.com/Archont561/isolock/actions/runs/45196394309); package-bundle verification was added afterward | **HOLD, superseded** |
+| `0a48e5c82963f4eb5687ae56928668ccb7a585c9` (PR #20; not merged) | [all required checks passed](https://github.com/Archont561/isolock/actions/runs/45200157446) | [acceptance, all native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped](https://github.com/Archont561/isolock/actions/runs/45200152449) | **HOLD, superseded** |
+| `be4398374d09532ed4d6cc793d128860417acc3b` (`main`) | [CI passed](https://github.com/Archont561/isolock/actions/runs/45233919422) | [acceptance, all native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped](https://github.com/Archont561/isolock/actions/runs/45236330031) | **GO, 2026-11-23**, `v0.1.0` tagged and pushed |
+| `dcdf545fffe3cad877083c71d4a2ff75758a9b98` (`main`) | [CI passed](https://github.com/Archont561/isolock/actions/runs/45351039538) | [acceptance, both per-profile jobs, all native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped](https://github.com/Archont561/isolock/actions/runs/45348849749); the full publishing run succeeded afterward (see below) | **GO, 2026-11-24**, `v0.1.0` re-tagged and published |
+| `a5fac17909bb288135268a9d80821f97d14440a8` (`main`) | [CI passed](https://github.com/Archont561/isolock/actions/runs/45974246760) | [acceptance, both per-profile jobs, all three native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped and no tag created](https://github.com/Archont561/isolock/actions/runs/46373192217) | **GO, 2026-11-30**, [scope review signed](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-8%20-%200.1-release-scope-review.md); no tag moved, `v0.1.0` still at `dcdf545` |
+
+## Publication runs
+
+`v0.1.0` was first tagged at `be43983`, then at `c86ce48e`, and both tag-triggered runs
+failed. The tag was force-moved to `dcdf545f` (the reviewed candidate above) after the
+release gate itself was repaired. Because nothing had been published from the earlier
+tags, no consumer could have resolved a different artifact.
+
+| Run | Candidate | Outcome |
+| --- | --- | --- |
+| [45244347120](https://github.com/Archont561/isolock/actions/runs/45244347120) | `be43983` | Acceptance and all builds passed; the prefix.dev upload failed, so the GitHub Release job was skipped and nothing was published. |
+| [45255145783](https://github.com/Archont561/isolock/actions/runs/45255145783) | `c86ce48e` | Acceptance failed at the profile journeys. The single acceptance job could not hold the restored sandbox, the full `target/` tree, and a profile build at once, so the runner ran out of disk. |
+| [45351495503](https://github.com/Archont561/isolock/actions/runs/45351495503) | `dcdf545f` | **Published.** All acceptance jobs, all three native builds, artifact verification, the prefix.dev upload, and the GitHub Release succeeded. |
+
+`v0.1.0` now resolves to `dcdf545fffe3cad877083c71d4a2ff75758a9b98`. Because
+`--skip-existing` is set, re-running the upload after a partial failure is safe.
+
+## Re-pinning the seed
+
+**The order for every step below is stated once, in
+[Publication order for a release](/docs/architecture/release-publication-order).** That page carries the
+sequence, the reason two of its steps are automated and one cannot be, and what each mis-ordering
+looks like when it fails. Do not restate it here; a second copy of an order is a second order.
+
+The profiles in `isolock.toml` pin the `isolock` binary this project releases, so every profile
+gate restores and executes that seed. The pin therefore has to move with each release, and it
+cannot move *during* the release: the digest of an artifact is only known once the run has built
+it, and a tag cannot pin the release it is still publishing.
+
+**The pin names a delivery, and the delivery is not the release.** `bootstrap.sh --remote` fetches
+`refs/heads/<storage reference>` and reads the seed blob out of that commit; the `source` URL in
+the pin records where the artifact is *available*, and the script never consults it. `release.yml`
+publishes artifacts to prefix.dev and to the GitHub Release, and does **not** push to the storage
+generation. So a release on its own produces a digest that is correct, matches a real published
+artifact, and is still undeliverable — and re-pinning to it fails the gates at `selected source
+object is missing`, which reads exactly like a corrupt download.
+
+`release.yml` now publishes the released seed into the generation as the last step of
+`publish-github` (`release publish-seed`), so step 1 below happens on its own. What remains is
+re-pinning, which needs a maintainer. If that step failed, the release job is red — do not re-pin
+against it, because the digest would name a seed no consumer can fetch.
+
+1. Publish the new `isolock-linux-x86_64` to the generation as a `generic` record, through the
+   `Isolock Airlock Guard & Ingestion` dispatch. Do not re-pin before this step.
+2. Confirm delivery: `sh tools/run release check-seed-published --fetch` must pass. It compares
+   the pinned digest against the blobs the storage commit actually carries, under either
+   `cas/tools/` or the pre-split `cas/` layout. Then confirm the plan the seed manifest names is
+   there too: `sh tools/run release check-plan-published --fetch`. Then confirm every payload those
+   plans lock is carried: `sh tools/run release check-payload-coverage --fetch`. All three run in
+   `verify-release-assets` on every release, so a candidate that would not restore fails there
+   rather than at a consumer.
+3. Take the finished block from the `Build (linux-x86_64)` job's **Emit the seed pin block** step,
+   or the same block in that job's summary. It is derived from `sha256sum` of the binary the run
+   staged; do not retype the digest.
+4. Replace the existing block in `isolock.toml` with it, re-lock the plan
+   (`isolock plan --profile rust-pixi --platform linux-64`), regenerate the seed manifest
+   (`isolock seed-manifest`), and commit all three together. They must agree, or the next
+   `isolock sync --locked` refuses with a specification change.
+5. Run `sh tools/run release check-seed-pin` and `check-seed-published --fetch`, and confirm both
+   pass.
+
+The derive step exists because the previous procedure was manual transcription from a release
+page, and it silently failed for a whole release: `v0.2.1` published while the pin still named
+`0.2.0`, so the profile gates were testing the older binary. Nothing compared the two.
+`check-seed-pin` now does, in the release run and anywhere else it is invoked.
+
+### If the digest cannot be reached
+
+Release assets and Actions artifacts can both be unreachable from an automation environment.
+When that happens the pin cannot be derived, and it is better to leave the pin visibly stale and
+say so than to guess: the seed manifest verifies the digest before reading any byte, so a wrong
+value fails closed as a corrupt download. Record the situation in the task that owns the re-pin
+and derive the block from the release run's job log, which carries no network dependency.
+
+## Post-release verification
+
+After the tag-triggered workflow succeeds, verify the GitHub Release contains each expected
+platform's standalone archive, platform binary, Conda package, and `SHA256SUMS`. Download
+the release assets and verify the checksums. Confirm the Conda packages are visible in the
+`archont561/archont561` Prefix.dev channel. Record the published release URL and final tag
+commit in the evidence table or release notes.
+
+### Recorded for `v0.1.0`
+
+- Release: [v0.1.0](https://github.com/Archont561/isolock/releases/tag/v0.1.0)
+- Assets: three standalone archives, three platform binaries, three `.conda` packages, and
+  `SHA256SUMS`. GitHub records a SHA-256 digest for every asset.
+- Attestations: each Conda package has a Sigstore attestation stored on GitHub, which
+  requires a trusted-publishing OIDC upload rather than an API key.
+- Maintainer follow-up: confirm the three packages appear in the
+  `archont561/archont561` channel on prefix.dev. That host is not reachable from the
+  automation sandbox, so this check remains manual.
