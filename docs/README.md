@@ -1,24 +1,158 @@
-# Isolock Documentation
+# isolock documentation site
 
-Fumadocs documentation site for the Isolock hermetic dependency airlock engine.
+The published documentation: a hand-written landing page plus a grouped handbook
+sidebar, replacing the earlier flat list of 18 entries. Deployed to GitHub Pages
+by `.github/workflows/pages.yml`.
 
-## Local Development
+## Run it
 
-Install dependencies and start the development server:
-
-```sh
-bun install
-bun run dev
+```bash
+cd docs
+bun install        # the lockfile is bun.lock; CI installs with --frozen-lockfile
+bun run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser.
+`bun run build` produces the static export in `out/`. It runs with
+`NODE_ENV=production`, which switches on `basePath: /isolock` to match where
+GitHub Pages serves the site from.
 
-## Static Export Build
+Bound to `0.0.0.0:3000` so it is reachable from the browser preview.
 
-Build the static HTML export for GitHub Pages deployment:
+## What it demonstrates
 
-```sh
-bun run build
+**Landing page (`src/app/page.tsx`)** — hand-written, not MDX, because a
+marketing surface and a documentation page have different jobs:
+
+- a display headline with one accent word, set in serif
+- a *real* command transcript (`isolock plan` / `isolock fetch`) framed like a
+  console, with `RUST / 01` and `isolock/v1` rails — evidence rather than a
+  decorative screenshot
+- a numbered catalog, `01 / field index`, of six entry tiles
+
+The palette is cold slate with a single blue accent and a warm secondary, mono
+for labels, serif only for display headings. That is deliberately *not* a copy
+of the cream "Fieldnotes" look in `Archont561/templates`; the mechanics are what
+carry over, the identity is isolock's own.
+
+**Grouped sidebar (`content/docs/meta.json` + per-folder `meta.json`)** — the
+flat 18-entry list becomes:
+
+```text
+index
+---Start here---
+getting-started
+tutorial-offline-build
+guides/         (defaultOpen)
+---Reference---
+reference/      (collapsed)
+---Architecture---
+architecture/   (collapsed)
+[GitHub](https://github.com/Archont561/isolock)
 ```
 
-The exported site is placed in `out/`.
+Folders carry `defaultOpen`, so the reading path opens by default and the
+lookup-heavy reference stays shut. A separator groups, a link item gives the
+GitHub escape hatch, and none of it needs a component.
+
+**Rich MDX** — the real docs use zero `Cards`, `Steps`, `Tabs`, `Callout` or
+`Files`. The handbook uses all five, so the contrast is visible:
+
+| page | shows |
+| :-- | :-- |
+| `index.mdx` | `<Cards>`, `<Steps>`, `<Callout>`, `<Files>` |
+| `getting-started.mdx` | `<Tabs>` (three providers), `<Callout type="warn">` |
+
+## The one non-obvious wiring detail
+
+In Fumadocs 16, `defaultMdxComponents` exports only `Cards`, `Callout`,
+`CalloutTitle` and the `CodeBlockTabs` family. `Tabs`, `Files` and `Steps` live
+at their own entry points, so they must be registered by hand or MDX throws
+`Expected component 'Tab' to be defined`:
+
+```tsx
+// src/lib/mdx.tsx
+import defaultMdxComponents from "fumadocs-ui/mdx";
+import { Tab, Tabs } from "fumadocs-ui/components/tabs";
+import { File, Files, Folder } from "fumadocs-ui/components/files";
+import { Step, Steps } from "fumadocs-ui/components/steps";
+
+export const docsComponents: MDXComponents = {
+  ...defaultMdxComponents,
+  Tab, Tabs, File, Files, Folder, Step, Steps,
+};
+```
+
+Both consumers — `mdx-components.tsx` and the `[[...slug]]` page — read that one
+map. When a page passes an explicit `components` prop, it *replaces* the global
+map rather than merging with it, so the shared module is what keeps them
+consistent.
+
+Icons used inside MDX JSX (`icon={<Terminal/>}`) still need a normal `import`
+in the MDX file itself; the global map does not provide `lucide-react` names.
+
+## Caveats
+
+- `next.config.mjs` pins `turbopack.root` to this directory. Without it Next
+  finds the enclosing repo's `bun.lock` and infers `/home/user/isolock` as the
+  workspace root.
+- The 17 pages under `guides/`, `reference/` and `architecture/` are copied from
+  `docs/content/docs/` with their relative links rewritten to the new grouped
+  URLs. The content is otherwise untouched — the reorganization changes structure
+  and presentation, not prose.
+- `package-lock.json` is committed so the install is reproducible; `node_modules`,
+  `.next` and `.source` are gitignored.
+
+## Logo
+
+`public/` holds the mark. It is generated from geometry, not drawn by hand, so
+the wordmark is exact and the stroke weight is matched to the type.
+
+| file | use |
+| :-- | :-- |
+| `logo.png` | lock-up on `#f7f8fa` paper, 1600 px wide |
+| `logo-transparent.png` | same, transparent — the default for light surfaces |
+| `logo-inverse.png` | light ink for dark surfaces |
+| `logo-mark.png` | icon alone, 512 px |
+| `logo-mark-small.png` | icon tuned for 16–32 px (favicon, avatar) |
+| `logo-mark-inverse.png` | icon alone, light ink |
+| `logo-header.png` | 230×44, tuned for the 22 px navbar slot |
+
+The mark is a **sealed container with a restore loop**: the box is storage, the
+lid seam marks discrete dependency sets, and the circular arrow is restoration.
+A padlock or hatch was rejected because those say "kept out", while isolock's
+promise is "kept *and* returned identical".
+
+Built with `resvg` from `JetBrains Mono` 500 at a 0.6-em advance, stroke `8.5`
+matched to the letter stems, container `104 × 96` with the lid seam one quarter
+down. The small-size variant is a separate drawing, not a downscale: a wider
+stroke, a shorter arc and a detached head, because at 32 px the shared weight
+and attached head collapse into a "C".
+
+### Header sizing
+
+The navbar slot is `22px` tall in a `72px` bar, and the markup carries
+`width={114} height={22}` as well as the CSS class. That redundancy is
+deliberate: the full asset is 1600 px wide, so any moment where the class has not
+applied — stale cache, stripped CSS, a slow stylesheet — would paint a
+1600 px-wide logo across the hero. Intrinsic dimensions make that impossible.
+
+`logo-header.png` pairs the **small-size** icon geometry with the wordmark. The
+large icon's thinner cycle arrow fills in at 22 px, so the header lock-up is its
+own drawing rather than a downscale.
+
+### Vertical alignment
+
+Icon and wordmark are aligned by **ink centre**, not by baseline or bounding box.
+The wordmark is all-lowercase with no descenders, so its ink bottom *is* the
+baseline while its top is set by the `l`/`k` ascenders and the `i`-dot — which
+makes naively centring the two boxes wrong by ~8% of the height.
+
+The baselines were solved in a closed loop rather than derived from type metrics:
+render → measure the real ink centres → correct the baseline → repeat until the
+residual is sub-pixel. Final baselines are `83.42` at font-size 92 (header) and
+`86.62` at font-size 100 (large). My initial hand-set value was 92 — an 8.6-unit
+error, which is exactly the 4 px (≈2 px displayed) misalignment that showed up.
+
+Optical centring — dropping the icon toward the x-height centre — was tried and
+measured **worse** (+0.5 px, and visibly low), so ink-centre alignment stands.
+Both assets now measure a delta of **0.0 px**.

@@ -66,6 +66,6 @@ Adapters should check `RegistryContext::is_cancelled()` during expensive work.
 
 The CLI resolves `[proxy.limits]` and `ISOLOCK_PROXY_MAX_CONCURRENCY` through the same
 Figment/provenance boundary as profile configuration. Operational bounds are excluded from
-plan/artifact identity. See [the proxy guide](../../docs/content/docs/proxy.mdx) for all
-settings, ownership guarantees, and shutdown limitations, and [the quality policy](../../docs/content/docs/quality.mdx)
+plan/artifact identity. See [the proxy guide](../../docs/content/docs/guides/proxy.mdx) for all
+settings, ownership guarantees, and shutdown limitations, and [the quality policy](../../docs/content/docs/reference/quality.mdx)
 for the exact lowercase archive-suffix policy and selected Clippy gates.

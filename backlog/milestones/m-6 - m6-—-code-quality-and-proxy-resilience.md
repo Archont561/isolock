@@ -27,8 +27,8 @@ tests are run separately), strict all-target Clippy, formatting, cargo-deny bans
 cold-cache linkage and standalone Rust offline compilation also pass. Regenerated LCOV
 reports 84.28% line coverage. The resource suite additionally passes five repeated runs.
 
-See [proxy execution and limits](../../docs/content/docs/proxy.mdx) for overload/shutdown
-semantics and trusted-adapter limitations, and [Rust quality policy](../../docs/content/docs/quality.mdx)
+See [proxy execution and limits](../../docs/content/docs/guides/proxy.mdx) for overload/shutdown
+semantics and trusted-adapter limitations, and [Rust quality policy](../../docs/content/docs/reference/quality.mdx)
 for selected lints, error documentation, archive case, and dependency-audit exclusions.
 
 ## Tasks

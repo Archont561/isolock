@@ -108,7 +108,7 @@ pixi run --as-is --offline tools test bdd
 
 `tools quality all` runs `cargo fmt --check`, the blocking Clippy policy,
 `cargo deny check bans licenses sources`, `alint`, `rumdl check`, and an offline `lychee`
-pass, in that order. `docs/content/docs/quality.mdx` records which checks run on a pull
+pass, in that order. `docs/content/docs/reference/quality.mdx` records which checks run on a pull
 request and which run only locally or on a schedule, and why.
 
 Individual gates are available when you want a faster loop:

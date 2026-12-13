@@ -23,8 +23,8 @@ with `push --profile NAME --platform PLATFORM`, against an earlier pinned payloa
 `push --epoch-policy FILE` adds explicit source-pinned live/history budgets and retention.
 Overflow atomically creates an orphan successor plus an unchanged-tree source seal, keeping
 old refs and locked profiles available. No configuration or storage identity is rewritten.
-See [reviewed ingestion](../../docs/content/docs/ingestion.mdx) and
-[storage epochs](../../docs/content/docs/storage-epochs.mdx) for review, retention, recovery,
+See [reviewed ingestion](../../docs/content/docs/guides/ingestion.mdx) and
+[storage epochs](../../docs/content/docs/guides/storage-epochs.mdx) for review, retention, recovery,
 cold-consumer flows, and unsupported large-blob/format-conversion/registry-resolution boundaries.
 
 ## POSIX environment bootstrap

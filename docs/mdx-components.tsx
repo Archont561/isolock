@@ -1,12 +1,6 @@
-import defaultMdxComponents from "fumadocs-ui/mdx";
 import type { MDXComponents } from "mdx/types";
+import { docsComponents } from "./src/lib/mdx";
 
-/**
- * Custom MDX components map for Fumadocs.
- */
 export function useMDXComponents(components?: MDXComponents): MDXComponents {
-  return {
-    ...defaultMdxComponents,
-    ...components,
-  };
+  return { ...docsComponents, ...components };
 }

@@ -48,7 +48,7 @@ manifest *template*, but it must never invent a digest or fabricate a pin.
 
 Registered 2026-11-24 from a review of issue #30 (open at the time, closed 2026-12-06 with
 the scaffolding it asked for). ISO-30 and ISO-31 were carried as
-"open questions" in `docs/architecture/cargo-git-dependencies.md` after the git dependency
+"open questions" in `backlog/docs/doc-10 - Cargo-git-dependencies-in-a-locked-profile.md` after the git dependency
 work merged (PR #29); they are correctness gaps, not ergonomics, and are ranked first
 because a build that fails is worse than a build that is tedious to set up.
 

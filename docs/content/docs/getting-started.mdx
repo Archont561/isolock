@@ -1,137 +1,54 @@
 ---
-title: Getting Started
-description: Installation and basic usage workflows for Isolock.
+title: Getting started
+description: Declare a profile, lock it once, and restore the same bytes twice.
+icon: Terminal
 ---
 
-## Installation
+## Declare a profile
 
-For Isolock 0.1, use the standalone archive for one of the tested targets in the
-[0.1 support matrix](./support.mdx): Linux x86_64 GNU, macOS arm64, or Windows x86_64.
-Download it from [GitHub Releases](https://github.com/Archont561/isolock/releases), verify
-`SHA256SUMS`, then extract the archive and place the binary on `PATH`. The Windows archive
-contains `isolock.exe`.
+Your first decision is which ecosystems a profile draws from. Conda, PyPI, npm
+and Cargo are each a registry source; a profile can use several.
 
-The release workflow also publishes Conda packages to the `archont561/archont561`
-Prefix.dev channel; availability and exact instructions are listed with each release. A
-Cargo source installation is useful for development, but CI's installed-release-artifact
-job is the 0.1 support evidence.
+<Tabs items={['Rust + Pixi', 'Python only', 'Multi-ecosystem']}>
+<Tab value="Rust + Pixi">
+```toml
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "ci"
+```
+</Tab>
+<Tab value="Python only">
+```toml
+[profiles.py]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "default"
+```
+</Tab>
+<Tab value="Multi-ecosystem">
+```toml
+[profiles.all]
+provider = "pixi"
+platforms = ["linux-64", "osx-arm64"]
+```
+</Tab>
+</Tabs>
 
-## First, a working build
+## Lock it
 
-If you want to see the loop work before reading about its parts, follow
-**[Build this repository offline](./tutorial-offline-build.mdx)**. It goes from a clone to a
-compiled workspace in six steps, using a toolchain restored from the storage generation, and it is
-the only page that walks the whole path without offering choices.
+<Callout type="warn" title="Re-lock after a bump">
+Locking reads your lockfiles. Change a dependency and the plan digest changes
+with it — which is correct, and is why a bump requires a re-lock.
+</Callout>
 
-The rest of this page is reference for the commands that path uses, in the order a project meets
-them.
-
-## Basic Commands
-
-Verify your installation:
-
-```sh
-isolock --version
-isolock --help
-isolock plan --help
+```bash
+isolock plan --profile rust-pixi --platform linux-64
 ```
 
-Help is generated from the same typed command tree that runs the application. An omitted
-command or unrecognized arguments produce diagnostics on stderr and exit status 2, without
-loading project configuration. Execution failures use status 1; `exec` preserves the
-child's exit status instead. Global options such as `--config` and `--profile` can appear
-before or after a subcommand, but options after an `exec` child executable belong to that
-child. `bootstrap` remains an alias for profile `sync`.
+## Verify the closure
 
-### 1. Plan Lockfiles
-
-Generate and check dependency airlock plans:
-
-```sh
-isolock plan --ci
-```
-
-Without a profile/project configuration this checks an existing legacy `.isolock/plan.json`
-against the local CAS; it does not discover project dependencies. Use explicit
-`--profile NAME --platform PLATFORM` planning for the [locked profile workflow](./profiles.mdx).
-
-### 2. Start the Local Hermetic Proxy
-
-Run the proxy listener in sealed airlock mode:
-
-```sh
-isolock serve
-```
-
-### 3. Ingest Verified Artifacts
-
-Review `isolock.ingest.json` with exact names, versions, HTTPS sources, filenames, and
-SHA-256 pins, then verify the matching local originals. Publication is a separate action:
-
-```sh
-isolock ingest --manifest isolock.ingest.json --artifacts originals
-isolock push --manifest isolock.ingest.json
-```
-
-Neither command resolves a registry. Local ingestion never downloads; the connected workflow
-can explicitly use `--download` for reviewed sources. See [reviewed ingestion and publication](./ingestion.mdx)
-for the JSON schema, storage limits, two-phase profile publication, and cold-consumer restore.
-
-To set a repository up from scratch, including which files to commit and how a consumer
-restores offline, see [adopting Isolock](./adoption.mdx).
-
-### 4. Restore and Activate a Profile
-
-A locked profile is restored in two steps, and the split is the point: `fetch` transfers and
-verifies the closure, `sync` unpacks it from bytes alone.
-
-```sh
-isolock fetch --profile rust-pixi --platform linux-64
-isolock sync --profile rust-pixi --platform linux-64 --locked --offline
-. .isolock/activate/rust-pixi-linux-64
-```
-
-`--locked` refuses to replan and `--offline` refuses to transfer, so the second command runs
-from CAS content only. The plan committed at `.isolock/plans/` supplies the storage
-reference, which is why the digest does not have to be passed by hand. See
-[adopting Isolock](./adoption.mdx) for the consumer walkthrough.
-
-#### The shell bootstrap needs two committed files
-
-`isolock seed-manifest` generates a shell wrapper at `.isolock/bootstrap.sh` and a POSIX
-manifest at `.isolock/seeds/PROFILE-PLATFORM.manifest`. Both must be committed: the script
-fails with `reviewed .isolock/seeds/PROFILE-PLATFORM.manifest is required` before it reads
-any seed, so an uncommitted manifest leaves a bootstrap that cannot start. When both are
-present, `sh .isolock/bootstrap.sh --profile NAME --platform PLATFORM` provisions the
-verified seed and then runs exactly `isolock sync` — it is the same action under an alias,
-not a second path.
-
-Two preconditions decide whether that script can run on a given host. First, the pinned
-`isolock` seed must be published in the storage generation, because the script reads it from
-`cas/tools/` and verifies its digest; it never falls back to a binary on `PATH`. Second, the
-seed must be executable on the host: a `gnu` build pins a GLIBC floor, so a host older than
-that floor verifies the bytes and then fails at execution. Check both before treating a
-failure as a defect.
-
-Release builds are now published for `x86_64-unknown-linux-musl`, so the shell bootstrap has
-no floor to meet. Verify it rather than assume it — a static binary reports no interpreter,
-and runs on a host older than any GLIBC a `gnu` build would have required:
-
-```sh
-readelf -l ./isolock | grep -c interpreter   # 0 means static: no GLIBC floor
-```
-
-A seed that verifies and then fails with `ELOAD`/`GLIBC_… not found` is the floor, not the
-script. Any other failure — `SHA-256 verification failed`, a missing manifest, a missing
-generation object — is the script or the generation, and it happens before a single seed byte
-is executed.
-
-This repository commits both files for `rust-pixi/linux-64`, so the flow above runs here
-without regenerating them. `isolock plan --ci` stays clean with them in the tree; they are
-derived from the plan, not additional reviewed input.
-
-The legacy v1 environment flow is still available. The manifest at
-`.isolock/environments/active.manifest` lists one lowercase SHA-256 digest and one archive
-filename per line; verified archives must unpack a top-level `bin/` directory. Pass
-`--remote` to fetch the storage tree from the origin's generation — the generated script
-names the generation the plan locked, defaulting to `isolock/v1`.
+<Callout type="info">
+`fetch` copies only the payloads the plan names. `sync` materializes them.
+Neither path contacts a registry.
+</Callout>
