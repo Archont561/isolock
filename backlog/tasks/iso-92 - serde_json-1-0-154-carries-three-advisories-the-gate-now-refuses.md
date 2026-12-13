@@ -1,7 +1,7 @@
 ---
 id: ISO-92
 title: serde_json 1.0.154 carries three advisories the supply-chain gate now refuses
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-11-23 00:00'
 labels: []
@@ -41,7 +41,7 @@ That is the reason this is a task rather than a patch: it is a re-lock, not a ve
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 `serde_json` is at a version that clears all three advisories, and `cargo deny check
+- [x] #1 `serde_json` is at a version that clears all three advisories, and `cargo deny check
   advisories` passes with the three exceptions removed from `deny.toml`.
 - [x] #2 The re-lock follows `decision-19`: the new `Cargo.lock` is published as a storage input
   first, the plan is locked once against a generation that carries it, and the plan is published
@@ -85,11 +85,16 @@ exposed one hidden prerequisite of a step nothing had ever executed.
   from the generation, which is the claim `ISO-91` exists to protect.
 - **#4** is done in the same change that removed the need for the exceptions.
 
-**#1 remains open deliberately.** I removed the three ignores, but I cannot run
-`cargo deny check advisories` where this was prepared: its vendored crate cache was absent, so
-`cargo metadata --offline` fails before `deny` starts. What I verified instead is the reasoning
-the gate applies -- each advisory's own `patched` range against the installed version, all three
-cleared at 1.0.157. That is evidence, not the gate. #1 stays open until CI runs it.
+**#1 was held open until CI ran the gate, and then closed on its result.** I removed the three
+ignores while unable to run `cargo deny check advisories` where this was prepared: its vendored
+crate cache was absent, so `cargo metadata --offline` fails before `deny` starts. What I verified
+instead was the reasoning the gate applies -- each advisory's own `patched` range against the
+installed version, all three cleared at 1.0.157 -- and I said plainly that this was evidence and
+not the gate.
+
+The merge commit that removed the ignores reports `Code Quality and Security Gates:
+completed/success`, with the exceptions gone. That is the gate, on that change, so the criterion
+is met on the record rather than on my reading of an advisory file.
 
 ### What it cost, and what to keep
 
