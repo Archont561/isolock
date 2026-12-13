@@ -1,0 +1,79 @@
+---
+title: Welcome to Isolock
+description: Hermetic dependency airlock and local registry proxy manager.
+icon: Lock
+---
+
+import { Terminal, Lock, GitBranch } from "lucide-react";
+
+Isolock makes a dependency closure something you can **hold**, not something you
+re-resolve. You declare what a profile needs, lock it once, and restore exactly
+those bytes offline — from a storage generation whose contents are auditable.
+
+<Cards>
+<Card title="Getting started" icon={<Terminal/>} href="/docs/getting-started">Declare a profile, lock it, restore it twice.</Card>
+<Card title="Build offline" icon={<Lock/>} href="/docs/tutorial-offline-build">Clone to compiled workspace in six steps, no network.</Card>
+<Card title="Publication order" icon={<GitBranch/>} href="/docs/release-publication-order">Why a plan ships after its inputs.</Card>
+</Cards>
+
+## The shape of a lock
+
+<Steps>
+<Step>
+
+### Declare
+A profile names the ecosystems it draws from. Nothing is resolved at this point.
+
+```toml
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+```
+
+</Step>
+<Step>
+
+### Lock
+One lock produces a plan whose digests come from the inputs it read, not from a
+registry query.
+
+```bash
+isolock plan --profile rust-pixi --platform linux-64
+```
+
+</Step>
+<Step>
+
+### Restore
+The closure comes back from CAS, verified against the plan's own digests.
+
+```bash
+isolock fetch --profile rust-pixi --platform linux-64
+isolock sync  --profile rust-pixi --platform linux-64
+```
+
+</Step>
+</Steps>
+
+<Callout title="Why the order matters">
+A plan names the lockfiles it was locked against. Publish the plan before those
+inputs and every consumer restore fails — the generation cannot carry what the
+plan claims. This is the failure `ISO-91` records.
+</Callout>
+
+## What a profile holds
+
+<Files>
+<Folder name=".isolock" defaultOpen>
+<Folder name="plans" defaultOpen>
+<File name="rust-pixi-linux-64.lock" />
+<Folder name="objects" defaultOpen>
+<File name="2b481ef1….json" />
+</Folder>
+</Folder>
+<Folder name="seeds" defaultOpen>
+<File name="rust-pixi-linux-64.manifest" />
+</Folder>
+<File name="bootstrap.sh" />
+</Folder>
+</Files>

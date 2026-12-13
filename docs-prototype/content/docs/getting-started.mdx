@@ -1,0 +1,54 @@
+---
+title: Getting started
+description: Declare a profile, lock it once, and restore the same bytes twice.
+icon: Terminal
+---
+
+## Declare a profile
+
+Your first decision is which ecosystems a profile draws from. Conda, PyPI, npm
+and Cargo are each a registry source; a profile can use several.
+
+<Tabs items={['Rust + Pixi', 'Python only', 'Multi-ecosystem']}>
+<Tab value="Rust + Pixi">
+```toml
+[profiles.rust-pixi]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "ci"
+```
+</Tab>
+<Tab value="Python only">
+```toml
+[profiles.py]
+provider = "pixi"
+platforms = ["linux-64"]
+environment = "default"
+```
+</Tab>
+<Tab value="Multi-ecosystem">
+```toml
+[profiles.all]
+provider = "pixi"
+platforms = ["linux-64", "osx-arm64"]
+```
+</Tab>
+</Tabs>
+
+## Lock it
+
+<Callout type="warn" title="Re-lock after a bump">
+Locking reads your lockfiles. Change a dependency and the plan digest changes
+with it — which is correct, and is why a bump requires a re-lock.
+</Callout>
+
+```bash
+isolock plan --profile rust-pixi --platform linux-64
+```
+
+## Verify the closure
+
+<Callout type="info">
+`fetch` copies only the payloads the plan names. `sync` materializes them.
+Neither path contacts a registry.
+</Callout>

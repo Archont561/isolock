@@ -1,0 +1,154 @@
+---
+title: Layering and dependency rule
+description: The configuration, application, adapter, and CLI layers of the isolock binary and the guardrails that keep them apart.
+---
+
+## Why the binary has layers
+
+Isolock's workflows used to live in modules that mixed three responsibilities: parsing
+arguments, deciding what a command means, and touching files, Git, and processes. The
+behaviour was correct, but the decisions were only reachable through a `clifacet` command
+tree, so they could only be tested by spawning the real binary.
+
+The binary now follows one dependency rule:
+
+```text
+configuration <- application <- infrastructure
+               ^
+               |
+          cli (clifacet adapter, composition root)
+```
+
+An arrow means "may depend on." `configuration` depends on no outer module in this crate;
+`application` depends on `configuration` and its own ports; `infrastructure` implements those ports; `cli` is the
+only module that names `clifacet`, and it is also the composition root.
+
+## What each layer owns
+
+| Layer | Path | Owns | Never contains |
+| --- | --- | --- | --- |
+| Configuration | `src/configuration/` | The reviewed workspace configuration model (`Settings`, `Storage`, `Transport`, `ProxyMode`, `ProxySettings`), the schema version, and typed `ConfigurationError`. Named for what it holds: the executable domain types live in the engine crates, so this layer is a configuration model rather than a domain layer. | `clifacet`, `clap`, `figment`, file or process access, or any outer module. |
+| Application | `src/application/ports/`, `src/application/use_cases/` | One function per workflow (`plan_profile`, `check_locked_profile`, `check_airlock_plan`, `fetch_profile`, `sync_profile`, `export_profile`, `seed_manifest`, `garbage_collect`, `exec_child`, `serve_proxy`, `check_configuration`, `show_configuration`, `explain_configuration`) plus the trait each one needs. | `clifacet`, `clap`, `figment`, `crate::cli`, `crate::infrastructure`, `std::env::args`, `current_dir`, printing, or spawning. |
+| Infrastructure | `src/infrastructure/` | The reviewed adapters: layered configuration loading, the plan store and CAS lease, directory and Git transport, materialization, ingestion and publication, the loopback proxy runtime, the legacy airlock diff. | `clifacet` or `clap`. |
+| CLI adapter | `src/cli/` | The `#[clifacet::app]`, `#[clifacet::commands]`, and `#[clifacet::group]` declarations, the `AppContext` composition root, outcome rendering, and failure mapping. | Plan diffing, CAS access, Git, transport, or configuration merging. |
+
+The reusable engines stay where they were: `isolock-core`, `isolock-cas`, `isolock-plan`, and
+`isolock-proxy` are still separate crates. The configuration model re-uses `isolock_plan::Profile`
+instead of duplicating it. Proxy bounds are the exception: `ProxyLimits` and `ProxyLimits::validate`
+moved to `isolock-core`, and `isolock-proxy` re-exports them, so configuration names the bounds
+without depending on an adapter crate.
+
+## Ports
+
+Use cases depend on seven small traits, and every one is satisfied by a fake in a unit test:
+
+- `ConfigurationProvider` with an associated `ConfigProvenance`, so `config explain` renders
+  a source without the use case seeing `figment::Figment`.
+- `PlanStore`, the locked-plan and CAS capability set, including `lease()` for the exclusive
+  mutation guard and `GarbageCollector` for the collector.
+- `ArtifactTransport` with a `SourceSnapshot`, plus `BlobStore` for the blob operations it
+  delegates back to the store.
+- `Materializer`, which installs a graph, renders the POSIX seed manifest, and reports the
+  host platform.
+- `ProxyRuntime` with `Listener` and `Session`, which own the interceptor and the child.
+- `Ingestion` with `ProfileSnapshot`, which imports reviewed bytes and publishes a batch.
+- `LegacyPlan`, which answers whether the legacy plan drifted and supplies the dispatch
+  commands.
+- `Progress`, so a workflow reports lines without printing them.
+
+`ProcessRunner` is the eighth port, and the one every adapter shares. It models a program,
+its arguments, an optional working directory, environment removals and additions, a
+file-backed stdin, and three ways to consume the result: capture stdout, discard the streams,
+or hand stdout back as a reader. `SystemProcesses` is the only implementation, and
+`src/infrastructure/process.rs` is the only file in the crate that constructs a
+`std::process::Command`. Adapters such as the archive extractor, the Git transport, reviewed
+acquisition, and publication take a `&dyn ProcessRunner`, so a test can assert exactly what
+would have run.
+
+`isolock exec` uses the inheriting variant rather than the discarding one, because the
+child's own stdout and stderr must reach the operator unchanged. The child's exit code travels
+as data (`ChildOutcome`), so a signalled child still maps to `128 + signal` exactly as before.
+
+## Composition and output
+
+`main` calls `isolock::run()`, which is `cli::run()`. That function builds one
+`clifacet::App`, and `AppContext` is constructed lazily from the parsed root controller, so
+help, version, and usage errors never resolve configuration, open the store, or bind a
+listener. Every handler converts options into application data, calls one use case, and
+renders the typed outcome in `cli/view.rs`; `cli/error.rs` maps `ConfigurationError` onto
+`clifacet::Failure`. The child status `exec` must preserve travels through the context and the
+`after_success` hook, unchanged from the reviewed behaviour.
+
+## Enforced guardrails
+
+Two blocking gates catch a layering violation, not just the reviewer. The first is five `.alint.yml` rules:
+
+- `configuration-has-no-adapters` forbids `clifacet`, `clap`, `figment`, and `crate::application`,
+  `crate::cli`, or `crate::infrastructure` anywhere under `src/configuration/`.
+- `application-has-no-clifacet-or-adapters` forbids `clifacet`, `clap`, `figment`,
+  `crate::cli`, and `crate::infrastructure` under `src/application/`.
+- `processes-only-in-the-process-adapter` forbids `std::process::Command` anywhere under
+  `src/infrastructure/` except `process.rs`, so a new spawn site cannot bypass the port.
+- `application-has-no-process-or-output` forbids `std::process::Command`, `std::env::args`,
+  and `std::env::current_dir` under `src/application/`.
+- `clifacet-only-in-the-cli-adapter` forbids `clifacet` and `clap` everywhere under
+  `crates/isolock/src/` except the `src/cli/` allowlist.
+
+These rules read import statements. They match the path in a `use` and nothing else, so a path
+written inline, such as `std::process::Command::new("git")` or
+`crate::infrastructure::config::load()`, is not an import and passed every one of them until
+ISO-42. The same was true of a path reached through a glob: `use std::process::*;` followed by a
+bare `Command::new(..)` builds a process while the string `std::process::Command` never appears in
+the file.
+
+`crates/isolock/tests/layer_path_policy.rs` is the second gate, and it closes both. It parses each
+file under `crates/isolock/src` and walks the syntax tree, so a path is checked wherever it
+appears: in a type, a call, a macro argument, a grouped import, or a glob. A glob is reported when
+it can reach a forbidden path at any depth, so `use std::*;` is caught as well as
+`use std::process::*;`. The layering is
+declared once, as a table of scope, forbidden path prefixes, and allowlist, matched segment by
+segment so `clap_builder` is not mistaken for `clap`. Forbidding a new name means adding a row, not
+writing another regex to keep in step.
+
+The two mechanisms are complementary, not redundant. `syn` does not descend into a `use` tree, so
+the `alint` rules stay in place for that form, and the syntax-tree check answers for everything
+else. Every claim above was verified the same way: by adding the code the gate is supposed to
+reject, confirming it compiles, and watching the gate fail.
+
+**What is not covered.** Both gates are scoped to `crates/isolock/src`. The four crates beneath it
+are checked for their Cargo edges and nothing else. That was verified rather than assumed: adding
+`clap = { workspace = true }` to `isolock-plan`, the crate closest to the domain, compiles clean and
+passes the crate manifest schema. Nothing stops an inner crate from naming an adapter crate today.
+
+No file does it. That is a property of the current tree and of review, not of the gate, and the
+distinction is the whole point of this page. Extending the scope is a row in this table, not a new
+mechanism.
+
+## Enforced crate graph
+
+The rules above police imports *inside* `crates/isolock`. They say nothing about the Cargo edges
+between crates, so `crates/isolock/tests/crate_graph_policy.rs` asserts those:
+
+```text
+isolock-core <- isolock-cas <- isolock-plan <- isolock-proxy <- isolock
+```
+
+A crate may depend only on the crates to its left. The layering is declared once, lowest crate
+first, and every assertion derives from that list. Adding a workspace crate means placing it in
+the graph; until you do, the test fails instead of accepting an unranked crate.
+
+Two details are worth recording, because both look like the gate is redundant when it is not:
+
+- Cargo rejects an inverted *normal* dependency, but only incidentally: the inversion closes a
+  cycle. Treating Cargo as the guard would leave the next inversion unguarded as soon as some
+  other edge opens a path back.
+- An inverted *dev-dependency* is accepted by Cargo with no complaint. `isolock-plan` may declare
+  `isolock-proxy` under `[dev-dependencies]` and `cargo metadata` succeeds. That edge inverts the
+  layering as much as a normal one, so the test is the real gate, and it reads
+  all three sections plus target-specific ones.
+
+A `file_graph` rule with `forbidden_edges` was the first choice and does not work here: Cargo
+dependencies name packages, and `file_graph` resolves path-shaped references.
+
+Run `pixi run --as-is --offline tools quality lint` to check them locally; the rule ids are
+also visible in `alint list`.
