@@ -2837,6 +2837,12 @@
       "version": "1.0.157",
       "registry": "Cargo",
       "digest": "debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc"
+    },
+    {
+      "name": "memchr",
+      "version": "2.8.4",
+      "registry": "Cargo",
+      "digest": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
     }
   ],
   "artifact_metadata": [
@@ -5674,6 +5680,12 @@
     },
     {
       "filename": "serde_json-1.0.157.crate",
+      "subdir": null,
+      "registry_metadata": null,
+      "requires_python": null
+    },
+    {
+      "filename": "memchr-2.8.4.crate",
       "subdir": null,
       "registry_metadata": null,
       "requires_python": null
