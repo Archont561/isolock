@@ -2,7 +2,7 @@
   "schema-version": 1,
   "profile": "rust-pixi",
   "platform": "linux-64",
-  "configuration-digest": "9b639d03e62ca44b0393d9aeb7e776d34a1f417b05e0e6cce8a472be1a4047ce",
+  "configuration-digest": "d7c3dbed5c33c89751db6407924faa61cd6c0ab2298f1c21191cdceca6357b97",
   "specification": {
     "provider": "pixi",
     "platforms": [
@@ -51,10 +51,10 @@
     "kind": "git",
     "repository": "https://github.com/Archont561/isolock.git",
     "reference": "isolock/v1",
-    "commit": "f2c4b627d6aee470dd14e59863c0d128a3592a21"
+    "commit": "ca348acc81a4d2d394d1fdc5f5de7fe8d8bb2566"
   },
   "inputs": {
-    "Cargo.lock": "4a6aa908a6a905efe189ffe9d8afeb20565ec5fe388968470954f4d45851799d",
+    "Cargo.lock": "04b26a4b36ee596c5700e8cc5ebc976efed2c7526932c20ae92e5e515088589e",
     "pixi.lock": "aaf0861333ce9157c19a65dce5476a4d3b2149c4d1e2b51349654f2a118ad82f",
     "pixi.toml": "25b8808b28520a77190bfbeb0d5a7b5faede269f9638f6fa96f5f69f24b2f03f"
   },
@@ -2198,10 +2198,10 @@
     {
       "kind": "cargo",
       "name": "memchr",
-      "version": "2.8.3",
+      "version": "2.8.4",
       "platform": "linux-64",
-      "digest": "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98",
-      "filename": "memchr-2.8.3.crate",
+      "digest": "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36",
+      "filename": "memchr-2.8.4.crate",
       "source": "registry+https://github.com/rust-lang/crates.io-index",
       "metadata": null,
       "integrity": null,
@@ -7011,9 +7011,9 @@
     }
   ],
   "cargo-payloads": {
-    "0fd3baff2c1c7c0aaa0ceee38538f7ba3a15c9accdd01c3682981d2a0bc7713f": {
+    "8858a3f200ad2f288d11e21554f58c4e4b25d87d5a5abceb47c8216c59727669": {
       "schema-version": 1,
-      "lock-digest": "4a6aa908a6a905efe189ffe9d8afeb20565ec5fe388968470954f4d45851799d",
+      "lock-digest": "04b26a4b36ee596c5700e8cc5ebc976efed2c7526932c20ae92e5e515088589e",
       "platform": "linux-64",
       "policy": {
         "cargo-version": "1.100.0",
