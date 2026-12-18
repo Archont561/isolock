@@ -21,13 +21,17 @@ backlog/
 │   ├── m-8 - m8-—-0.1-release-validation-and-product-acceptance.md
 │   ├── m-9 - m9-—-adoption-ergonomics-and-remaining-git-dependency-gaps.md
 │   ├── m-10 - m10-—-structural-clarity-and-error-typing.md
-│   └── m-11 - m11-—-the-restore-loop-closes.md
+│   ├── m-11 - m11-—-the-restore-loop-closes.md
+│   ├── m-12 - m12-—-every-dependency-the-loop-reviews.md
+│   ├── m-13 - m13-—-the-loop-an-operator-can-actually-walk.md
+│   ├── m-14 - m14-—-field-reports-against-0-2-0.md
+│   └── m-15 - m15-—-provision-the-toolset-from-the-generation.md
 ├── tasks/                     # Task files tracking work items
-│   └── iso-1 through iso-50
+│   └── iso-1 through iso-94 (including the ISO-68a/ISO-68b split)
 ├── docs/                      # Architectural documentation
-│   └── doc-1 through doc-9
+│   └── doc-1 through doc-12
 ├── decisions/                 # Architecture Decision Records (ADRs)
-│   └── decision-1 through decision-13
+│   └── decision-1 through decision-19
 └── features/                  # Executed contracts and tagged deferred specifications
 ```
 
@@ -49,16 +53,24 @@ backlog/
 | **m-9** | Adoption Ergonomics and Remaining Git Dependency Gaps | `ISO-30` through `ISO-36` | Complete |
 | **m-10** | Structural Clarity and Error Typing | `ISO-37` through `ISO-45` | Complete |
 | **m-11** | The Restore Loop Closes | `ISO-46` through `ISO-50` | Complete |
-| **m-13** | The Loop an Operator Can Actually Walk | `ISO-58` through `ISO-60`, `ISO-65` | Done |
+| **m-12** | Every Dependency the Loop Reviews | `ISO-51` through `ISO-57` | Complete |
+| **m-13** | The Loop an Operator Can Actually Walk | `ISO-58` through `ISO-65` | Done |
 | **m-14** | Field Reports Against 0.2.0 | `ISO-69` through `ISO-74` | Complete |
 | **m-15** | Provision the Toolset from the Generation | `ISO-66` through `ISO-68b`, `ISO-75` through `ISO-80` | Complete |
 
-Open work, all unmilestoned because none belongs to a scoped milestone:
+Unmilestoned follow-ups:
 
-| Task | Title | Why it is open |
-| :--- | :--- | :--- |
-| `ISO-81` | Make a release runnable against the tree it builds | A tag-scoped run executes the dispatched ref's workflow against the tag's tree; tags before `89f7df0` cannot be re-run at all. `decision-17` takes option C, so its AC-1 waits for a `v0.2.2`-shaped tag |
-| `ISO-88` | Nothing compares a plan's locked payloads against the generation | A plan locks 474 payloads and no gate walks `artifacts[]` against the generation; every one is present today, so the check would pass — it exists so a real gap cannot hide behind the absence of one |
+| Task | Title | Status | Summary |
+| :--- | :--- | :--- | :--- |
+| `ISO-81` | Make a release runnable against the tree it builds | Done | Release verification checks that the target tree provides the tooling the workflow invokes. |
+| `ISO-88` | Nothing compares a plan's locked payloads against the generation | Done | Release verification checks plan-locked payloads against the published generation, including sharded layouts. |
+| `ISO-93` | Make Bun lockfile v2 planning deterministic and complete | To Do | Bun v2 lockfiles and repeated-descriptor install paths still need to be handled in this base tree. |
+| `ISO-94` | Accept npm tarballs with non-package root directories | To Do | Materialization still requires the top-level directory to be named `package`. |
+
+`ISO-93` and `ISO-94` track GitHub issues #183–#185, which are closed, but the corresponding
+fixes are absent from this base tree. The task records remain `To Do` until implementation is
+merged. `ISO-87` is withdrawn; task files other than `ISO-93` and `ISO-94` are `Done`. The
+deferred capabilities below are not active backlog tasks.
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
@@ -68,14 +80,17 @@ adoption. Unsupported legacy/sharded formats receive conversion guidance. Direct
 solving, selective Git/HTTP transport, connected proxy-miss fetching, and broader native
 publication coverage remain deferred.
 
-**Next:** [M11](milestones/m-11%20-%20m11-%E2%80%94-the-restore-loop-closes.md)
-makes the documented loop runnable from an empty repository. Tracing it found two unrelated
-defects - `init` pins a seed that `ingest` rejects (`ISO-46`), and a generated bootstrap script
-cannot name its own generation (`ISO-49`) - plus a missing verb, since no command derives the
-seed pins a profile requires (`ISO-47`). Inference (`ISO-48`) and separating executable bytes
-from reviewed artifacts (`ISO-50`) are improvements the loop does not require.
+**Current status:** All scoped milestones from M0 through M15 are recorded complete. `ISO-93`
+and `ISO-94` remain unmilestoned `To Do` tasks; no active milestone is currently scoped. The
+product capabilities listed above as deferred are not active backlog tasks.
 
-**Previous:** [M10](milestones/m-10%20-%20m10-%E2%80%94-structural-clarity-and-error-typing.md)
+**M11 (complete):** [M11](milestones/m-11%20-%20m11-%E2%80%94-the-restore-loop-closes.md)
+closed the documented loop from an empty repository. It resolved the seed-pin/ingest mismatch
+(`ISO-46`) and added the missing seed-pin derivation command (`ISO-47`) and bootstrap generation
+selection (`ISO-49`). Selector inference (`ISO-48`) and separating executable bytes from reviewed
+artifacts (`ISO-50`) were follow-on improvements.
+
+**M10:** [M10](milestones/m-10%20-%20m10-%E2%80%94-structural-clarity-and-error-typing.md)
 acted on the 2026-12-02 source refactoring audit. The layering is already machine-enforced
 and complexity already bounded by clippy, so the tasks targeted what the gates cannot see: a
 duplicated commit validator whose copies had drifted (`ISO-37`), a `domain` directory that
@@ -84,20 +99,20 @@ held configuration rather than domain types (`ISO-38`), an unguarded crate graph
 type that shipped from an adapter file (`ISO-41`). A design-intent conformance audit reopened
 it and `ISO-42`, `ISO-43` closed the reopening; `ISO-44` and `ISO-45` followed.
 
-**Earlier:** [M9](milestones/m-9%20-%20m9-%E2%80%94-adoption-ergonomics-and-remaining-git-dependency-gaps.md)
+**M9:** [M9](milestones/m-9%20-%20m9-%E2%80%94-adoption-ergonomics-and-remaining-git-dependency-gaps.md)
 ranks correctness before ergonomics: transitive git dependencies (`ISO-30`), an actionable
 tag/branch rejection (`ISO-31`), sentinel-digest validation (`ISO-32`), and profile-aware
 `exec` (`ISO-33`) all precede the scaffolding that issue #30 requested (`ISO-34`,
 `ISO-35`). Scaffolding is last because a generator built before its workflow runs would
 template a shape that does not work.
 
-[M8](milestones/m-8%20-%20m8-%E2%80%94-0.1-release-validation-and-product-acceptance.md)
-has passed pre-merge acceptance and a non-publishing, three-platform release rehearsal on
-candidate `0a48e5c82963f4eb5687ae56928668ccb7a585c9`. Final completion is held until the
-change is integrated, the workflow is rerun on the exact merged `main` SHA, and a maintainer
-records GO/NO-GO. Registry solving remains outside 0.1 scope. The PR guard verifies
-published snapshot completeness rather than discovering dependencies from arbitrary
-project lockfiles.
+**M8:** [M8](milestones/m-8%20-%20m8-%E2%80%94-0.1-release-validation-and-product-acceptance.md)
+recorded pre-merge acceptance and a non-publishing, three-platform release rehearsal on
+candidate `0a48e5c82963f4eb5687ae56928668ccb7a585c9`. PR #20 was subsequently merged at
+`be4398374d09532ed4d6cc793d128860417acc3b`; the release checklist records the post-merge GO and
+publication evidence. Registry solving remains outside 0.1 scope. The PR guard verifies
+published snapshot completeness rather than discovering dependencies from arbitrary project
+lockfiles.
 
 ---
 
@@ -112,6 +127,9 @@ project lockfiles.
 7. **[doc-7: Ergonomic Command Execution](docs/doc-7%20-%20Ergonomic-command-execution-without-double-dash.md)**
 8. **[doc-8: Profiled Environment Materialization and Runtime Providers](docs/doc-8%20-%20Profiled-environment-materialization-and-runtime-providers.md)**
 9. **[doc-9: Typed Configuration and Plan Locking](docs/doc-9%20-%20Typed-configuration-and-plan-locking.md)**
+10. **[doc-10: Cargo Git Dependencies in a Locked Profile](docs/doc-10%20-%20Cargo-git-dependencies-in-a-locked-profile.md)**
+11. **[doc-11: Clean Architecture Migration Notes](docs/doc-11%20-%20Clean-architecture-migration-notes.md)**
+12. **[doc-12: Profile-Aware `exec`](docs/doc-12%20-%20Profile-aware-exec.md)**
 
 ---
 
@@ -130,6 +148,12 @@ project lockfiles.
 - **[decision-11: Publish a Seed Before the Plan That Names It](decisions/decision-11%20-%20Publish-a-seed-before-the-plan-that-names-it.md)**
 - **[decision-12: Isolock Activation Is Not Pixi Activation](decisions/decision-12%20-%20Isolock-activation-is-not-Pixi-activation.md)**
 - **[decision-13: A Locked Pixi Profile May Exclude a Declared Workspace Package](decisions/decision-13%20-%20A-locked-Pixi-profile-may-exclude-a-declared-workspace-package.md)**
+- **[decision-14: A Release Publishes Its Own Seed, and Never Its Own Plan](decisions/decision-14%20-%20A-release-publishes-its-own-seed-and-never-its-own-plan.md)**
+- **[decision-15: The Native Smoke Is Not a Required Check](decisions/decision-15%20-%20The-native-smoke-is-not-a-required-check.md)**
+- **[decision-16: A Released Tag Is Not Repaired in Place](decisions/decision-16%20-%20A-released-tag-is-not-repaired-in-place.md)**
+- **[decision-17: A Tag-Scoped Run Uses the Tag's Own Tooling](decisions/decision-17%20-%20A-tag-scoped-run-uses-the-tags-own-tooling.md)**
+- **[decision-18: A Release Pins Its Predecessor's Seed](decisions/decision-18%20-%20A-release-pins-its-predecessors-seed-and-records-what-the-config-declares.md)**
+- **[decision-19: Publish Inputs, Lock Once, and Publish the Plan Before the Tag](decisions/decision-19%20-%20Publish%20the%20inputs,%20lock%20once,%20and%20publish%20the%20plan%20before%20the%20tag.md)**
 
 ---
 
@@ -145,7 +169,12 @@ project lockfiles.
 - **[Plan Drift](features/plan-drift.feature)**
 - **[POSIX Bootstrap](features/posix-bootstrap.feature)**
 - **[CLI Execution](features/cli-exec.feature)**
+- **[Clifacet Plan Compatibility](features/clifacet-compatibility.feature)**
+- **[Clifacet Application Routing](features/clifacet-routing.feature)**
 - **[Profiled Environment Materialization](features/profiled-environment-materialization.feature)**
 - **[Profile Configuration](features/profile-configuration.feature)**
+- **[Profile Transport and Safety](features/profile-transport-and-safety.feature)**
 - **[Proxy Resource Bounds](features/proxy-resource-bounds.feature)**
 - **[Execution Sessions](features/execution-sessions.feature)**
+- **[Workspace Coverage](features/workspace-coverage.feature)**
+- **[Workspace Crate Graph](features/workspace-crate-graph.feature)**
