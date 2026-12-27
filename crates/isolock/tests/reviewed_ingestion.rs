@@ -1158,7 +1158,6 @@ fn ingest_conda_archive(world: &World, filename: &str) -> Output {
         "originals",
         "--registry",
         "conda",
-        "--packages",
         filename,
     ])
 }
@@ -1170,7 +1169,6 @@ fn push_conda_archive(world: &World, filename: &str) -> Output {
         "reviewed.json",
         "--registry",
         "conda",
-        "--packages",
         filename,
     ])
 }
@@ -1199,7 +1197,10 @@ fn assert_conda_builds_published(world: &World, builds: &[CondaBuild]) {
             build.build_number
         );
         let path = format!("isolock/v1:cas/{}", digest.sharded_path());
-        assert_eq!(git(&remote, &["show", &path]).as_slice(), build.bytes.as_slice());
+        assert_eq!(
+            git(&remote, &["show", &path]).as_slice(),
+            build.bytes.as_slice()
+        );
     }
 }
 
