@@ -1263,10 +1263,7 @@ fn same_version_conda_builds_are_ingested_and_published_as_distinct_archives() {
 
     assert_conda_builds_published(&world, &builds);
     let remote = world.temp.path().join("remote.git");
-    assert_eq!(
-        git(&remote, &["rev-list", "--count", "isolock/v1"]),
-        b"2\n"
-    );
+    assert_eq!(git(&remote, &["rev-list", "--count", "isolock/v1"]), b"2\n");
     let before_repeat = storage_refs(&world);
     let repeat = push_conda_archive(&world, builds[0].filename);
     success(&repeat);
