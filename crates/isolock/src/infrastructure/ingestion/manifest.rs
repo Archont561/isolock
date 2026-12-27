@@ -1,7 +1,7 @@
 //! The reviewed, versioned input contract. No registry resolution or network access.
 
 use isolock_cas::Sha256Digest;
-use isolock_core::Registry;
+use isolock_core::{Registry, RegistryArchive};
 use isolock_plan::profile::{canonical_digest, filename, public_source, Channel};
 use isolock_plan::PlannedArtifactMetadata;
 use serde::{Deserialize, Serialize};
@@ -169,10 +169,24 @@ impl Manifest {
             return Err("package selection requires --registry".into());
         }
         let mut selected = BTreeSet::new();
+        let mut selected_conda_archives = BTreeSet::new();
         for package in packages {
-            let (name, version) = package
-                .split_once("==")
-                .ok_or("expected a reviewed package selection NAME==VERSION")?;
+            if registry == Some("conda")
+                && matches!(
+                    RegistryArchive::from_filename(package),
+                    Some(RegistryArchive::Conda | RegistryArchive::CondaLegacy)
+                )
+            {
+                filename(package)?;
+                selected_conda_archives.insert(package.clone());
+                continue;
+            }
+            let selection_error = if registry == Some("conda") {
+                "expected NAME==VERSION or an exact Conda archive filename"
+            } else {
+                "expected a reviewed package selection NAME==VERSION"
+            };
+            let (name, version) = package.split_once("==").ok_or(selection_error)?;
             validate_name(registry.unwrap_or_default(), name)?;
             validate_version(version)?;
             selected.insert(package.clone());
@@ -182,8 +196,9 @@ impl Manifest {
             .into_iter()
             .filter(|artifact| {
                 registry.is_none_or(|value| value == artifact.registry)
-                    && (selected.is_empty()
-                        || selected.contains(&format!("{}=={}", artifact.name, artifact.version)))
+                    && (selected.is_empty() && selected_conda_archives.is_empty()
+                        || selected.contains(&format!("{}=={}", artifact.name, artifact.version))
+                        || selected_conda_archives.contains(&artifact.filename))
             })
             .collect::<Vec<_>>();
         if artifacts.is_empty()
@@ -192,6 +207,9 @@ impl Manifest {
                     .iter()
                     .any(|artifact| *package == format!("{}=={}", artifact.name, artifact.version))
             })
+            || selected_conda_archives
+                .iter()
+                .any(|filename| !artifacts.iter().any(|artifact| &artifact.filename == filename))
         {
             return Err(
                 "requested artifact is not pinned in the reviewed ingestion manifest".into(),
@@ -397,6 +415,50 @@ mod tests {
             pin("demo", "demo-1.0.0.conda", "https://host/b"),
         ];
         assert!(Manifest::derive(&pins).is_err());
+    }
+
+    fn conda_artifact(filename: &str, build: &str) -> Artifact {
+        Artifact {
+            registry: "conda".into(),
+            name: "fastar".into(),
+            version: "0.12.0".into(),
+            sha256: Sha256Digest::from_bytes(build.as_bytes()),
+            filename: filename.into(),
+            source: format!("https://conda.example/{filename}"),
+            metadata: PlannedArtifactMetadata {
+                filename: Some(filename.into()),
+                subdir: Some("linux-64".into()),
+                ..PlannedArtifactMetadata::default()
+            },
+            git: None,
+        }
+    }
+
+    #[test]
+    fn conda_selection_can_target_one_archive_or_all_builds_of_a_version() {
+        let build_three = conda_artifact("fastar-0.12.0-h12345678_3.conda", "build 3");
+        let build_four = conda_artifact("fastar-0.12.0-h12345678_4.conda", "build 4");
+        let archives = [build_three.filename.clone(), build_four.filename.clone()];
+        let artifacts = vec![build_three, build_four];
+
+        let exact = Manifest::from_artifacts(artifacts.clone())
+            .unwrap()
+            .select(Some("conda"), &[archives[1].clone()])
+            .unwrap();
+        assert_eq!(exact.artifacts.len(), 1);
+        assert_eq!(exact.artifacts[0].filename, archives[1]);
+
+        let version = Manifest::from_artifacts(artifacts.clone())
+            .unwrap()
+            .select(Some("conda"), &["fastar==0.12.0".into()])
+            .unwrap();
+        assert_eq!(version.artifacts.len(), 2);
+
+        let missing = Manifest::from_artifacts(artifacts)
+            .unwrap()
+            .select(Some("conda"), &["fastar-0.12.0-h12345678_5.conda".into()])
+            .unwrap_err();
+        assert!(missing.contains("not pinned"));
     }
 
     #[test]
