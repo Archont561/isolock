@@ -97,25 +97,7 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
     let workspace = Workspace::new(root, settings);
     let _lease = StoreLease::acquire(&workspace)?;
     let staging = tempfile::tempdir().map_err(|_| "cannot stage sharded publication")?;
-    let identities = manifest
-        .artifacts
-        .iter()
-        .map(|artifact| {
-            if artifact.registry == "conda" {
-                format!(
-                    "conda/{}=={} [{}]",
-                    artifact.name, artifact.version, artifact.filename
-                )
-            } else {
-                format!(
-                    "{}/{}=={}",
-                    artifact.registry, artifact.name, artifact.version
-                )
-            }
-        })
-        .collect::<Vec<_>>()
-        .join(" ");
-    let message = format!("chore(deps): add {identities}");
+    let message = publication_message(&manifest);
     stage_manifest(&mut publisher, &workspace, &manifest, staging.path())?;
     if dry_run {
         // The tree is now staged exactly as the real publication would stage it, so the
@@ -135,6 +117,28 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
         None => publisher.finish(&message)?,
     };
     Ok(format!("{published}\n{}", measured.lines().join("\n")))
+}
+
+fn publication_message(manifest: &Manifest) -> String {
+    let identities = manifest
+        .artifacts
+        .iter()
+        .map(|artifact| {
+            if artifact.registry == "conda" {
+                format!(
+                    "conda/{}=={} [{}]",
+                    artifact.name, artifact.version, artifact.filename
+                )
+            } else {
+                format!(
+                    "{}/{}=={}",
+                    artifact.registry, artifact.name, artifact.version
+                )
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    format!("chore(deps): add {identities}")
 }
 
 /// Measures one staged generation against the ceiling and, when present, the policy.
@@ -346,11 +350,13 @@ mod tests {
         assert_eq!(plan.len(), 2, "re-ingesting the same build is idempotent");
         let published = plan
             .artifacts_with_metadata()
-            .map(|(artifact, metadata)| (
-                artifact.digest.clone(),
-                metadata.filename.clone(),
-                metadata.registry_metadata.clone(),
-            ))
+            .map(|(artifact, metadata)| {
+                (
+                    artifact.digest.clone(),
+                    metadata.filename.clone(),
+                    metadata.registry_metadata.clone(),
+                )
+            })
             .collect::<Vec<_>>();
         assert_eq!(published.len(), 2);
         assert_eq!(

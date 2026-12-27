@@ -207,9 +207,11 @@ impl Manifest {
                     .iter()
                     .any(|artifact| *package == format!("{}=={}", artifact.name, artifact.version))
             })
-            || selected_conda_archives
-                .iter()
-                .any(|filename| !artifacts.iter().any(|artifact| &artifact.filename == filename))
+            || selected_conda_archives.iter().any(|filename| {
+                !artifacts
+                    .iter()
+                    .any(|artifact| &artifact.filename == filename)
+            })
         {
             return Err(
                 "requested artifact is not pinned in the reviewed ingestion manifest".into(),
