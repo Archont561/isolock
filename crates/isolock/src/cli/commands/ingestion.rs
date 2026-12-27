@@ -17,7 +17,7 @@ pub struct Ingest {
     /// Optionally restrict the reviewed batch to one ecosystem.
     #[clifacet(long, value_parser = ["cargo", "pypi", "npm", "conda", "generic"])]
     pub(crate) registry: Option<String>,
-    /// Optional reviewed NAME==VERSION selections (requires --registry).
+    /// Select reviewed NAME==VERSION entries, or an exact Conda archive filename.
     pub(crate) packages: Vec<String>,
 }
 
@@ -38,5 +38,6 @@ pub struct Push {
     pub(crate) dry_run: bool,
     #[clifacet(long, value_parser = ["cargo", "pypi", "npm", "conda", "generic"])]
     pub(crate) registry: Option<String>,
+    /// Select reviewed NAME==VERSION entries, or an exact Conda archive filename.
     pub(crate) packages: Vec<String>,
 }

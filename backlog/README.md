@@ -27,7 +27,7 @@ backlog/
 │   ├── m-14 - m14-—-field-reports-against-0-2-0.md
 │   └── m-15 - m15-—-provision-the-toolset-from-the-generation.md
 ├── tasks/                     # Task files tracking work items
-│   └── iso-1 through iso-94 (including the ISO-68a/ISO-68b split)
+│   └── iso-1 through iso-96 (including the ISO-68a/ISO-68b split)
 ├── docs/                      # Architectural documentation
 │   └── doc-1 through doc-12
 ├── decisions/                 # Architecture Decision Records (ADRs)
@@ -66,11 +66,14 @@ Unmilestoned follow-ups:
 | `ISO-88` | Nothing compares a plan's locked payloads against the generation | Done | Release verification checks plan-locked payloads against the published generation, including sharded layouts. |
 | `ISO-93` | Make Bun lockfile v2 planning deterministic and complete | To Do | Bun v2 lockfiles and repeated-descriptor install paths still need to be handled in this base tree. |
 | `ISO-94` | Accept npm tarballs with non-package root directories | To Do | Materialization still requires the top-level directory to be named `package`. |
+| `ISO-95` | Preserve Conda build identity in published package records | To Do | Same-version Conda rebuilds with different build strings currently collide. |
+| `ISO-96` | Fetch artifacts published after the plan storage commit | To Do | A profile fetch can miss artifacts published after the committed plan's storage snapshot. |
 
 `ISO-93` and `ISO-94` track GitHub issues #183–#185, which are closed, but the corresponding
 fixes are absent from this base tree. The task records remain `To Do` until implementation is
-merged. `ISO-87` is withdrawn; task files other than `ISO-93` and `ISO-94` are `Done`. The
-deferred capabilities below are not active backlog tasks.
+merged. `ISO-95` and `ISO-96` track open GitHub issues #187 and #188. `ISO-87` is withdrawn;
+task files other than `ISO-93` through `ISO-96` are `Done`. The deferred capabilities below are
+not active backlog tasks.
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
@@ -81,7 +84,7 @@ solving, selective Git/HTTP transport, connected proxy-miss fetching, and broade
 publication coverage remain deferred.
 
 **Current status:** All scoped milestones from M0 through M15 are recorded complete. `ISO-93`
-and `ISO-94` remain unmilestoned `To Do` tasks; no active milestone is currently scoped. The
+through `ISO-96` remain unmilestoned `To Do` tasks; no active milestone is currently scoped. The
 product capabilities listed above as deferred are not active backlog tasks.
 
 **M11 (complete):** [M11](milestones/m-11%20-%20m11-%E2%80%94-the-restore-loop-closes.md)

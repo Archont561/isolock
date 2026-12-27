@@ -102,6 +102,33 @@ fn index_json(reply: Reply) -> Value {
     serde_json::from_str(&reply.body).unwrap()
 }
 
+fn conda_request(plan: AirlockPlan, cas: InMemoryCas, path: &str) -> Reply {
+    let mut adapters = AdapterRegistry::new();
+    adapters.register(CondaAdapter);
+    let handle = ProxyServer::bind_with_adapters(
+        ProxyConfig::new("127.0.0.1", 0, AirlockMode::Ci),
+        plan,
+        cas,
+        adapters,
+    )
+    .unwrap()
+    .spawn()
+    .unwrap();
+    let mut stream = TcpStream::connect(handle.local_addr()).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(3)))
+        .unwrap();
+    write!(stream, "GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n").unwrap();
+    let mut bytes = String::new();
+    stream.read_to_string(&mut bytes).unwrap();
+    handle.shutdown().unwrap();
+    let (headers, body) = bytes.split_once("\r\n\r\n").unwrap();
+    Reply {
+        status: headers.split_whitespace().nth(1).unwrap().parse().unwrap(),
+        body: body.into(),
+    }
+}
+
 #[test]
 fn all_adapters_reject_malformed_percent_encoding_and_unrelated_routes() {
     let adapters: [(&dyn RegistryAdapter, Registry); 4] = [
@@ -437,4 +464,71 @@ fn conda_saved_package_records_are_rehashed_and_invalid_metadata_fails_closed() 
         fixture.get("/conda/channel/noarch/missing.tar.bz2").status,
         403
     );
+}
+
+#[test]
+fn conda_repodata_and_downloads_keep_same_version_builds_separate() {
+    let builds: [(&str, &str, u64, &[u8]); 2] = [
+        (
+            "fastar-0.12.0-h12345678_3.tar.bz2",
+            "h12345678_3",
+            3,
+            b"fastar archive build 3",
+        ),
+        (
+            "fastar-0.12.0-h12345678_4.tar.bz2",
+            "h12345678_4",
+            4,
+            b"fastar archive build 4",
+        ),
+    ];
+    let mut plan = AirlockPlan::new();
+    let mut cas = InMemoryCas::new();
+    for (filename, build, build_number, bytes) in &builds {
+        let digest = Sha256Digest::from_bytes(bytes);
+        plan.add_with_metadata(
+            PlannedArtifact {
+                registry: Registry::Conda,
+                name: "fastar".into(),
+                version: "0.12.0".into(),
+                digest: digest.clone(),
+            },
+            PlannedArtifactMetadata {
+                filename: Some((*filename).into()),
+                subdir: Some("linux-64".into()),
+                registry_metadata: Some(json!({"package_record": {
+                    "name": "fastar",
+                    "version": "0.12.0",
+                    "build": build,
+                    "build_number": build_number,
+                    "subdir": "linux-64",
+                    "depends": ["python >=3.10"],
+                    "sha256": "0".repeat(64),
+                    "size": bytes.len()
+                }})),
+                ..PlannedArtifactMetadata::default()
+            },
+        );
+        cas.insert(digest, bytes.to_vec()).unwrap();
+    }
+
+    let repodata = index_json(conda_request(
+        plan.clone(),
+        cas.clone(),
+        "/conda/channel/linux-64/repodata.json",
+    ));
+    for (filename, build, build_number, bytes) in &builds {
+        let record = &repodata["packages"][filename];
+        assert_eq!(record["name"], "fastar");
+        assert_eq!(record["version"], "0.12.0");
+        assert_eq!(record["build"], *build);
+        assert_eq!(record["build_number"], *build_number);
+        assert_eq!(record["sha256"], Sha256Digest::from_bytes(bytes).as_str());
+        assert_eq!(record["size"], bytes.len());
+
+        let path = format!("/conda/channel/linux-64/{filename}");
+        let downloaded = conda_request(plan.clone(), cas.clone(), &path);
+        assert_eq!(downloaded.status, 200, "{}", downloaded.body);
+        assert_eq!(downloaded.body.as_bytes(), *bytes);
+    }
 }

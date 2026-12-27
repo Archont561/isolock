@@ -8,7 +8,7 @@ use crate::application::ports::{ProcessRunner, ProfileSnapshot, WorkspaceSelecti
 use crate::configuration::Settings;
 use crate::infrastructure::profile_store::{StoreLease, Workspace};
 use isolock_cas::SHARD_SIZE_BYTES;
-use isolock_plan::{AirlockPlan, PlannedArtifact};
+use isolock_plan::{AirlockPlan, PlannedArtifact, PlannedArtifactMetadata};
 use std::fs;
 use std::path::Path;
 
@@ -101,10 +101,17 @@ pub fn publish(request: Publication<'_>) -> Result<String, String> {
         .artifacts
         .iter()
         .map(|artifact| {
-            format!(
-                "{}/{}=={}",
-                artifact.registry, artifact.name, artifact.version
-            )
+            if artifact.registry == "conda" {
+                format!(
+                    "conda/{}=={} [{}]",
+                    artifact.name, artifact.version, artifact.filename
+                )
+            } else {
+                format!(
+                    "{}/{}=={}",
+                    artifact.registry, artifact.name, artifact.version
+                )
+            }
         })
         .collect::<Vec<_>>()
         .join(" ");
@@ -219,6 +226,29 @@ pub(super) fn json(value: &impl serde::Serialize) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+fn same_published_identity(
+    registry: isolock_core::Registry,
+    previous: &PlannedArtifact,
+    previous_metadata: &PlannedArtifactMetadata,
+    artifact: &Artifact,
+) -> bool {
+    if previous.registry != registry {
+        return false;
+    }
+    if registry == isolock_core::Registry::Conda {
+        // A Conda archive filename is its exact published identity. Keep different builds
+        // side by side, but do not let one filename alias two package identities. Match the
+        // proxy's legacy inferred filename when old metadata did not record one.
+        let previous_filename = previous_metadata
+            .filename
+            .clone()
+            .unwrap_or_else(|| format!("{}-{}-0.conda", previous.name, previous.version));
+        previous_filename == artifact.filename
+    } else {
+        previous.name == artifact.name && previous.version == artifact.version
+    }
+}
+
 pub(super) fn merge_artifact(plan: &mut AirlockPlan, artifact: &Artifact) -> Result<(), String> {
     // `plan.json` is the registry packages a proxy serves and a drift check compares against
     // an `AirlockPlan`, whose registry set is the four ecosystems the proxy answers for. A
@@ -231,14 +261,16 @@ pub(super) fn merge_artifact(plan: &mut AirlockPlan, artifact: &Artifact) -> Res
         metadata.filename = Some(artifact.filename.clone());
         let previous = plan
             .artifacts_with_metadata()
-            .find(|(previous, _)| {
-                previous.registry == registry
-                    && previous.name == artifact.name
-                    && previous.version == artifact.version
+            .find(|(previous, previous_metadata)| {
+                same_published_identity(registry, previous, previous_metadata, artifact)
             })
             .map(|(previous, metadata)| (previous.clone(), metadata.clone()));
         if let Some((previous, old_metadata)) = previous {
-            if previous.digest != artifact.sha256 || old_metadata != metadata {
+            if previous.name != artifact.name
+                || previous.version != artifact.version
+                || previous.digest != artifact.sha256
+                || old_metadata != metadata
+            {
                 return Err(
                     "published package identity already has different bytes or metadata".into(),
                 );
@@ -256,4 +288,132 @@ pub(super) fn merge_artifact(plan: &mut AirlockPlan, artifact: &Artifact) -> Res
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{merge_artifact, Artifact};
+    use isolock_cas::Sha256Digest;
+    use isolock_plan::{AirlockPlan, PlannedArtifactMetadata};
+    use serde_json::json;
+
+    fn conda_build(filename: &str, bytes: &[u8], build: &str, build_number: u64) -> Artifact {
+        Artifact {
+            registry: "conda".into(),
+            name: "fastar".into(),
+            version: "0.12.0".into(),
+            sha256: Sha256Digest::from_bytes(bytes),
+            filename: filename.into(),
+            source: format!("https://conda.example/{filename}"),
+            metadata: PlannedArtifactMetadata {
+                filename: Some(filename.into()),
+                subdir: Some("linux-64".into()),
+                registry_metadata: Some(json!({
+                    "package_record": {
+                        "name": "fastar",
+                        "version": "0.12.0",
+                        "build": build,
+                        "build_number": build_number,
+                        "subdir": "linux-64",
+                        "depends": []
+                    }
+                })),
+                ..PlannedArtifactMetadata::default()
+            },
+            git: None,
+        }
+    }
+
+    #[test]
+    fn conda_builds_coexist_but_an_exact_build_cannot_be_rewritten() {
+        let build_three = conda_build(
+            "fastar-0.12.0-h12345678_3.conda",
+            b"fastar build 3 archive",
+            "h12345678_3",
+            3,
+        );
+        let build_four = conda_build(
+            "fastar-0.12.0-h12345678_4.conda",
+            b"fastar build 4 archive",
+            "h12345678_4",
+            4,
+        );
+        let mut plan = AirlockPlan::new();
+
+        merge_artifact(&mut plan, &build_three).unwrap();
+        merge_artifact(&mut plan, &build_four).unwrap();
+        merge_artifact(&mut plan, &build_three).unwrap();
+        assert_eq!(plan.len(), 2, "re-ingesting the same build is idempotent");
+        let published = plan
+            .artifacts_with_metadata()
+            .map(|(artifact, metadata)| (
+                artifact.digest.clone(),
+                metadata.filename.clone(),
+                metadata.registry_metadata.clone(),
+            ))
+            .collect::<Vec<_>>();
+        assert_eq!(published.len(), 2);
+        assert_eq!(
+            published[0],
+            (
+                build_three.sha256.clone(),
+                Some(build_three.filename.clone()),
+                build_three.metadata.registry_metadata.clone(),
+            )
+        );
+        assert_eq!(
+            published[1],
+            (
+                build_four.sha256.clone(),
+                Some(build_four.filename.clone()),
+                build_four.metadata.registry_metadata.clone(),
+            )
+        );
+
+        let mut changed_bytes = build_three.clone();
+        changed_bytes.sha256 = Sha256Digest::from_bytes(b"rewritten build 3");
+        assert!(merge_artifact(&mut plan, &changed_bytes).is_err());
+
+        let mut filename_alias = build_three.clone();
+        filename_alias.name = "renamed".into();
+        assert!(merge_artifact(&mut plan, &filename_alias).is_err());
+
+        let mut changed_metadata = build_three;
+        changed_metadata.metadata.registry_metadata = Some(json!({
+            "package_record": {
+                "name": "fastar",
+                "version": "0.12.0",
+                "build": "h12345678_3",
+                "build_number": 3,
+                "subdir": "linux-64",
+                "depends": ["different-dependency"]
+            }
+        }));
+        assert!(merge_artifact(&mut plan, &changed_metadata).is_err());
+    }
+
+    #[test]
+    fn non_conda_artifact_identity_remains_registry_name_and_version() {
+        let mut plan = AirlockPlan::new();
+        let original = Artifact {
+            registry: "pypi".into(),
+            name: "demo".into(),
+            version: "1.0.0".into(),
+            sha256: Sha256Digest::from_bytes(b"wheel bytes"),
+            filename: "demo-1.0.0.whl".into(),
+            source: "https://pypi.example/demo-1.0.0.whl".into(),
+            metadata: PlannedArtifactMetadata {
+                filename: Some("demo-1.0.0.whl".into()),
+                ..PlannedArtifactMetadata::default()
+            },
+            git: None,
+        };
+        merge_artifact(&mut plan, &original).unwrap();
+
+        let mut variant = original;
+        variant.filename = "demo-variant.whl".into();
+        variant.sha256 = Sha256Digest::from_bytes(b"different wheel bytes");
+        variant.metadata.filename = Some(variant.filename.clone());
+        assert!(merge_artifact(&mut plan, &variant).is_err());
+    }
 }

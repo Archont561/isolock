@@ -3,6 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used)] // Invalid fixtures must fail the test.
 
 mod coverage_support;
+mod support;
 
 use isolock_cas::{FileStore, Sha256Digest};
 use rstest::fixture;
@@ -1042,4 +1043,235 @@ fn audited_published_snapshot(world: &World) {
 )]
 fn published_snapshot_guard_is_cold(world: World) {
     let _ = world;
+}
+
+fn conda_archive(build: &str, build_number: u64, executable: &str) -> Vec<u8> {
+    let index = json!({
+        "name": "fastar",
+        "version": "0.12.0",
+        "build": build,
+        "build_number": build_number,
+        "subdir": "linux-64",
+        "depends": ["python >=3.10"],
+        "license": "MIT"
+    })
+    .to_string();
+    support::archive(
+        &[
+            ("info/index.json", &index, false),
+            ("info/files", "bin/fastar\n", false),
+            ("bin/fastar", executable, true),
+        ],
+        "-cjf",
+    )
+}
+
+fn reviewed_conda_artifact(
+    filename: &str,
+    build: &str,
+    build_number: u64,
+    bytes: &[u8],
+) -> serde_json::Value {
+    json!({
+        "registry": "conda",
+        "name": "fastar",
+        "version": "0.12.0",
+        "sha256": Sha256Digest::from_bytes(bytes).as_str(),
+        "filename": filename,
+        "source": format!("https://conda.anaconda.org/conda-forge/linux-64/{filename}"),
+        "metadata": {
+            "filename": filename,
+            "subdir": "linux-64",
+            "registry_metadata": {
+                "package_record": {
+                    "name": "fastar",
+                    "version": "0.12.0",
+                    "build": build,
+                    "build_number": build_number,
+                    "subdir": "linux-64",
+                    "depends": ["python >=3.10"],
+                    "license": "MIT",
+                    "sha256": "0".repeat(64),
+                    "size": bytes.len()
+                }
+            }
+        }
+    })
+}
+
+struct CondaBuild {
+    filename: &'static str,
+    build: &'static str,
+    build_number: u64,
+    bytes: Vec<u8>,
+}
+
+fn prepare_conda_builds(world: &World) -> Vec<CondaBuild> {
+    reviewed_artifact(world);
+    let originals = world.temp.path().join("originals");
+    fs::remove_file(originals.join("demo-1.0.0.crate")).unwrap();
+    let builds = vec![
+        CondaBuild {
+            filename: "fastar-0.12.0-h12345678_3.tar.bz2",
+            build: "h12345678_3",
+            build_number: 3,
+            bytes: conda_archive("h12345678_3", 3, "#!/bin/sh\necho fastar-build-3\n"),
+        },
+        CondaBuild {
+            filename: "fastar-0.12.0-h12345678_4.tar.bz2",
+            build: "h12345678_4",
+            build_number: 4,
+            bytes: conda_archive("h12345678_4", 4, "#!/bin/sh\necho fastar-build-4\n"),
+        },
+    ];
+    let artifacts = builds
+        .iter()
+        .map(|build| {
+            fs::write(originals.join(build.filename), &build.bytes).unwrap();
+            reviewed_conda_artifact(
+                build.filename,
+                build.build,
+                build.build_number,
+                &build.bytes,
+            )
+        })
+        .collect::<Vec<_>>();
+    fs::write(
+        world.manifest(),
+        serde_json::to_vec_pretty(&json!({
+            "schema-version": 1,
+            "artifacts": artifacts,
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    publisher(world);
+    builds
+}
+
+fn ingest_conda_archive(world: &World, filename: &str) -> Output {
+    world.run(&[
+        "ingest",
+        "--manifest",
+        "reviewed.json",
+        "--artifacts",
+        "originals",
+        "--registry",
+        "conda",
+        "--packages",
+        filename,
+    ])
+}
+
+fn push_conda_archive(world: &World, filename: &str) -> Output {
+    world.run(&[
+        "push",
+        "--manifest",
+        "reviewed.json",
+        "--registry",
+        "conda",
+        "--packages",
+        filename,
+    ])
+}
+
+fn assert_conda_builds_published(world: &World, builds: &[CondaBuild]) {
+    let remote = world.temp.path().join("remote.git");
+    let plan_bytes = git(&remote, &["show", "isolock/v1:plan.json"]);
+    let plan: serde_json::Value = serde_json::from_slice(&plan_bytes).unwrap();
+    let artifacts = plan["artifacts"].as_array().unwrap();
+    let metadata = plan["artifact_metadata"].as_array().unwrap();
+    assert_eq!(artifacts.len(), builds.len());
+    assert_eq!(metadata.len(), builds.len());
+    for build in builds {
+        let index = metadata
+            .iter()
+            .position(|row| row["filename"] == build.filename)
+            .expect("the published plan retains each archive filename");
+        let digest = Sha256Digest::from_bytes(&build.bytes);
+        assert_eq!(artifacts[index]["digest"], digest.as_str());
+        assert_eq!(
+            metadata[index]["registry_metadata"]["package_record"]["build"],
+            build.build
+        );
+        assert_eq!(
+            metadata[index]["registry_metadata"]["package_record"]["build_number"],
+            build.build_number
+        );
+        let path = format!("isolock/v1:cas/{}", digest.sharded_path());
+        assert_eq!(git(&remote, &["show", &path]).as_slice(), build.bytes.as_slice());
+    }
+}
+
+fn assert_conda_rewrite_is_rejected(world: &World, build: &CondaBuild) {
+    let conflicting_bytes = conda_archive(
+        build.build,
+        build.build_number,
+        "#!/bin/sh\necho rewritten\n",
+    );
+    fs::write(
+        world.temp.path().join("originals").join(build.filename),
+        &conflicting_bytes,
+    )
+    .unwrap();
+    fs::write(
+        world.manifest(),
+        serde_json::to_vec_pretty(&json!({
+            "schema-version": 1,
+            "artifacts": [reviewed_conda_artifact(
+                build.filename,
+                build.build,
+                build.build_number,
+                &conflicting_bytes,
+            )],
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    success(&ingest_conda_archive(world, build.filename));
+    let before_conflict = storage_refs(world);
+    let conflict = push_conda_archive(world, build.filename);
+    assert_eq!(conflict.status.code(), Some(1), "{conflict:?}");
+    assert!(String::from_utf8_lossy(&conflict.stderr).contains("immutable"));
+    assert_eq!(storage_refs(world), before_conflict);
+}
+
+#[test]
+fn same_version_conda_builds_are_ingested_and_published_as_distinct_archives() {
+    let world = World {
+        temp: tempfile::tempdir().unwrap(),
+        output: RefCell::new(None),
+        checkout: RefCell::new(None),
+        remote_before: RefCell::new(Vec::new()),
+        arguments: RefCell::new(vec![
+            "push".into(),
+            "--manifest".into(),
+            "reviewed.json".into(),
+        ]),
+    };
+    let builds = prepare_conda_builds(&world);
+    for build in &builds {
+        let ingest = ingest_conda_archive(&world, build.filename);
+        success(&ingest);
+        assert!(String::from_utf8_lossy(&ingest.stdout).contains("Verified 1 reviewed artifact"));
+        assert!(world
+            .cas()
+            .verified(&Sha256Digest::from_bytes(&build.bytes))
+            .unwrap());
+        success(&push_conda_archive(&world, build.filename));
+    }
+
+    assert_conda_builds_published(&world, &builds);
+    let remote = world.temp.path().join("remote.git");
+    assert_eq!(
+        git(&remote, &["rev-list", "--count", "isolock/v1"]),
+        b"2\n"
+    );
+    let before_repeat = storage_refs(&world);
+    let repeat = push_conda_archive(&world, builds[0].filename);
+    success(&repeat);
+    assert!(String::from_utf8_lossy(&repeat.stdout).contains("up to date"));
+    assert_eq!(storage_refs(&world), before_repeat);
+
+    assert_conda_rewrite_is_rejected(&world, &builds[0]);
 }
