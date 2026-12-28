@@ -19,10 +19,11 @@ hex.workspace = true
 rattler_lock.workspace = true
 cargo-lock.workspace = true
 chaste.workspace = true
+json5.workspace = true
+tempfile.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
-tempfile = "3.27.0"
 rstest.workspace = true
 rstest-bdd.workspace = true
 rstest-bdd-macros.workspace = true

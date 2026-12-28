@@ -449,7 +449,7 @@ pub(super) fn javascript(
         .javascript_lock
         .as_deref()
         .ok_or("missing javascript-lock")?;
-    input(root, path, inputs)?;
+    let source = input(root, path, inputs)?;
     let lock_path = root.join(path);
     let directory = lock_path
         .parent()
@@ -470,7 +470,7 @@ pub(super) fn javascript(
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or("invalid JavaScript lockfile name")?;
-    let lock = javascript_lock(directory, name)?;
+    let (lock, bun_installations) = javascript_lock(directory, name, &source)?;
     let entries = catalog(root, profile, inputs)?;
     let mut artifacts = Vec::new();
     let mut selected = std::collections::HashSet::new();
@@ -484,26 +484,217 @@ pub(super) fn javascript(
             capture_workspace(root, directory, &lock, id, inputs)?;
             continue;
         }
-        artifacts.push(javascript_artifact(&lock, id, &entries, platform)?);
+        let mut artifact = javascript_artifact(&lock, id, &entries, platform)?;
+        if let Some(installations) = &bun_installations {
+            let integrity = artifact
+                .integrity
+                .as_deref()
+                .ok_or("Bun package has no locked integrity")?;
+            let identity = (
+                artifact.name.clone(),
+                artifact.version.clone(),
+                integrity.to_owned(),
+            );
+            let destinations = installations.get(&identity).ok_or_else(|| {
+                format!(
+                    "Bun lockfile has no installation path for {}@{}",
+                    artifact.name, artifact.version
+                )
+            })?;
+            artifact.destinations = destinations.iter().cloned().collect();
+        }
+        artifacts.push(artifact);
     }
     Ok(artifacts)
 }
 
-fn javascript_lock(directory: &Path, name: &str) -> Result<chaste::Chastefile, String> {
+type BunIdentity = (String, String, String);
+type BunInstallations = BTreeMap<BunIdentity, BTreeSet<String>>;
+
+fn javascript_lock(
+    directory: &Path,
+    name: &str,
+    source: &str,
+) -> Result<(chaste::Chastefile, Option<BunInstallations>), String> {
     match name {
-        "bun.lock" => chaste::bun::parse(directory).map_err(|_| "invalid Bun lockfile".into()),
+        "bun.lock" => {
+            let (lock, installations) = bun_lock(source)?;
+            Ok((lock, Some(installations)))
+        }
         "package-lock.json" | "npm-shrinkwrap.json" => {
             if name == "package-lock.json" && directory.join("npm-shrinkwrap.json").exists() {
                 return Err("npm-shrinkwrap.json shadows the selected package-lock.json".into());
             }
-            chaste::npm::parse(directory).map_err(|_| "invalid npm lockfile".into())
+            chaste::npm::parse(directory)
+                .map(|lock| (lock, None))
+                .map_err(|_| "invalid npm lockfile".into())
         }
-        "pnpm-lock.yaml" => {
-            chaste::pnpm::parse(directory).map_err(|_| "invalid pnpm lockfile".into())
-        }
-        "yarn.lock" => chaste::yarn::parse(directory).map_err(|_| "invalid Yarn lockfile".into()),
+        "pnpm-lock.yaml" => chaste::pnpm::parse(directory)
+            .map(|lock| (lock, None))
+            .map_err(|_| "invalid pnpm lockfile".into()),
+        "yarn.lock" => chaste::yarn::parse(directory)
+            .map(|lock| (lock, None))
+            .map_err(|_| "invalid Yarn lockfile".into()),
         _ => Err("unsupported JavaScript lockfile name".into()),
     }
+}
+
+fn bun_lock(source: &str) -> Result<(chaste::Chastefile, BunInstallations), String> {
+    let mut value: serde_json::Value = json5::from_str(source)
+        .map_err(|_| "invalid Bun lockfile: expected a valid JSON5 lockfile".to_owned())?;
+    let version = bun_lockfile_version(&value)?;
+    let installations = bun_installations(&value)?;
+    let lock = parse_bun_lock(source, &mut value, version)?;
+    Ok((lock, installations))
+}
+
+fn bun_lockfile_version(value: &serde_json::Value) -> Result<u64, String> {
+    let object = value
+        .as_object()
+        .ok_or("invalid Bun lockfile: top-level value must be an object")?;
+    let version = object
+        .get("lockfileVersion")
+        .and_then(serde_json::Value::as_u64)
+        .ok_or("invalid Bun lockfile: lockfileVersion must be a non-negative integer")?;
+    if version > 2 {
+        return Err(format!(
+            "unsupported Bun lockfile version {version}; supported versions are 0, 1, and 2"
+        ));
+    }
+    if version == 2
+        && object
+            .get("configVersion")
+            .and_then(serde_json::Value::as_u64)
+            != Some(1)
+    {
+        return Err("unsupported Bun lockfile v2 configVersion; expected 1".into());
+    }
+    Ok(version)
+}
+
+fn parse_bun_lock(
+    source: &str,
+    value: &mut serde_json::Value,
+    version: u64,
+) -> Result<chaste::Chastefile, String> {
+    let directory = tempfile::tempdir()
+        .map_err(|error| format!("cannot prepare Bun parser input: {}", error.kind()))?;
+    let lock_path = directory.path().join(chaste::bun::LOCKFILE_NAME);
+    if version == 2 {
+        value
+            .as_object_mut()
+            .ok_or("invalid Bun lockfile: top-level value must be an object")?
+            .insert("lockfileVersion".into(), serde_json::Value::from(1));
+        let normalized = serde_json::to_vec(value)
+            .map_err(|_| "cannot normalize Bun lockfile v2 for the parser".to_owned())?;
+        fs::write(&lock_path, normalized)
+            .map_err(|error| format!("cannot prepare Bun parser input: {}", error.kind()))?;
+    } else {
+        fs::write(&lock_path, source)
+            .map_err(|error| format!("cannot prepare Bun parser input: {}", error.kind()))?;
+    }
+    chaste::bun::parse(directory.path()).map_err(|error| format!("invalid Bun lockfile: {error}"))
+}
+
+fn bun_installations(value: &serde_json::Value) -> Result<BunInstallations, String> {
+    let packages = value
+        .get("packages")
+        .and_then(serde_json::Value::as_object)
+        .ok_or("invalid Bun lockfile: packages must be an object")?;
+    let mut descriptors = BTreeMap::<&str, &serde_json::Value>::new();
+    let mut installations = BunInstallations::new();
+    for (key, package) in packages {
+        let tuple = package
+            .as_array()
+            .ok_or_else(|| format!("invalid Bun lockfile: package {key:?} must be an array"))?;
+        let descriptor = tuple
+            .first()
+            .and_then(serde_json::Value::as_str)
+            .ok_or_else(|| format!("invalid Bun lockfile: package {key:?} has no descriptor"))?;
+        if let Some(previous) = descriptors.get(descriptor) {
+            if *previous != package {
+                return Err(format!(
+                    "Bun lockfile repeats descriptor {descriptor:?} with conflicting metadata"
+                ));
+            }
+        } else {
+            descriptors.insert(descriptor, package);
+        }
+        let (name, version) = bun_descriptor_identity(descriptor)?;
+        let path = bun_installation_path(key)?;
+        let Some(integrity) = tuple.get(3).and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let integrity = integrity
+            .parse::<chaste::types::Integrity>()
+            .map_err(|_| {
+                format!("invalid Bun lockfile: package {descriptor:?} has invalid integrity")
+            })?
+            .to_string();
+        installations
+            .entry((name, version, integrity))
+            .or_default()
+            .insert(path);
+    }
+    Ok(installations)
+}
+
+fn bun_descriptor_identity(descriptor: &str) -> Result<(String, String), String> {
+    let separator = if descriptor.starts_with('@') {
+        let scope_end = descriptor
+            .find('/')
+            .ok_or_else(|| format!("invalid Bun package descriptor {descriptor:?}"))?;
+        descriptor[scope_end + 1..]
+            .find('@')
+            .map(|offset| scope_end + 1 + offset)
+    } else {
+        descriptor.find('@')
+    }
+    .ok_or_else(|| format!("invalid Bun package descriptor {descriptor:?}"))?;
+    let name = chaste::types::PackageName::new(descriptor[..separator].to_owned())
+        .map_err(|_| format!("invalid Bun package descriptor {descriptor:?}"))?;
+    let version = &descriptor[separator + 1..];
+    if version.is_empty() {
+        return Err(format!("invalid Bun package descriptor {descriptor:?}"));
+    }
+    Ok((name.to_string(), version.to_owned()))
+}
+
+fn bun_installation_path(key: &str) -> Result<String, String> {
+    let segments = key.split('/').collect::<Vec<_>>();
+    if segments.iter().any(|segment| segment.is_empty()) {
+        return Err(format!("invalid Bun package key {key:?}"));
+    }
+    let mut names = Vec::new();
+    let mut index = 0;
+    while index < segments.len() {
+        let (name, next) = if segments[index].starts_with('@') {
+            let package = segments
+                .get(index + 1)
+                .ok_or_else(|| format!("invalid Bun package key {key:?}"))?;
+            (format!("{}/{}", segments[index], package), index + 2)
+        } else {
+            (segments[index].to_owned(), index + 1)
+        };
+        let name = chaste::types::PackageName::new(name)
+            .map_err(|_| format!("invalid Bun package key {key:?}"))?;
+        names.push(name.to_string());
+        index = next;
+    }
+    let (installation, parents) = names
+        .split_last()
+        .ok_or_else(|| format!("invalid Bun package key {key:?}"))?;
+    let mut path = String::from("node_modules");
+    for parent in parents {
+        path.push('/');
+        path.push_str(parent);
+        path.push_str("/node_modules");
+    }
+    path.push('/');
+    path.push_str(installation);
+    chaste::types::ModulePath::new(path.clone())
+        .map_err(|_| format!("invalid Bun installation path for package key {key:?}"))?;
+    Ok(path)
 }
 
 fn capture_workspace(
@@ -604,4 +795,32 @@ pub fn verify_integrity(artifact: &Artifact, bytes: &[u8]) -> Result<(), String>
 
 fn parse_hex(value: &str) -> Result<Sha256Digest, String> {
     Sha256Digest::parse(value).map_err(str::to_owned)
+}
+
+#[cfg(test)]
+mod bun_installation_tests {
+    use super::bun_installation_path;
+
+    #[test]
+    fn bun_lock_keys_map_to_nested_node_modules_paths() {
+        for (key, expected) in [
+            ("string-width", "node_modules/string-width"),
+            ("@types/node", "node_modules/@types/node"),
+            (
+                "parent/@types/node",
+                "node_modules/parent/node_modules/@types/node",
+            ),
+            (
+                "socket.io/debug/ms",
+                "node_modules/socket.io/node_modules/debug/node_modules/ms",
+            ),
+            (
+                "@scope/parent/child",
+                "node_modules/@scope/parent/node_modules/child",
+            ),
+        ] {
+            assert_eq!(bun_installation_path(key).as_deref(), Ok(expected));
+        }
+        assert!(bun_installation_path("../escape").is_err());
+    }
 }

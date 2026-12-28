@@ -1571,6 +1571,7 @@ dependencies = [
  "hex",
  "isolock-cas",
  "isolock-core",
+ "json5",
  "proptest",
  "rattler_lock",
  "rstest",
