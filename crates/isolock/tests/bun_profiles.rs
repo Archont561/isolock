@@ -57,26 +57,26 @@ fn configure_bun_lock(project: &mut Fixture, version: u8, config_version: Option
     let string_width_8 = add_package(project, "string-width", "8.3.0");
     let string_width_7 = add_package(project, "string-width", "7.2.0");
     let config_version = config_version
-        .map(|value| format!("configVersion: {value},\n"))
+        .map(|value| format!("\"configVersion\": {value},\n"))
         .unwrap_or_default();
     let lock = format!(
-        r#"// JSON5 text lockfile fixture, matching Bun's text-lock shape.
+        r#"// JSONC text lockfile fixture, matching Bun's text-lock shape.
 {{
-  lockfileVersion: {version},
-  {config_version}  workspaces: {{
+  "lockfileVersion": {version},
+  {config_version}  "workspaces": {{
     "": {{
-      name: "app",
-      version: "1.0.0",
-      dependencies: {{
+      "name": "app",
+      "version": "1.0.0",
+      "dependencies": {{
         "cliui": "1.0.0",
         "wrap-ansi": "1.0.0",
         "string-width": "8.3.0",
       }},
     }},
   }},
-  packages: {{
-    "cliui": ["cliui@1.0.0", "", {{ dependencies: {{ "string-width": "^7.2.0" }} }}, "{cliui}"],
-    "wrap-ansi": ["wrap-ansi@1.0.0", "", {{ dependencies: {{ "string-width": "^7.2.0" }} }}, "{wrap_ansi}"],
+  "packages": {{
+    "cliui": ["cliui@1.0.0", "", {{ "dependencies": {{ "string-width": "^7.2.0" }} }}, "{cliui}"],
+    "wrap-ansi": ["wrap-ansi@1.0.0", "", {{ "dependencies": {{ "string-width": "^7.2.0" }} }}, "{wrap_ansi}"],
     "string-width": ["string-width@8.3.0", "", {{}}, "{string_width_8}"],
     "cliui/string-width": ["string-width@7.2.0", "", {{}}, "{string_width_7}"],
     "wrap-ansi/string-width": ["string-width@7.2.0", "", {{}}, "{string_width_7}"],
@@ -137,8 +137,8 @@ fn check_and_sync_bun(world: &World) {
 fn original_bun_input(world: &World) {
     let project = world.project.borrow();
     let source = fs::read(project.root.join("bun.lock")).unwrap();
-    assert!(String::from_utf8_lossy(&source).contains("lockfileVersion: 2"));
-    assert!(String::from_utf8_lossy(&source).contains("configVersion: 1"));
+    assert!(String::from_utf8_lossy(&source).contains("\"lockfileVersion\": 2"));
+    assert!(String::from_utf8_lossy(&source).contains("\"configVersion\": 1"));
     let manifest = project.manifest("bun-standalone");
     assert_eq!(
         manifest.inputs["bun.lock"],
@@ -183,25 +183,27 @@ fn nested_bun_packages(world: &World) {
 }
 
 #[test]
-fn bun_v1_lockfiles_still_plan_while_preserving_the_original_input() {
-    let mut project = Fixture::new();
-    let original = configure_bun_lock(&mut project, 1, None);
-    let manifest = project.plan("bun-standalone");
-    assert_eq!(
-        manifest.inputs["bun.lock"],
-        Sha256Digest::from_bytes(&original)
-    );
-    assert_eq!(fs::read(project.root.join("bun.lock")).unwrap(), original);
-    let repeated = manifest
-        .artifacts
-        .iter()
-        .find(|artifact| {
-            artifact.kind == ArtifactKind::Javascript
-                && artifact.name == "string-width"
-                && artifact.version == "7.2.0"
-        })
-        .unwrap();
-    assert_eq!(repeated.destinations.len(), 2);
+fn bun_v0_and_v1_lockfiles_still_plan_while_preserving_the_original_input() {
+    for version in [0, 1] {
+        let mut project = Fixture::new();
+        let original = configure_bun_lock(&mut project, version, None);
+        let manifest = project.plan("bun-standalone");
+        assert_eq!(
+            manifest.inputs["bun.lock"],
+            Sha256Digest::from_bytes(&original)
+        );
+        assert_eq!(fs::read(project.root.join("bun.lock")).unwrap(), original);
+        let repeated = manifest
+            .artifacts
+            .iter()
+            .find(|artifact| {
+                artifact.kind == ArtifactKind::Javascript
+                    && artifact.name == "string-width"
+                    && artifact.version == "7.2.0"
+            })
+            .unwrap();
+        assert_eq!(repeated.destinations.len(), 2);
+    }
 }
 
 #[test]
@@ -234,6 +236,31 @@ fn unsupported_bun_versions_and_v2_config_versions_fail_with_actionable_errors()
 }
 
 #[test]
+fn malformed_bun_jsonc_fails_closed_with_an_actionable_diagnostic() {
+    let mut project = Fixture::new();
+    configure_bun_lock(&mut project, 2, Some(1));
+    fs::write(
+        project.root.join("bun.lock"),
+        r#"{"lockfileVersion": 2, "configVersion": 1, /* unterminated"#,
+    )
+    .unwrap();
+
+    let output = project.run(&[
+        "plan",
+        "--profile",
+        "bun-standalone",
+        "--platform",
+        PLATFORM,
+    ]);
+    assert!(!output.status.success());
+    assert!(
+        text(&output).contains("invalid Bun lockfile JSONC: unterminated block comment"),
+        "{}",
+        text(&output)
+    );
+}
+
+#[test]
 fn duplicate_bun_descriptors_with_conflicting_metadata_fail_closed() {
     let mut project = Fixture::new();
     configure_bun_lock(&mut project, 2, Some(1));
@@ -241,7 +268,7 @@ fn duplicate_bun_descriptors_with_conflicting_metadata_fail_closed() {
     let source = fs::read_to_string(&path).unwrap();
     let source = source.replace(
         r#""wrap-ansi/string-width": ["string-width@7.2.0", "", {},"#,
-        r#""wrap-ansi/string-width": ["string-width@7.2.0", "", { dependencies: { "conflict": "^1.0.0" } },"#,
+        r#""wrap-ansi/string-width": ["string-width@7.2.0", "", { "dependencies": { "conflict": "^1.0.0" } },"#,
     );
     fs::write(path, source).unwrap();
     let output = project.run(&[

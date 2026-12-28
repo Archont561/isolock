@@ -540,12 +540,150 @@ fn javascript_lock(
 }
 
 fn bun_lock(source: &str) -> Result<(chaste::Chastefile, BunInstallations), String> {
-    let mut value: serde_json::Value = json5::from_str(source)
-        .map_err(|_| "invalid Bun lockfile: expected a valid JSON5 lockfile".to_owned())?;
+    let normalized = normalize_bun_jsonc(source)
+        .map_err(|error| format!("invalid Bun lockfile JSONC: {error}"))?;
+    let mut value: serde_json::Value = serde_json::from_str(&normalized)
+        .map_err(|error| format!("invalid Bun lockfile JSONC: {error}"))?;
     let version = bun_lockfile_version(&value)?;
     let installations = bun_installations(&value)?;
     let lock = parse_bun_lock(source, &mut value, version)?;
     Ok((lock, installations))
+}
+
+/// Converts Bun's JSONC text representation into strict JSON for `serde_json`.
+///
+/// Bun writes quoted JSON keys and strings with comments and trailing commas. Stripping those
+/// two JSONC extensions before deserializing keeps the parser fail-closed without adding a
+/// second lockfile dependency to the Rust toolchain's own pinned Cargo.lock.
+fn normalize_bun_jsonc(source: &str) -> Result<String, String> {
+    let without_comments = strip_jsonc_comments(source)?;
+    strip_jsonc_trailing_commas(&without_comments)
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum JsoncCommentState {
+    Code,
+    String { escaped: bool },
+    Line,
+    Block,
+}
+
+fn strip_jsonc_comments(source: &str) -> Result<String, String> {
+    let bytes = source.as_bytes();
+    let mut result = Vec::with_capacity(bytes.len());
+    let mut state = JsoncCommentState::Code;
+    let mut index = 0;
+    while index < bytes.len() {
+        index += jsonc_comment_step(bytes, index, &mut state, &mut result);
+    }
+    if state == JsoncCommentState::Block {
+        return Err("unterminated block comment".into());
+    }
+    String::from_utf8(result).map_err(|_| "normalizing comments produced invalid UTF-8".into())
+}
+
+fn jsonc_comment_step(
+    bytes: &[u8],
+    index: usize,
+    state: &mut JsoncCommentState,
+    output: &mut Vec<u8>,
+) -> usize {
+    let byte = bytes[index];
+    match *state {
+        JsoncCommentState::Code => match (byte, bytes.get(index + 1).copied()) {
+            (b'"', _) => {
+                *state = JsoncCommentState::String { escaped: false };
+                output.push(byte);
+                1
+            }
+            (b'/', Some(b'/')) => {
+                *state = JsoncCommentState::Line;
+                output.extend_from_slice(b"  ");
+                2
+            }
+            (b'/', Some(b'*')) => {
+                *state = JsoncCommentState::Block;
+                output.extend_from_slice(b"  ");
+                2
+            }
+            _ => {
+                output.push(byte);
+                1
+            }
+        },
+        JsoncCommentState::String { escaped } => {
+            output.push(byte);
+            *state = match (escaped, byte) {
+                (true, _) => JsoncCommentState::String { escaped: false },
+                (false, b'\\') => JsoncCommentState::String { escaped: true },
+                (false, b'"') => JsoncCommentState::Code,
+                (false, _) => JsoncCommentState::String { escaped: false },
+            };
+            1
+        }
+        JsoncCommentState::Line => {
+            if matches!(byte, b'\n' | b'\r') {
+                *state = JsoncCommentState::Code;
+                output.push(byte);
+            } else {
+                output.push(b' ');
+            }
+            1
+        }
+        JsoncCommentState::Block if byte == b'*' && bytes.get(index + 1) == Some(&b'/') => {
+            *state = JsoncCommentState::Code;
+            output.extend_from_slice(b"  ");
+            2
+        }
+        JsoncCommentState::Block => {
+            output.push(if matches!(byte, b'\n' | b'\r') {
+                byte
+            } else {
+                b' '
+            });
+            1
+        }
+    }
+}
+
+fn strip_jsonc_trailing_commas(source: &str) -> Result<String, String> {
+    let bytes = source.as_bytes();
+    let mut result = Vec::with_capacity(bytes.len());
+    let (mut in_string, mut escaped) = (false, false);
+    let mut index = 0;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if in_string {
+            result.push(byte);
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            index += 1;
+        } else if byte == b'"' {
+            in_string = true;
+            result.push(byte);
+            index += 1;
+        } else if byte == b',' && jsonc_comma_precedes_close(bytes, index) {
+            index += 1;
+        } else {
+            result.push(byte);
+            index += 1;
+        }
+    }
+    String::from_utf8(result)
+        .map_err(|_| "normalizing trailing commas produced invalid UTF-8".into())
+}
+
+fn jsonc_comma_precedes_close(bytes: &[u8], index: usize) -> bool {
+    let mut next = index + 1;
+    while next < bytes.len() && matches!(bytes[next], b' ' | b'\t' | b'\n' | b'\r') {
+        next += 1;
+    }
+    next < bytes.len() && matches!(bytes[next], b']' | b'}')
 }
 
 fn bun_lockfile_version(value: &serde_json::Value) -> Result<u64, String> {
@@ -799,7 +937,34 @@ fn parse_hex(value: &str) -> Result<Sha256Digest, String> {
 
 #[cfg(test)]
 mod bun_installation_tests {
-    use super::bun_installation_path;
+    #![allow(clippy::expect_used, clippy::unwrap_used)]
+
+    use super::{bun_installation_path, normalize_bun_jsonc};
+
+    #[test]
+    fn bun_jsonc_normalization_preserves_strings_and_removes_comments_and_trailing_commas() {
+        let source = r#"{
+            // line comment
+            "url": "https://registry.example.invalid/pkg//file",
+            "items": [1, 2,],
+            /* block comment with a comma, */
+            "nested": {"value": "closing braces }],",},
+        }"#;
+        let normalized = normalize_bun_jsonc(source).expect("valid Bun JSONC should normalize");
+        let value: serde_json::Value =
+            serde_json::from_str(&normalized).expect("normalized JSONC should be strict JSON");
+        assert_eq!(value["url"], "https://registry.example.invalid/pkg//file");
+        assert_eq!(value["items"], serde_json::json!([1, 2]));
+        assert_eq!(value["nested"]["value"], "closing braces }],");
+    }
+
+    #[test]
+    fn bun_jsonc_normalization_rejects_unterminated_block_comments() {
+        assert_eq!(
+            normalize_bun_jsonc("{ /* comment"),
+            Err("unterminated block comment".into())
+        );
+    }
 
     #[test]
     fn bun_lock_keys_map_to_nested_node_modules_paths() {

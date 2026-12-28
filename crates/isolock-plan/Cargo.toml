@@ -19,7 +19,6 @@ hex.workspace = true
 rattler_lock.workspace = true
 cargo-lock.workspace = true
 chaste.workspace = true
-json5.workspace = true
 tempfile.workspace = true
 
 [dev-dependencies]
