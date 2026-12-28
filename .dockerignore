@@ -1,0 +1,26 @@
+# Keep caches and local state out of the Docker build context; the workspace bind mount
+# exposes the developer's checkout after the image is built.
+.git
+**/.git
+.pixi
+**/.pixi
+.isolock
+**/.isolock
+target
+**/target
+coverage
+**/coverage
+node_modules
+**/node_modules
+dist
+**/dist
+build
+**/build
+out
+**/out
+output
+**/output
+docs/.next
+docs/.source
+docs/out
+*.conda
