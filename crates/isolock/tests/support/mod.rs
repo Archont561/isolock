@@ -278,6 +278,31 @@ impl Fixture {
         self.blobs.insert(name.into(), bytes.into());
         digest
     }
+    /// Replace the shared fixture's npm tarball while keeping its catalog and lock SRI aligned.
+    pub fn replace_hello_cli_archive(&mut self, bytes: &[u8]) -> String {
+        let digest = self.blob("javascript", bytes);
+        let digest_bytes = (0..64)
+            .step_by(2)
+            .map(|index| u8::from_str_radix(&digest.as_str()[index..index + 2], 16).unwrap())
+            .collect::<Vec<_>>();
+        let integrity = format!("sha256-{}", STANDARD.encode(digest_bytes));
+        let artifact = self
+            .catalog
+            .iter_mut()
+            .find(|entry| entry.name == "hello-cli")
+            .unwrap();
+        artifact.digest = digest;
+        artifact.integrity = Some(integrity.clone());
+        self.write_catalog();
+
+        let lock_path = self.root.join("package-lock.json");
+        let mut lock: serde_json::Value =
+            serde_json::from_slice(&fs::read(&lock_path).unwrap()).unwrap();
+        lock["packages"]["node_modules/hello-cli"]["integrity"] =
+            serde_json::Value::String(integrity.clone());
+        fs::write(lock_path, serde_json::to_vec(&lock).unwrap()).unwrap();
+        integrity
+    }
     pub fn tool(
         &mut self,
         key: &str,

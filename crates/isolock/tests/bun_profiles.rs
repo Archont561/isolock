@@ -10,6 +10,7 @@ use rstest::fixture;
 use rstest_bdd_macros::{given, scenario, then, when};
 use std::cell::RefCell;
 use std::fs;
+use std::process::Command;
 use support::{archive, text, Fixture, PLATFORM};
 
 struct World {
@@ -49,6 +50,61 @@ fn add_package(project: &mut Fixture, name: &str, version: &str) -> String {
         integrity: Some(integrity.clone()),
     });
     integrity
+}
+
+fn configure_versioned_hello_package(project: &mut Fixture) {
+    let root = "node v22.15";
+    let package_json = r#"{"name":"hello-cli","version":"1.0.0","bin":{"hello":"cli.sh"}}"#;
+    let metadata_path = format!("{root}/package.json");
+    let executable_path = format!("{root}/cli.sh");
+    let bytes = archive(
+        &[
+            (metadata_path.as_str(), package_json, false),
+            (
+                executable_path.as_str(),
+                "#!/bin/sh\necho locked-hello\n",
+                true,
+            ),
+        ],
+        "-czf",
+    );
+    let hello_cli = project.replace_hello_cli_archive(&bytes);
+    let cliui = add_package(project, "cliui", "1.0.0");
+    let lock = format!(
+        r#"{{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {{
+    "": {{
+      "name": "app",
+      "version": "1.0.0",
+      "dependencies": {{
+        "cliui": "1.0.0",
+        "hello-cli": "1.0.0"
+      }}
+    }}
+  }},
+  "packages": {{
+    "cliui": ["cliui@1.0.0", "", {{"dependencies": {{"hello-cli": "1.0.0"}}}}, "{cliui}"],
+    "hello-cli": ["hello-cli@1.0.0", "", {{}}, "{hello_cli}"],
+    "cliui/hello-cli": ["hello-cli@1.0.0", "", {{}}, "{hello_cli}"]
+  }}
+}}
+"#
+    );
+    fs::write(
+        project.root.join("package.json"),
+        r#"{"name":"app","version":"1.0.0","dependencies":{"cliui":"1.0.0","hello-cli":"1.0.0"}}"#,
+    )
+    .unwrap();
+    fs::write(project.root.join("bun.lock"), lock).unwrap();
+    project
+        .profiles
+        .get_mut("bun-standalone")
+        .unwrap()
+        .javascript_lock = Some("bun.lock".into());
+    project.write_catalog();
+    project.write_config(None);
 }
 
 fn configure_bun_lock(project: &mut Fixture, version: u8, config_version: Option<u8>) -> Vec<u8> {
@@ -182,6 +238,59 @@ fn nested_bun_packages(world: &World) {
     }
 }
 
+#[given("a version-rooted npm tarball locked at two executable installation paths")]
+fn versioned_hello_package(world: &World) {
+    configure_versioned_hello_package(&mut world.project.borrow_mut());
+}
+
+#[when("I plan and synchronize the Bun package profile offline")]
+fn sync_versioned_hello(world: &World) {
+    let project = world.project.borrow();
+    project.plan("bun-standalone");
+    project.sync("bun-standalone");
+}
+
+#[then("each planned installation contains the package and its executable shim")]
+fn versioned_hello_installations(world: &World) {
+    let project = world.project.borrow();
+    let manifest = project.manifest("bun-standalone");
+    let artifact = manifest
+        .artifacts
+        .iter()
+        .find(|artifact| artifact.kind == ArtifactKind::Javascript && artifact.name == "hello-cli")
+        .unwrap();
+    assert_eq!(
+        artifact.destinations,
+        vec![
+            "node_modules/cliui/node_modules/hello-cli",
+            "node_modules/hello-cli",
+        ]
+    );
+    let payload = std::path::PathBuf::from(
+        project.receipt("bun-standalone")["payloads"]["javascript"]
+            .as_str()
+            .unwrap(),
+    );
+    for installation in &artifact.destinations {
+        let package = payload.join(installation);
+        let metadata: serde_json::Value =
+            serde_json::from_slice(&fs::read(package.join("package.json")).unwrap()).unwrap();
+        assert_eq!(metadata["name"], "hello-cli");
+        assert_eq!(metadata["version"], "1.0.0");
+        assert!(package.join("cli.sh").is_file());
+        assert!(!package.join("node v22.15").exists());
+
+        let prefix = installation
+            .rsplit_once("node_modules/")
+            .map(|(prefix, _)| prefix)
+            .unwrap();
+        let shim = payload.join(prefix).join("node_modules/.bin/hello");
+        let output = Command::new(&shim).output().unwrap();
+        assert!(output.status.success(), "{}", text(&output));
+        assert!(text(&output).contains("locked-hello"));
+    }
+}
+
 #[test]
 fn bun_v0_and_v1_lockfiles_still_plan_while_preserving_the_original_input() {
     for version in [0, 1] {
@@ -292,5 +401,13 @@ fn duplicate_bun_descriptors_with_conflicting_metadata_fail_closed() {
     index = 3
 )]
 fn bdd_bun_v2_duplicate_installations(world: World) {
+    let _ = world;
+}
+
+#[scenario(
+    path = "../../backlog/features/profiled-environment-materialization.feature",
+    index = 4
+)]
+fn bdd_versioned_npm_root_repeated_installations(world: World) {
     let _ = world;
 }

@@ -643,6 +643,92 @@ fn javascript_sri_and_wheel_catalog_hashes_are_enforced() {
     assert!(text(&output).contains("catalog wheel"));
 }
 
+type NpmArchiveFiles<'a> = [(&'a str, &'a str, bool)];
+type NpmArchiveCase<'a> = (&'a str, &'a NpmArchiveFiles<'a>, &'a str);
+
+fn assert_npm_archive_rejected(case: &str, files: &NpmArchiveFiles<'_>, expected: &str) {
+    let mut project = Fixture::new();
+    let bytes = archive(files, "-czf");
+    project.replace_hello_cli_archive(&bytes);
+    project.plan("bun-standalone");
+    let output = project.run(&[
+        "sync",
+        "--profile",
+        "bun-standalone",
+        "--platform",
+        PLATFORM,
+        "--offline",
+    ]);
+    assert!(!output.status.success(), "{case} was accepted");
+    assert!(
+        text(&output).contains(expected),
+        "{case} failed for the wrong reason: {}",
+        text(&output)
+    );
+    assert!(!project
+        .root
+        .join(".isolock/receipts/bun-standalone-linux-64.json")
+        .exists());
+}
+
+#[test]
+fn npm_tarballs_reject_ambiguous_roots_and_invalid_package_identity() {
+    let cases: &[NpmArchiveCase<'_>] = &[
+        (
+            "multiple top-level entries",
+            &[
+                (
+                    "package/package.json",
+                    "{\"name\":\"hello-cli\",\"version\":\"1.0.0\"}",
+                    false,
+                ),
+                ("sibling.txt", "extra", false),
+            ],
+            "exactly one root directory",
+        ),
+        (
+            "non-directory root",
+            &[(
+                "package.json",
+                "{\"name\":\"hello-cli\",\"version\":\"1.0.0\"}",
+                false,
+            )],
+            "exactly one root directory",
+        ),
+        (
+            "missing package.json",
+            &[("package/cli.sh", "#!/bin/sh\\necho missing\\n", true)],
+            "has no package.json",
+        ),
+        (
+            "malformed package.json",
+            &[("package/package.json", "{not-json", false)],
+            "invalid package.json",
+        ),
+        (
+            "package name mismatch",
+            &[(
+                "package/package.json",
+                "{\"name\":\"different-cli\",\"version\":\"1.0.0\"}",
+                false,
+            )],
+            "name/version disagrees",
+        ),
+        (
+            "package version mismatch",
+            &[(
+                "package/package.json",
+                "{\"name\":\"hello-cli\",\"version\":\"9.9.9\"}",
+                false,
+            )],
+            "name/version disagrees",
+        ),
+    ];
+    for (case, files, expected) in cases {
+        assert_npm_archive_rejected(case, files, expected);
+    }
+}
+
 #[test]
 fn pixi_must_link_exactly_the_expected_conda_record_set() {
     let mut project = Fixture::new();
