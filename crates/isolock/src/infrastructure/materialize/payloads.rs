@@ -244,15 +244,20 @@ fn javascript_package(
     verify_integrity(artifact, &bytes)?;
     let unpacked = tempfile::tempdir().map_err(|error| error.to_string())?;
     archive::unpack(processes, &workspace.cas, artifact, unpacked.path())?;
-    let package = unpacked.path().join("package");
-    if !package.is_dir()
-        || fs::read_dir(unpacked.path())
+    let mut roots = fs::read_dir(unpacked.path()).map_err(|error| error.to_string())?;
+    let root = roots
+        .next()
+        .ok_or("JavaScript tarballs must contain exactly one root directory")?
+        .map_err(|error| error.to_string())?;
+    if roots.next().is_some()
+        || !root
+            .file_type()
             .map_err(|error| error.to_string())?
-            .count()
-            != 1
+            .is_dir()
     {
-        return Err("JavaScript tarballs must contain exactly a package directory".into());
+        return Err("JavaScript tarballs must contain exactly one root directory".into());
     }
+    let package = root.path();
     let metadata: serde_json::Value = serde_json::from_slice(
         &fs::read(package.join("package.json"))
             .map_err(|_| "JavaScript artifact has no package.json")?,

@@ -33,3 +33,8 @@ Feature: Profile-scoped environment materialization
     When I check the Bun plan repeatedly and synchronize it offline
     Then the original v2 lockfile remains the planned input
     And both nested string-width installations are materialized
+
+  Scenario: Materialize a version-rooted npm tarball at every locked installation
+    Given a version-rooted npm tarball locked at two executable installation paths
+    When I plan and synchronize the Bun package profile offline
+    Then each planned installation contains the package and its executable shim

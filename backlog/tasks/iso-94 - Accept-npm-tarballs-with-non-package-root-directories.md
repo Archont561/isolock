@@ -1,7 +1,7 @@
 ---
 id: ISO-94
 title: Accept npm tarballs with non-package root directories
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 00:00'
 labels: []
@@ -29,25 +29,27 @@ arbitrary tar contents.
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 Offline regression fixtures with non-`package` roots (including a versioned directory
+- [x] #1 Offline regression fixtures with non-`package` roots (including a versioned directory
   such as `node v22.15/`) materialize successfully when their `package.json` name and version
   match the locked artifact.
-- [ ] #2 The conventional `package/` root remains supported, and extracted contents are copied
+- [x] #2 The conventional `package/` root remains supported, and extracted contents are copied
   into every planned installation path without retaining the archive's wrapper directory.
-- [ ] #3 Archives with multiple top-level entries, a non-directory root, a missing or malformed
+- [x] #3 Archives with multiple top-level entries, a non-directory root, a missing or malformed
   `package.json`, or a package name/version mismatch are still rejected. Existing integrity and
   archive path-safety checks remain enforced.
-- [ ] #4 Regression coverage exercises materialization without network access and verifies that
+- [x] #4 Regression coverage exercises materialization without network access and verifies that
   valid package files and any declared executable shims are available at their planned paths.
-- [ ] #5 Focused materialization tests and repository-required validation pass.
+- [x] #5 Focused materialization tests and repository-required validation pass.
 <!-- SECTION:ACCEPTANCE:END -->
 
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-The related GitHub issue #185 is closed, but this task remains `To Do`: the current base tree does
-not contain the corresponding implementation. Keep the work tracked here until it is implemented
-and merged; closing the issue did not itself deliver the fix. The issue's examples are
-`@types/node@22.15.32` (`node v22.15/`) and `@types/debug@4.1.13` (`debug/`). Tests must remain
-offline and must not depend on npm registry availability.
+Implemented support for exactly one top-level directory with any name while retaining CAS/SRI
+verification, safe extraction, and `package.json` identity checks. Offline regressions cover the
+versioned `node v22.15/` root, conventional `package/`, duplicate planned installations and shims,
+and rejection of ambiguous or invalid tarballs. Repository-required validation passed:
+`pixi run --as-is --offline tools test nextest`, `pixi run --as-is --offline tools test bdd`,
+`pixi run --as-is --offline tools quality all`, and
+`CARGO_BUILD_JOBS=2 pixi run --as-is --offline tools test coverage`.
 <!-- SECTION:NOTES:END -->
