@@ -1,4 +1,4 @@
-//! Publish an existing verified profile export, pinned to an earlier payload commit.
+//! Publish an existing verified profile export after checking its Git history floor.
 
 use super::git::Publisher;
 use crate::application::ports::{ProcessRunner, ProfileSnapshot};
@@ -46,8 +46,17 @@ pub fn publish_profile(
     let mut publisher = Publisher::open(processes, root, remote, reference)?;
     super::epoch::review(&mut publisher, None, None)?;
     publisher.pinned_source(source, commit)?;
+    let head = publisher
+        .parent
+        .as_deref()
+        .ok_or("configured storage reference is missing; cannot publish a profile")?;
+    if !publisher.is_ancestor(commit, head)? {
+        return Err(format!(
+            "configured storage reference {reference} at {head} does not contain pinned storage commit {commit} in its history; refusing profile publication"
+        ));
+    }
     let files = files(&directory, &directory)?;
-    let published = verify_pinned_payloads(&publisher, commit, &files)?;
+    let published = verify_pinned_payloads(&publisher, head, &files)?;
     let sharded = tempfile::tempdir().map_err(|_| "cannot stage sharded profile publication")?;
     for (relative, path) in files {
         // An alias is republished even when it already exists: it is the mutable pointer
@@ -106,13 +115,14 @@ fn files(root: &Path, directory: &Path) -> Result<BTreeMap<String, PathBuf>, Str
     Ok(result)
 }
 
-/// Verifies every exported payload against the pinned commit, and returns the ones the
-/// pinned commit already carries.
+/// Verifies every exported payload against the current ref head, and returns the ones the
+/// head already carries.
 ///
-/// A manifest cannot repair its own locked history, so every original behind it must
-/// already be in the pinned commit. The pinned commit is also the authority on where: a
-/// generation is copied as it was locked, not as this build would lay it out today, which
-/// is why the answer is a set of paths rather than a yes.
+/// The plan's commit is checked separately as a history floor. A profile publication cannot
+/// repair a head that lacks one of its payloads, so every original behind it must already be
+/// present at the current head. That head is also the authority on where: a generation is
+/// copied as it is currently published, not as this build would lay it out today, which is
+/// why the answer is a set of paths rather than a yes.
 ///
 /// # Errors
 /// Returns a message naming the path it looked for when a payload is in none of them.
@@ -128,7 +138,7 @@ fn verify_pinned_payloads(
             continue;
         }
         let digest = isolock_cas::digest_file(path).map_err(|error| error.to_string())?;
-        // The pinned commit decides where these bytes live, so every tree that could hold
+        // The current head decides where these bytes live, so every tree that could hold
         // them is tried: the one the export chose, both channel trees, and the pre-split
         // path an older generation used for an executable. The export and the generation
         // can disagree legitimately — a digest is reviewed as an artifact and also locked

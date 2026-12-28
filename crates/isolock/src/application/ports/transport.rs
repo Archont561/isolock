@@ -15,11 +15,14 @@ pub trait ArtifactTransport {
     /// The source snapshot handle this transport resolves for a locked identity.
     type Snapshot: SourceSnapshot;
 
-    /// Resolves the configured source, optionally pinned to a locked identity.
+    /// Resolves the configured source, optionally constrained by a locked identity.
+    ///
+    /// A Git snapshot is selected from the configured ref head; when locked, the plan's
+    /// commit must be reachable from that head as a minimum history floor.
     ///
     /// # Errors
-    /// Returns a [`crate::configuration::ConfigurationError`] when no source is configured, or the snapshot
-    /// does not match the locked commit.
+    /// Returns a [`crate::configuration::ConfigurationError`] when no source is configured, the ref
+    /// cannot provide the locked floor, or the transport cannot resolve the snapshot.
     fn snapshot(&self, locked: Option<&StorageIdentity>) -> UseCaseResult<Self::Snapshot>;
 
     /// Fetches the manifest graph into the store before any payload byte is copied.

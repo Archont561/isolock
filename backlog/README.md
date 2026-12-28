@@ -67,13 +67,13 @@ Unmilestoned follow-ups:
 | `ISO-93` | Make Bun lockfile v2 planning deterministic and complete | To Do | Bun v2 lockfiles and repeated-descriptor install paths still need to be handled in this base tree. |
 | `ISO-94` | Accept npm tarballs with non-package root directories | To Do | Materialization still requires the top-level directory to be named `package`. |
 | `ISO-95` | Preserve Conda build identity in published package records | To Do | Same-version Conda rebuilds with different build strings currently collide. |
-| `ISO-96` | Fetch artifacts published after the plan storage commit | To Do | A profile fetch can miss artifacts published after the committed plan's storage snapshot. |
+| `ISO-96` | Fetch artifacts published after the plan storage commit | Done | Git fetch and profile publication use the configured ref head while requiring `storage.commit` to remain an ancestor; selected bytes remain digest-verified. |
 
 `ISO-93` and `ISO-94` track GitHub issues #183–#185, which are closed, but the corresponding
 fixes are absent from this base tree. The task records remain `To Do` until implementation is
-merged. `ISO-95` and `ISO-96` track open GitHub issues #187 and #188. `ISO-87` is withdrawn;
-task files other than `ISO-93` through `ISO-96` are `Done`. The deferred capabilities below are
-not active backlog tasks.
+merged. `ISO-95` and `ISO-96` track open GitHub issues #187 and #188; ISO-96's implementation is
+complete on this branch. `ISO-87` is withdrawn; task files other than `ISO-93` through `ISO-95`
+are `Done`. The deferred capabilities below are not active backlog tasks.
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
 ISO-23 implements reviewed local/explicit-connected ingestion, linear publication,
@@ -84,8 +84,8 @@ solving, selective Git/HTTP transport, connected proxy-miss fetching, and broade
 publication coverage remain deferred.
 
 **Current status:** All scoped milestones from M0 through M15 are recorded complete. `ISO-93`
-through `ISO-96` remain unmilestoned `To Do` tasks; no active milestone is currently scoped. The
-product capabilities listed above as deferred are not active backlog tasks.
+through `ISO-95` remain unmilestoned `To Do` tasks; `ISO-96` is Done. No active milestone is
+currently scoped. The product capabilities listed above as deferred are not active backlog tasks.
 
 **M11 (complete):** [M11](milestones/m-11%20-%20m11-%E2%80%94-the-restore-loop-closes.md)
 closed the documented loop from an empty repository. It resolved the seed-pin/ingest mismatch

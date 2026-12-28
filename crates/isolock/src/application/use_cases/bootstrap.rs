@@ -391,7 +391,7 @@ fn retrieve<S: PlanStore, T: ArtifactTransport>(
         // not exist in the source until that publication runs. Reading it first fails on the
         // very object publication creates, and the payloads are never fetched. The locked graph
         // is used instead, checked the way the source read checks it, and every blob is still
-        // verified against the pinned commit as it enters CAS.
+        // verified against a ref-head snapshot whose history contains the plan's pinned floor.
         let source = transport.snapshot(Some(&selected.storage))?;
         let mut blobs = StoreBlobs { store };
         let fetched = if settings.storage.transport == Transport::Git {

@@ -1366,10 +1366,11 @@ def publish_seed(args: argparse.Namespace) -> None:
     network is involved in deciding what enters the generation. The `source` field is the
     URL the artifact will be available at, which is the release this job is publishing.
 
-    Deliberately payloads-only. A plan cannot be published here: it would have to be locked
-    against a commit this step is about to create, and a plan that names a closure the
-    generation does not yet carry is the `v0.2.1` defect. The plan follows the next release,
-    in the reviewed order `docs/content/docs/release-publication-order.mdx` states.
+    Deliberately payloads-only: this release job has no reviewed profile/platform selection
+    and must not synthesize a plan from build outputs. A later explicit profile publication
+    can use the new payloads without rewriting an unchanged plan, provided the configured ref
+    still contains the plan's storage commit as an ancestor and the locked inputs match. The
+    reviewed release order remains in `docs/content/docs/release-publication-order.mdx`.
     """
     platform = SEED_PLATFORMS.get(args.platform)
     if platform is None:

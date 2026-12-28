@@ -1,6 +1,8 @@
 //! Selective directory transport and an explicitly reported full-snapshot Git fallback.
 
-use crate::application::ports::{BlobStore, ProcessRequest, ProcessRunner, UseCaseResult};
+use crate::application::ports::{
+    BlobStore, ProcessOutput, ProcessRequest, ProcessRunner, UseCaseResult,
+};
 use crate::configuration::{ConfigurationError, Storage, Transport};
 use crate::infrastructure::profile_store;
 use isolock_cas::{FileStore, Sha256Digest};
@@ -70,17 +72,32 @@ pub fn snapshot(
             crate::infrastructure::config::absolute(root, Path::new(source)),
         )),
         Transport::Git => {
-            let reference = locked
-                .and_then(|identity| identity.commit.as_deref())
-                .unwrap_or(&storage.reference);
-            let snapshot = git_snapshot(processes, root, source, reference)?;
-            if let (Some(expected), Snapshot::Git { commit, .. }) = (
-                locked.and_then(|identity| identity.commit.as_ref()),
-                &snapshot,
-            ) {
-                if expected != commit {
-                    return Err("Git snapshot does not match locked storage commit".into());
+            let floor = if let Some(identity) = locked {
+                if identity.kind != "git"
+                    || identity.repository.as_deref() != Some(source)
+                    || identity.reference.as_deref() != Some(&storage.reference)
+                {
+                    return Err(
+                        "locked input changed: storage.repository or storage.reference".into(),
+                    );
                 }
+                let commit = identity
+                    .commit
+                    .as_deref()
+                    .ok_or("Git profile plan has no pinned storage commit")?;
+                if !isolock_core::is_full_commit(commit) {
+                    return Err("invalid pinned Git storage commit".into());
+                }
+                Some(commit)
+            } else {
+                None
+            };
+            // Resolve the configured ref, not the plan's commit. The immutable plan
+            // commit is a history floor: newer publications may add the selected bytes,
+            // but a ref reset that drops the floor must never satisfy the lock.
+            let snapshot = git_snapshot(processes, root, source, &storage.reference)?;
+            if let (Some(floor), Snapshot::Git { repository, commit }) = (floor, &snapshot) {
+                ensure_floor(processes, repository, storage, floor, commit)?;
             }
             Ok(snapshot)
         }
@@ -117,9 +134,79 @@ fn git_snapshot(
             reference,
         ],
     )?;
+    let commit = resolved_head(processes, &repository)?;
+    Ok(Snapshot::Git { repository, commit })
+}
+
+/// Requires the plan's storage commit to be reachable from the configured ref head.
+///
+/// The transport initially fetches a shallow head so ordinary restores do not import the
+/// storage ref's entire history. When the locked floor is older, it deepens only as far as
+/// needed, doubling the requested depth. A shallow boundary left by an earlier fetch is
+/// considered only when it lies on this head's ancestry, so unrelated cached shallow tips
+/// cannot make an unrelated ref look like it has more history to inspect.
+fn ensure_floor(
+    processes: &dyn ProcessRunner,
+    repository: &Path,
+    storage: &Storage,
+    floor: &str,
+    head: &str,
+) -> Result<(), String> {
+    let source = storage
+        .source
+        .as_deref()
+        .ok_or("Git transport requires storage.source")?;
+    let reference = storage.reference.as_str();
+    let mut deepen = 32_u32;
+    loop {
+        if git_has_commit(processes, repository, floor)?
+            && git_is_ancestor(processes, repository, floor, head)?
+        {
+            return Ok(());
+        }
+        if !has_shallow_ancestor(processes, repository, head)? {
+            return Err(format!(
+                "configured Git reference {reference} at {head} does not contain pinned storage commit {floor} in its history; refusing to fetch profile artifacts"
+            ));
+        }
+        let before = shallow_state(repository)?;
+        let deepen_argument = format!("--deepen={deepen}");
+        git(
+            processes,
+            repository,
+            &[
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                &deepen_argument,
+                "--",
+                source,
+                reference,
+            ],
+        )?;
+        let fetched_head = resolved_head(processes, repository)?;
+        if fetched_head != head {
+            return Err(format!(
+                "configured Git reference {reference} moved from {head} to {fetched_head} while verifying pinned storage commit {floor}; retry the fetch"
+            ));
+        }
+        if shallow_state(repository)? == before {
+            return Err(format!(
+                "configured Git reference {reference} cannot provide pinned storage commit {floor}; history stopped before the pinned snapshot"
+            ));
+        }
+        deepen = deepen.checked_mul(2).ok_or_else(|| {
+            format!(
+                "cannot establish whether configured Git reference {reference} contains pinned storage commit {floor}; history exceeds the supported fetch depth"
+            )
+        })?;
+    }
+}
+
+fn resolved_head(processes: &dyn ProcessRunner, repository: &Path) -> Result<String, String> {
     let commit = String::from_utf8(git(
         processes,
-        &repository,
+        repository,
         &["rev-parse", "--verify", "FETCH_HEAD^{commit}"],
     )?)
     .map_err(|_| "Git commit is not UTF-8")?
@@ -131,7 +218,93 @@ fn git_snapshot(
     if !isolock_core::is_full_commit(&commit) {
         return Err("invalid resolved Git commit".into());
     }
-    Ok(Snapshot::Git { repository, commit })
+    Ok(commit)
+}
+
+fn git_has_commit(
+    processes: &dyn ProcessRunner,
+    repository: &Path,
+    commit: &str,
+) -> Result<bool, String> {
+    let expression = format!("{commit}^{{commit}}");
+    let output = git_command(
+        processes,
+        repository,
+        &["rev-parse", "--verify", "--quiet", &expression],
+    )?;
+    match output.code {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(command_failure("cannot inspect pinned Git commit", &output)),
+    }
+}
+
+fn git_is_ancestor(
+    processes: &dyn ProcessRunner,
+    repository: &Path,
+    ancestor: &str,
+    descendant: &str,
+) -> Result<bool, String> {
+    let output = git_command(
+        processes,
+        repository,
+        &["merge-base", "--is-ancestor", ancestor, descendant],
+    )?;
+    match output.code {
+        Some(0) => Ok(true),
+        Some(1) => Ok(false),
+        _ => Err(command_failure(
+            "cannot verify Git snapshot ancestry",
+            &output,
+        )),
+    }
+}
+
+fn has_shallow_ancestor(
+    processes: &dyn ProcessRunner,
+    repository: &Path,
+    head: &str,
+) -> Result<bool, String> {
+    let state = shallow_state(repository)?;
+    for boundary in state.lines() {
+        if git_is_ancestor(processes, repository, boundary, head)? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn shallow_state(repository: &Path) -> Result<String, String> {
+    match fs::read_to_string(repository.join("shallow")) {
+        Ok(state) => Ok(state),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+        Err(error) => Err(format!("cannot inspect Git shallow history: {error}")),
+    }
+}
+
+fn git_command(
+    processes: &dyn ProcessRunner,
+    repository: &Path,
+    arguments: &[&str],
+) -> Result<ProcessOutput, String> {
+    processes
+        .run(
+            &ProcessRequest::new("git")
+                .argument("-C")
+                .argument(repository.to_string_lossy())
+                .arguments(arguments.iter().copied()),
+        )
+        .map_err(|failure| format!("cannot start Git transport: {failure}"))
+}
+
+fn command_failure(prefix: &str, output: &ProcessOutput) -> String {
+    let detail = String::from_utf8_lossy(&output.stderr);
+    let detail = detail.trim();
+    if detail.is_empty() {
+        prefix.into()
+    } else {
+        format!("{prefix}: {detail}")
+    }
 }
 
 fn git(
@@ -139,28 +312,15 @@ fn git(
     repository: &Path,
     arguments: &[&str],
 ) -> Result<Vec<u8>, String> {
-    let output = processes
-        .run(
-            &ProcessRequest::new("git")
-                .argument("-C")
-                .argument(repository.to_string_lossy())
-                .arguments(arguments.iter().copied()),
-        )
-        .map_err(|failure| format!("cannot start Git transport: {failure}"))?;
+    let output = git_command(processes, repository, arguments)?;
     if !output.success {
         // Git's own message is the actionable part, for the same reason publication reports it:
         // a refused shallow fetch, a server that will not serve a commit by id, and a missing
         // repository all fail here and need different fixes. Without it the operator learns
         // only that a transport that works by hand failed inside the tool.
-        let detail = String::from_utf8_lossy(&output.stderr);
-        let detail = detail.trim();
-        let reason = if detail.is_empty() {
-            String::new()
-        } else {
-            format!(": {detail}")
-        };
-        return Err(format!(
-            "Git transport failed; check the source, reference and repository access{reason}"
+        return Err(command_failure(
+            "Git transport failed; check the source, reference and repository access",
+            &output,
         ));
     }
     Ok(output.stdout)
@@ -581,12 +741,165 @@ fn git_object(processes: &dyn ProcessRunner, repository: &Path, commit: &str, pa
 
 #[cfg(test)]
 mod tests {
-    use super::{git, name_missing};
+    use super::{
+        ensure_floor, git, git_has_commit, git_is_ancestor, name_missing, shallow_state, snapshot,
+    };
     use crate::application::ports::fakes::FakeProcesses;
+    use crate::configuration::{Storage, Transport};
     use isolock_cas::Sha256Digest;
-    use isolock_plan::profile::ProfileManifest;
+    use isolock_plan::profile::{ProfileManifest, StorageIdentity};
     use std::collections::BTreeMap;
+    use std::fs;
     use std::path::Path;
+
+    fn test_git_storage() -> Storage {
+        Storage {
+            transport: Transport::Git,
+            source: Some("https://example.invalid/storage.git".into()),
+            reference: "refs/heads/isolock/v1".into(),
+            ..Storage::default()
+        }
+    }
+
+    fn shallow_repository(boundary: &str) -> tempfile::TempDir {
+        let repository = tempfile::tempdir().expect("temporary repository directory");
+        fs::write(repository.path().join("shallow"), format!("{boundary}\n"))
+            .expect("write shallow boundary");
+        repository
+    }
+
+    #[test]
+    fn locked_git_snapshot_rejects_changed_storage_identity_before_fetching() {
+        let storage = test_git_storage();
+        let locked = StorageIdentity {
+            kind: "git".into(),
+            repository: Some("https://example.invalid/old-storage.git".into()),
+            reference: Some(storage.reference.clone()),
+            commit: Some("a".repeat(40)),
+        };
+        let processes = FakeProcesses::new();
+
+        let error = snapshot(&processes, Path::new("/unused"), &storage, Some(&locked))
+            .expect_err("a changed repository cannot satisfy a locked snapshot");
+
+        assert_eq!(
+            error,
+            "locked input changed: storage.repository or storage.reference"
+        );
+        assert!(processes.invocations().is_empty());
+    }
+
+    #[test]
+    fn locked_git_snapshot_requires_a_full_pinned_commit() {
+        let storage = test_git_storage();
+        let locked = StorageIdentity {
+            kind: "git".into(),
+            repository: storage.source.clone(),
+            reference: Some(storage.reference.clone()),
+            commit: Some("not-a-commit".into()),
+        };
+        let processes = FakeProcesses::new();
+
+        let error = snapshot(&processes, Path::new("/unused"), &storage, Some(&locked))
+            .expect_err("a malformed lock cannot select a Git snapshot");
+
+        assert_eq!(error, "invalid pinned Git storage commit");
+        assert!(processes.invocations().is_empty());
+    }
+
+    #[test]
+    fn ancestry_probes_report_unexpected_git_exit_codes() {
+        let commit = "a".repeat(40);
+        let error = git_has_commit(
+            &FakeProcesses::new().failing_with(128, ""),
+            Path::new("/unused"),
+            &commit,
+        )
+        .expect_err("an unexpected rev-parse failure is not a missing commit");
+        assert!(
+            error.starts_with("cannot inspect pinned Git commit"),
+            "{error}"
+        );
+
+        let error = git_is_ancestor(
+            &FakeProcesses::new().failing_with(128, ""),
+            Path::new("/unused"),
+            &commit,
+            &commit,
+        )
+        .expect_err("an unexpected merge-base failure is not a false ancestry result");
+        assert!(
+            error.starts_with("cannot verify Git snapshot ancestry"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn floor_check_rejects_a_ref_that_moves_while_history_is_deepened() {
+        const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const MOVED_HEAD: &str = "cccccccccccccccccccccccccccccccccccccccc";
+        const FLOOR: &str = "dddddddddddddddddddddddddddddddddddddddd";
+        let repository = shallow_repository("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        let processes = FakeProcesses::new()
+            .failing_with(1, "")
+            .succeeding()
+            .succeeding()
+            .printing(MOVED_HEAD.as_bytes().to_vec());
+
+        let error = ensure_floor(
+            &processes,
+            repository.path(),
+            &test_git_storage(),
+            FLOOR,
+            HEAD,
+        )
+        .expect_err("a changed ref head requires a fresh fetch");
+
+        assert!(
+            error.contains(&format!("moved from {HEAD} to {MOVED_HEAD}")),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn floor_check_rejects_a_server_that_does_not_deepen_history() {
+        const HEAD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        const FLOOR: &str = "dddddddddddddddddddddddddddddddddddddddd";
+        let repository = shallow_repository("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        let processes = FakeProcesses::new()
+            .failing_with(1, "")
+            .succeeding()
+            .succeeding()
+            .printing(HEAD.as_bytes().to_vec());
+
+        let error = ensure_floor(
+            &processes,
+            repository.path(),
+            &test_git_storage(),
+            FLOOR,
+            HEAD,
+        )
+        .expect_err("a shallow server that makes no progress cannot verify the lock");
+
+        assert!(
+            error.contains("history stopped before the pinned snapshot"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn shallow_history_read_errors_are_reported() {
+        let repository = tempfile::tempdir().expect("temporary repository directory");
+        fs::create_dir(repository.path().join("shallow")).expect("make shallow path unreadable");
+
+        let error = shallow_state(repository.path())
+            .expect_err("a directory is not a readable shallow-boundary file");
+
+        assert!(
+            error.starts_with("cannot inspect Git shallow history"),
+            "{error}"
+        );
+    }
 
     /// A Git failure carries Git's own sentence, not only the generic clause.
     ///

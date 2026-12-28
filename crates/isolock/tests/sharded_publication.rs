@@ -229,8 +229,8 @@ fn prepare_remote(project: &Project, artifact: &[u8]) -> PathBuf {
 /// Publishes the reviewed payloads, then the profile manifest that pins them.
 ///
 /// A published generation is two commits: the payloads, then the manifest describing
-/// them. Locking the plan between the two is what lets the manifest name the commit a
-/// consumer verifies the parts against.
+/// them. The plan records the payload commit as a floor; consumers resolve the published
+/// ref head and still verify every reconstructed artifact against its locked digest.
 fn publish(project: &Project, artifact: &[u8]) {
     let originals = project.root().join("originals");
     fs::create_dir_all(&originals).unwrap();

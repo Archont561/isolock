@@ -48,14 +48,17 @@ than the host running it.
 
 ### The ordering constraint this run found
 
-A plan names the storage commit it was locked against, and publication reads each payload **at
-that commit**. The first attempt pinned `ca40a856` — the seed's own publication — and the
-profile dispatch failed twice with `fatal: Needed a single revision`, because the new
-`Cargo.lock` (`d63b8638`) did not reach the branch until three commits later at `9ae66787`.
+At the time of this captured run, both profile fetch and publication treated the plan's
+storage commit as an exact snapshot. The first attempt pinned `ca40a856` — the seed's own
+publication — and the profile dispatch failed twice with `fatal: Needed a single revision`,
+because the new `Cargo.lock` (`d63b8638`) did not reach the branch until three commits later
+at `9ae66787`.
 
-Relocking against the generation that holds every input fixed it. The rule is worth stating
-plainly, because the earlier generations satisfied it by accident of ordering: **publish the
-inputs before choosing the commit the plan pins.**
+ISO-96 replaces that fetch contract: an online Git fetch selects from the configured ref head
+provided the plan's immutable commit remains its ancestor, and profile publication verifies
+against that same current head. A later payload publication no longer requires moving an
+otherwise unchanged plan's `storage.commit`. A genuinely changed lockfile input still requires
+a reviewed plan update; publication cannot silently change the bytes the plan locked.
 
 ## The transcript
 
