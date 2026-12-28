@@ -1,6 +1,6 @@
 [workspace]
 name = "isolock"
-version = "0.1.0"
+version = "0.3.0"
 channels = ["conda-forge"]
 platforms = ["linux-64"]
 # PyPI dependencies below are standalone CLIs and need no Conda/PyPI alias mapping.
