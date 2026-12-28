@@ -96,6 +96,12 @@ is printed, the exit code is unchanged. Seeds and runtimes are provisioned from
 `sync` always consumes a reviewed lock, even without the documentary `--locked` flag.
 `sync --offline` forbids all transport, including with `--manifest`.
 
+An online Git `fetch` resolves the configured ref head, not the exact `storage.commit` in the
+plan. That commit remains a required history floor: the head must descend from it, and each
+selected payload is still checked against its locked digest before CAS accepts it. A later
+payload publication can therefore satisfy an unchanged plan; an unavailable floor, absent
+payload, or mismatched bytes is an error. After `fetch`, offline sync remains transport-free.
+
 `sync` has a `bootstrap` alias, and `.isolock/bootstrap.sh` in profile mode provisions the
 verified Isolock seed and then runs exactly that command. The three ways to say it are one
 step, not three: use whichever fits, and expect the same materialized profile.
@@ -127,11 +133,12 @@ isolock plan --profile rust-pixi --platform linux-64
 isolock push --profile rust-pixi --platform linux-64
 ```
 
-Planning pins `storage.reference` to the payload commit. The subsequent profile publication
-requires that all exported original bytes already exist in that commit; it cannot repair
-locked history or publish to a different source. Restores read manifests from the named ref
-but payloads exclusively from the locked commit. The fallback explicitly warns that shallow
-fetching transfers a **broader snapshot**, not a blob-selective Git transfer.
+Planning records the current storage ref head in `storage.commit` as an immutable history
+floor. The subsequent profile publication and online restores resolve the configured ref head
+and require it to retain that floor as an ancestor; every selected original must be present at
+that head and match its locked digest. They cannot repair a missing payload or publish to a
+different source. The fallback explicitly warns that Git transfers a **broader snapshot**, not
+a blob-selective transfer, and deepens history only as needed to verify the floor.
 
 `export` itself remains local. `push` is an explicit, non-force, linear storage publication,
 with a reviewed-artifact marker required on an existing destination. An original over 95 MiB

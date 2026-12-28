@@ -587,19 +587,18 @@ impl<'a> Publisher<'a> {
         expected: &str,
     ) -> Result<(), String> {
         // Named rather than left to `rev-parse`, which reports a missing path and a bad
-        // revision identically ("fatal: invalid object name"). A stale pin and an
-        // unpublished payload need opposite remedies, so the error states both values the
-        // reader would otherwise have to go and find: the commit that was read, and the
-        // path that was not there.
+        // revision identically ("fatal: invalid object name"). An absent payload needs a
+        // different remedy from a digest mismatch, so the error states both values the reader
+        // would otherwise have to go and find: the ref-head commit that was read and the path
+        // that was not there.
         let lookup = checked(
             self.output(&["rev-parse", "--verify", &format!("{commit}:{path}")])?,
             "locked payload lookup",
         );
         let Ok(lookup) = lookup else {
             return Err(format!(
-                "locked payload lookup failed: commit {commit} does not carry {path}; publish \
-                 these bytes to that commit, or re-lock the profile against a generation that \
-                 already holds them"
+                "locked payload lookup failed: configured ref head {commit} does not carry {path}; publish \
+                 these bytes to the configured ref before publishing the profile"
             ));
         };
         let actual = object_id(&lookup)?;
@@ -608,14 +607,14 @@ impl<'a> Publisher<'a> {
             // specification of this diagnostic and assert it; the commit and both object ids
             // are added so the reader does not have to go and look up which bytes drifted.
             return Err(format!(
-                "locked storage commit {commit} does not contain the selected verified payload \
+                "configured Git ref head {commit} does not contain the selected verified payload \
                  bytes at {path}: expected {expected}, found {actual}"
             ));
         }
         Ok(())
     }
 
-    /// Whether a path exists in a pinned commit.
+    /// Whether a path exists in a selected snapshot commit.
     fn pinned_path_exists(&self, commit: &str, path: &str) -> bool {
         self.run(
             &["cat-file", "-e", &format!("{commit}:{path}")],
@@ -1042,9 +1041,8 @@ mod lookup_tests {
     }
 
     /// `rev-parse` rejects a missing path and a bad revision with the same one-line message,
-    /// so a caller reading only Git's stderr cannot tell an unpublished payload from a pin
-    /// that points at the wrong commit -- and the remedies are opposite. The message must
-    /// name both values.
+    /// so a caller reading only Git's stderr cannot identify which selected payload is absent.
+    /// The message must name the ref-head snapshot, path, and action that makes it available.
     #[test]
     fn a_missing_payload_names_the_commit_and_the_path() {
         let processes = FakeProcesses::new().failing_because(128, "fatal: invalid object name");
@@ -1064,8 +1062,8 @@ mod lookup_tests {
         );
         assert!(error.contains(&path), "the missing path is named: {error}");
         assert!(
-            error.contains("re-lock"),
-            "the two remedies are distinguished: {error}"
+            error.contains("publish these bytes"),
+            "the missing payload's remedy is named: {error}"
         );
     }
 

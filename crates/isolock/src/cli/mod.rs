@@ -378,7 +378,7 @@ impl Isolock {
     }
 }
 
-/// Exports the currently locked profile so publication can pin its earlier payload commit.
+/// Exports the currently locked profile after validating its inputs and storage floor.
 struct SnapshotAdapter<'a> {
     context: &'a AppContext,
 }

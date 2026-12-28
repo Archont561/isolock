@@ -227,9 +227,12 @@ live-tree limit and does not apply a cumulative-history policy automatically.
 
 ### Publish a locked profile in two phases
 
-Profile manifests must pin a commit that **already contains every reachable original**,
-including each byte-pinned input file in `manifest.inputs`. Planning may capture local
-input bytes into CAS, but it cannot retroactively put them into an earlier storage commit.
+A profile plan's `storage.commit` is an immutable **history floor**, not a ceiling on later
+publications. The configured Git ref must still contain that commit in its ancestry, and the
+current ref head must carry every reachable original, including each byte-pinned input file
+in `manifest.inputs`, before the profile is published or fetched. Planning may capture local
+input bytes into CAS, but a cold consumer cannot retrieve them until a publication puts them
+on the configured ref.
 
 An input is a project file, so it has no URL to download: `ingest-pins --inputs` emits one
 `generic` record per input with a `file://` source, and those records are published by
@@ -255,10 +258,12 @@ isolock push --profile rust-standalone --platform linux-64
 ```
 
 The second publication reuses the existing verified profile export. It requires matching
-storage identity, unchanged locked inputs/configuration, and identical payload blobs in the
-pinned commit. It publishes immutable manifest objects and replaceable profile aliases;
-it does not replan or repair locked history. `export --output DIRECTORY` remains
-a separate local operation and does not publish.
+storage identity, unchanged locked inputs/configuration, a current ref head that retains the
+plan's storage commit as an ancestor, and identical payload blobs at that head. Payloads
+published after the plan can therefore be reused without rewriting the plan; a ref reset that
+drops its floor fails closed. The command publishes immutable manifest objects and replaceable
+profile aliases; it does not replan or repair a missing payload. `export --output DIRECTORY`
+remains a separate local operation and does not publish.
 
 A cold consumer with the matching reviewed project/configuration can then use:
 
@@ -269,9 +274,13 @@ isolock sync --profile rust-standalone --platform linux-64 --locked --offline
 cargo build --locked --offline
 ```
 
-Git discovers manifests at the named ref and obtains payloads from the locked commit. Its
-fallback transfers a **broader snapshot**; only the selected closure enters the consumer
-CAS. It is not blob-selective Git transfer. Once originals are in that CAS, offline sync
+Git discovers manifests and resolves payloads at the configured ref head. For a locked
+profile, `storage.commit` is a floor: the fetched head must contain that commit in its history,
+then every selected blob is read from the head and SHA-256-verified into CAS. Payloads published
+after the plan can satisfy a fetch without changing the immutable plan or its lockfile inputs;
+a ref reset that drops the floor, an absent payload, or mismatched bytes still fails closed.
+The Git fallback transfers a **broader snapshot**; only the selected closure enters consumer
+CAS. It is not blob-selective Git transfer. Once originals are in that CAS, `sync --offline`
 and execution do not require the original files or storage remote. See [profiles](./profiles.mdx)
 for provider-specific boundaries and bootstrap instructions.
 

@@ -4,17 +4,247 @@
 mod support;
 
 use isolock_cas::{FileStore, Sha256Digest};
-use isolock_plan::profile::{ArchiveFormat, PlatformTools};
+use isolock_plan::profile::{ArchiveFormat, ArtifactKind, PlatformTools, ProfileManifest};
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use support::{archive, text, Fixture, PLATFORM, RUST_PROFILE};
 
 #[test]
-fn git_snapshot_fallback_is_reported_and_uses_the_locked_payload_commit() {
+fn git_fetch_uses_the_ref_head_above_the_immutable_plan_floor() {
+    let fixture = plan_before_payload_is_published();
+    let floor = fixture.plan.storage.commit.as_deref().unwrap();
+    assert!(!published_path(&fixture.repository, &fixture.late_digest).exists());
+    let cas_backup = fixture.project.root.join(".isolock/cas-backup");
+    fs::rename(fixture.project.cas().root(), &cas_backup).unwrap();
+    fs::create_dir_all(fixture.project.cas().root()).unwrap();
+    let old_head =
+        fixture
+            .project
+            .run(&["fetch", "--profile", RUST_PROFILE, "--platform", PLATFORM]);
+    let old_message = text(&old_head);
+    assert!(!old_head.status.success());
+    assert!(
+        old_message.contains(fixture.late_digest.as_str()),
+        "{old_message}"
+    );
+    fs::remove_dir_all(fixture.project.cas().root()).unwrap();
+    fs::rename(cas_backup, fixture.project.cas().root()).unwrap();
+
+    fixture.publish_after_plan();
+    let head = git(&fixture.repository, &["rev-parse", "HEAD"]);
+    assert_ne!(head.trim(), floor);
+    git(
+        &fixture.repository,
+        &["merge-base", "--is-ancestor", floor, head.trim()],
+    );
+    let published = fixture.project.success(&[
+        "push",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--remote",
+        fixture.repository.to_str().unwrap(),
+    ]);
+    assert!(text(&published).contains("Published"));
+    fixture.assert_plan_and_inputs_unchanged();
+    fs::remove_dir_all(fixture.project.cas().root()).unwrap();
+    let digest = fixture.plan.digest().unwrap();
+    let output = fixture.project.success(&[
+        "fetch",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--manifest",
+        digest.as_str(),
+    ]);
+    assert!(text(&output).contains("broader storage snapshot"));
+    assert_eq!(
+        fixture.project.cas().digests().unwrap(),
+        fixture.plan.reachable_blobs()
+    );
+    fixture.assert_plan_and_inputs_unchanged();
+
+    // An offline restore still works when neither the storage ref nor the transport cache exists.
+    fs::remove_dir_all(&fixture.repository).unwrap();
+    fs::remove_dir_all(fixture.project.root.join(".isolock/transport")).unwrap();
+    fixture.project.sync(RUST_PROFILE);
+    assert!(fixture.project.bin(RUST_PROFILE, "cargo").is_file());
+    fixture.assert_plan_and_inputs_unchanged();
+}
+
+#[test]
+fn git_fetch_rejects_a_ref_head_that_dropped_the_pinned_floor() {
+    let fixture = plan_before_payload_is_published();
+    fixture.publish_after_plan();
+    fixture.project.success(&[
+        "push",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--remote",
+        fixture.repository.to_str().unwrap(),
+    ]);
+    replace_head_with_unrelated_root(&fixture.repository);
+    fs::remove_dir_all(fixture.project.cas().root()).unwrap();
+    let digest = fixture.plan.digest().unwrap();
+    let output = fixture.project.run(&[
+        "fetch",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--manifest",
+        digest.as_str(),
+    ]);
+    let message = text(&output);
+    assert!(!output.status.success());
+    assert!(
+        message.contains("does not contain pinned storage commit"),
+        "{message}"
+    );
+    assert!(message.contains(fixture.plan.storage.commit.as_deref().unwrap()));
+    assert!(!fixture
+        .project
+        .cas()
+        .verified(&fixture.late_digest)
+        .unwrap());
+}
+
+#[test]
+fn git_profile_publication_rejects_a_ref_head_that_dropped_the_pinned_floor() {
+    let fixture = plan_before_payload_is_published();
+    fixture.publish_after_plan();
+    replace_head_with_unrelated_root(&fixture.repository);
+    let head = git(&fixture.repository, &["rev-parse", "HEAD"]);
+    let output = fixture.project.run(&[
+        "push",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--remote",
+        fixture.repository.to_str().unwrap(),
+    ]);
+    let message = text(&output);
+    assert!(!output.status.success());
+    assert!(
+        message.contains("does not contain pinned storage commit"),
+        "{message}"
+    );
+    assert!(message.contains(fixture.plan.storage.commit.as_deref().unwrap()));
+    assert_eq!(git(&fixture.repository, &["rev-parse", "HEAD"]), head);
+    fixture.assert_plan_and_inputs_unchanged();
+}
+
+#[test]
+fn git_fetch_refuses_bytes_that_do_not_match_the_locked_digest() {
+    let fixture = plan_before_payload_is_published();
+    fixture.publish_after_plan();
+    fixture.project.success(&[
+        "push",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--remote",
+        fixture.repository.to_str().unwrap(),
+    ]);
+    fs::write(
+        published_path(&fixture.repository, &fixture.late_digest),
+        b"different payload bytes",
+    )
+    .unwrap();
+    commit(&fixture.repository);
+    fs::remove_dir_all(fixture.project.cas().root()).unwrap();
+    let digest = fixture.plan.digest().unwrap();
+    let output = fixture.project.run(&[
+        "fetch",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--manifest",
+        digest.as_str(),
+    ]);
+    let message = text(&output);
+    assert!(!output.status.success());
+    assert!(message.contains("SHA-256 mismatch"), "{message}");
+    assert!(!fixture
+        .project
+        .cas()
+        .verified(&fixture.late_digest)
+        .unwrap());
+}
+
+#[test]
+fn git_fetch_fails_when_the_configured_storage_ref_is_unavailable() {
+    let fixture = plan_before_payload_is_published();
+    fs::remove_dir_all(&fixture.repository).unwrap();
+    fs::remove_dir_all(fixture.project.cas().root()).unwrap();
+    let digest = fixture.plan.digest().unwrap();
+    let output = fixture.project.run(&[
+        "fetch",
+        "--profile",
+        RUST_PROFILE,
+        "--platform",
+        PLATFORM,
+        "--manifest",
+        digest.as_str(),
+    ]);
+    assert!(!output.status.success());
+    assert!(text(&output).contains("Git transport failed"));
+}
+
+struct LatePayloadFixture {
+    project: Fixture,
+    repository: PathBuf,
+    plan: ProfileManifest,
+    late_digest: Sha256Digest,
+    plan_bytes: Vec<u8>,
+    locked_inputs: BTreeMap<&'static str, Vec<u8>>,
+}
+
+impl LatePayloadFixture {
+    fn publish_after_plan(&self) {
+        self.project.success(&[
+            "export",
+            "--profile",
+            RUST_PROFILE,
+            "--platform",
+            PLATFORM,
+            "--output",
+            self.repository.to_str().unwrap(),
+        ]);
+        self.assert_plan_and_inputs_unchanged();
+        fs::remove_dir_all(self.repository.join("plans")).unwrap();
+        commit(&self.repository);
+    }
+
+    fn assert_plan_and_inputs_unchanged(&self) {
+        let plan_path = self
+            .project
+            .root
+            .join(format!(".isolock/plans/{RUST_PROFILE}-{PLATFORM}.lock"));
+        assert_eq!(fs::read(plan_path).unwrap(), self.plan_bytes);
+        for (path, expected) in &self.locked_inputs {
+            assert_eq!(
+                fs::read(self.project.root.join(path)).unwrap().as_slice(),
+                expected.as_slice(),
+                "{path} changed during fetch/publication"
+            );
+        }
+    }
+}
+
+#[allow(clippy::too_many_lines)] // Builds a real Git source, lock, and late-published payload.
+fn plan_before_payload_is_published() -> LatePayloadFixture {
     let project = Fixture::new();
-    project.plan(RUST_PROFILE);
+    let initial = project.plan(RUST_PROFILE);
     let repository = project.temp.path().join("storage");
     project.success(&[
         "export",
@@ -25,15 +255,36 @@ fn git_snapshot_fallback_is_reported_and_uses_the_locked_payload_commit() {
         "--output",
         repository.to_str().unwrap(),
     ]);
+    fs::remove_dir_all(repository.join("plans")).unwrap();
     git(&repository, &["init", "--quiet"]);
-    commit(&repository);
-    let source = fs::read_to_string(project.root.join("isolock.toml")).unwrap();
+    git(&repository, &["checkout", "--quiet", "-b", "isolock/v1"]);
+    git(
+        &repository,
+        &["config", "receive.denyCurrentBranch", "updateInstead"],
+    );
     fs::write(
-        project.root.join("isolock.toml"),
+        repository.join("isolock-storage.json"),
+        b"{\"schema-version\":1,\"format\":\"reviewed-artifacts\"}\n",
+    )
+    .unwrap();
+    let late_digest = initial
+        .artifacts
+        .iter()
+        .find(|artifact| artifact.kind == ArtifactKind::Cargo)
+        .unwrap()
+        .digest
+        .clone();
+    fs::remove_file(published_path(&repository, &late_digest)).unwrap();
+    commit(&repository);
+    let first_commit = git(&repository, &["rev-parse", "HEAD"]);
+    let config_path = project.root.join("isolock.toml");
+    let source = fs::read_to_string(&config_path).unwrap();
+    fs::write(
+        &config_path,
         source.replace(
             "[storage]",
             &format!(
-                "[storage]\ntransport='git'\nreference='HEAD'\nsource={}\n",
+                "[storage]\ntransport='git'\nreference='isolock/v1'\nsource={}\n",
                 toml::Value::String(repository.to_str().unwrap().into())
             ),
         ),
@@ -41,45 +292,69 @@ fn git_snapshot_fallback_is_reported_and_uses_the_locked_payload_commit() {
     .unwrap();
     let plan = project.plan(RUST_PROFILE);
     assert_eq!(plan.storage.kind, "git");
-    let payload_commit = plan.storage.commit.clone().unwrap();
-    project.success(&[
-        "export",
-        "--profile",
-        RUST_PROFILE,
-        "--platform",
-        PLATFORM,
-        "--output",
-        repository.to_str().unwrap(),
-    ]);
-    commit(&repository);
-    let head = git(&repository, &["rev-parse", "HEAD"]);
-    assert_ne!(head.trim(), payload_commit);
-    fs::remove_dir_all(project.cas().root()).unwrap();
-    let output = project.success(&[
-        "fetch",
-        "--profile",
-        RUST_PROFILE,
-        "--platform",
-        PLATFORM,
-        "--manifest",
-        plan.digest().unwrap().as_str(),
-    ]);
-    assert!(text(&output).contains("broader storage snapshot"));
-    assert_eq!(project.cas().digests().unwrap(), plan.reachable_blobs());
-    let output = project
-        .command(&[
-            "plan",
-            "--profile",
-            RUST_PROFILE,
-            "--platform",
-            PLATFORM,
-            "--ci",
-        ])
-        .env("ISOLOCK_STORAGE_REF", "other")
-        .output()
-        .unwrap();
-    assert!(!output.status.success());
-    assert!(text(&output).contains("storage.reference"));
+    assert_eq!(plan.storage.commit.as_deref(), Some(first_commit.trim()));
+    assert_eq!(
+        plan.artifacts
+            .iter()
+            .find(|artifact| artifact.kind == ArtifactKind::Cargo)
+            .unwrap()
+            .digest,
+        late_digest
+    );
+    let plan_bytes = fs::read(
+        project
+            .root
+            .join(format!(".isolock/plans/{RUST_PROFILE}-{PLATFORM}.lock")),
+    )
+    .unwrap();
+    let locked_inputs = [
+        "Cargo.lock",
+        "Cargo.toml",
+        "isolock.toml",
+        "pixi.lock",
+        "pixi.toml",
+    ]
+    .into_iter()
+    .map(|path| (path, fs::read(project.root.join(path)).unwrap()))
+    .collect();
+    git(&project.root, &["init", "--quiet"]);
+    git(&project.root, &["config", "user.name", "Fixture publisher"]);
+    git(
+        &project.root,
+        &["config", "user.email", "publisher@example.invalid"],
+    );
+    LatePayloadFixture {
+        project,
+        repository,
+        plan,
+        late_digest,
+        plan_bytes,
+        locked_inputs,
+    }
+}
+
+fn published_path(repository: &Path, digest: &Sha256Digest) -> PathBuf {
+    repository.join("cas").join(digest.sharded_path())
+}
+
+fn replace_head_with_unrelated_root(repository: &Path) {
+    let tree = git(repository, &["write-tree"]);
+    let root = git(
+        repository,
+        &[
+            "-c",
+            "user.name=Fixture",
+            "-c",
+            "user.email=fixture@example.invalid",
+            "commit-tree",
+            tree.trim(),
+            "-m",
+            "unrelated storage root",
+        ],
+    );
+    let branch = git(repository, &["symbolic-ref", "--short", "HEAD"]);
+    let reference = format!("refs/heads/{}", branch.trim());
+    git(repository, &["update-ref", &reference, root.trim()]);
 }
 
 fn git(repository: &Path, arguments: &[&str]) -> String {

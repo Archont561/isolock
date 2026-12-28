@@ -57,8 +57,9 @@ isolock push --profile dev --platform linux-64
 
 With `storage.transport = "git"` the two `push` calls publish different things: the first
 publishes the artifact objects, the second publishes the locked profile manifest and its
-alias. The second requires the first, because the profile must reference a commit that
-already contains every reachable original.
+alias. The second requires the first, because the current ref head must contain every
+reachable original and retain the plan's `storage.commit` as an ancestor. Later payloads can
+also be used without rewriting the plan, provided the head still satisfies both conditions.
 
 Real output from a scratch project with a local bare remote:
 

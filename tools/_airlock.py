@@ -191,10 +191,9 @@ def ingest(_: argparse.Namespace) -> None:
     # selection is the complete closure the plan locks — a subset would publish a profile
     # naming bytes this generation does not carry.
     if inputs_only:
-        # The caller asked for the inputs alone: the plan it holds pins the commit this
-        # publication is about to create, and a profile publication verifies its payloads
-        # against that commit, so pushing the profile now would refuse on the very bytes the
-        # publication just added.
+        # The caller asked for the inputs alone. This mode is used when a lockfile changed
+        # after the reviewed plan: profile publication must still refuse that changed input,
+        # so the caller reviews and locks the new bytes before publishing the profile.
         _notice("Published the lockfile inputs only; the caller locks and publishes the profile.")
         return
     if profile and platform:
@@ -204,8 +203,9 @@ def ingest(_: argparse.Namespace) -> None:
         # commit the push created, which is a decision review never saw.
         #
         # Publication exports from this machine's CAS, so the closure has to be here first.
-        # `fetch` retrieves it from the generation the steps above just wrote, by the digest
-        # the plan pins rather than by whatever the branch holds now.
+        # `fetch` resolves the current configured ref head, while requiring the plan's
+        # immutable storage commit to remain in its ancestry. A later payload publication can
+        # therefore satisfy this plan without rewriting its storage.commit.
         _run_reporting([binary, "fetch", "--profile", profile, "--platform", platform])
         _run_reporting(
             [
