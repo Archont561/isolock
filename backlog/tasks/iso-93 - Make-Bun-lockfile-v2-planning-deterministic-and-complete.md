@@ -1,7 +1,7 @@
 ---
 id: ISO-93
 title: Make Bun lockfile v2 planning deterministic and complete
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-23 00:00'
 labels: []
@@ -35,25 +35,33 @@ lockfile as the input whose content is locked by the plan.
 ## Acceptance criteria
 
 <!-- SECTION:ACCEPTANCE:BEGIN -->
-- [ ] #1 A valid text Bun lockfile with `lockfileVersion: 2` and `configVersion: 1` is accepted
-  by planning unchanged. Existing supported lockfiles continue to parse, while malformed or
-  unsupported formats fail closed with an actionable diagnostic.
-- [ ] #2 When one package descriptor occurs at multiple install paths, every path is preserved.
-  A regression fixture includes `string-width@7.2.0` nested under both `cliui` and `wrap-ansi`,
-  alongside a conflicting top-level version.
-- [ ] #3 Repeated planning of that fixture produces the same canonical plan and artifact
-  destinations; `plan --ci` reports no drift, and materialization contains both nested package
-  locations.
-- [ ] #4 The fix is reproducibly pinned and does not require changing the user's lockfile header
-  or dropping duplicate package entries. The original lockfile remains the planned input.
-- [ ] #5 Focused parser/plan/materialization regression tests and repository-required validation
-  pass.
+- [x] #1 Bun text lockfile v2 (`lockfileVersion: 2`, `configVersion: 1`) is accepted without
+  modifying the file; v0/v1 remain supported, and malformed or unsupported inputs fail closed
+  with actionable diagnostics.
+- [x] #2 Repeated descriptors preserve every installation path. The regression includes
+  `string-width@7.2.0` beneath both `cliui` and `wrap-ansi`, alongside conflicting top-level
+  `string-width@8.3.0`.
+- [x] #3 Repeated planning is canonical and deterministic; `plan --ci` reports no drift, and
+  offline materialization contains both nested package paths.
+- [x] #4 The fix is pinned without editing the user's Bun lockfile header or dropping duplicate
+  entries; the original `bun.lock` remains a planned input.
+- [x] #5 Focused parser/plan/materialization regressions and repository-required validation pass.
 <!-- SECTION:ACCEPTANCE:END -->
 
 ## Notes
 
 <!-- SECTION:NOTES:BEGIN -->
-The related GitHub issues #183 and #184 are closed, but this task remains `To Do`: the current
-base tree does not contain the corresponding implementation. Keep the work tracked here until
-it is implemented and merged; closing the issue did not itself deliver the fix.
+Implemented and merged in [PR #192](https://github.com/Archont561/isolock/pull/192) at
+`88673852189aea3cfbfbe281b64e229d068409bd`. Bun JSONC is normalized only for parsing; v2 is
+adapted through an internal compatibility view, while the original `bun.lock` bytes remain the
+planned input. Repeated package descriptors retain sorted, distinct installation destinations,
+and conflicting duplicate metadata is rejected.
+
+Regression coverage verifies v0/v1 compatibility, v2 and malformed-input diagnostics, repeated
+canonical plans, `plan --ci`, offline sync, and both nested materializations for
+`string-width@7.2.0`. All required checks on PR #192 passed: quality, hermetic tests and coverage,
+both offline profile jobs, CLI acceptance, documentation, the snapshot guard, and native release
+smoke; the dispatch-only Airlock Package Ingestion job was skipped. The related GitHub issues
+[#183](https://github.com/Archont561/isolock/issues/183) and
+[#184](https://github.com/Archont561/isolock/issues/184) were already closed.
 <!-- SECTION:NOTES:END -->
