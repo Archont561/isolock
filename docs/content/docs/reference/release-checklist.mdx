@@ -8,7 +8,7 @@ description: Reproducible go/no-go procedure for cutting a release.
 The procedure below is the one used to cut a release; the recorded evidence under
 [evidence record](#evidence-record) is from `0.1.0` and is kept as the worked example.
 
-**Current as of 0.2.1.** The gates named here run in `release.yml` on every release, so a
+**Current as of 0.2.2.** The gates named here run in `release.yml` on every release, so a
 candidate that would not be restorable fails there rather than at a consumer.
 
 ## Release scope
@@ -17,6 +17,19 @@ The first release is `0.1.0` (`v0.1.0`). The tested support statement is in the
 [0.1 support matrix](./support.mdx). It is intentionally narrower than the project's
 architecture: no registry solver, no automatic legacy/sharded storage conversion, and no
 profile-materialization claim for macOS or Windows.
+
+### Proposed next release: 0.3.0
+
+The selected target is `v0.3.0` (minor). The **Release & Publish** job generates the hosted
+release notes from merged pull requests at publication time; no changelog is committed to the
+source tree. This is a scope proposal, not a GO decision or acceptance evidence; the candidate SHA
+and its CI and non-publishing rehearsal must be recorded below after the candidate is merged.
+
+A workspace version bump is a separate preflight: `Cargo.lock` is a locked profile input, so
+changing the version before the matching lockfile input and profile plan are published can make the
+tree un-restorable. Follow the accepted [decision-19](../../../../backlog/decisions/decision-19%20-%20Publish%20the%20inputs%2C%20lock%20once%2C%20and%20publish%20the%20plan%20before%20the%20tag.md)
+sequence before committing the version bump. Keep the seed pin on the newest published release;
+a candidate cannot pin its own not-yet-published binary.
 
 ## Precondition for 0.2 and later
 

@@ -54,8 +54,9 @@ Folders carry `defaultOpen`, so the reading path opens by default and the
 lookup-heavy reference stays shut. A separator groups, a link item gives the
 GitHub escape hatch, and none of it needs a component.
 
-**Rich MDX** — the real docs use zero `Cards`, `Steps`, `Tabs`, `Callout` or
-`Files`. The handbook uses all five, so the contrast is visible:
+**Rich MDX** — the shipped handbook uses all five registered components. The landing page
+exercises `Cards`, `Steps`, `Callout`, and `Files`; `getting-started.mdx` exercises `Tabs`
+and `Callout`, so the shared component map below is used by real content:
 
 | page | shows |
 | :-- | :-- |
@@ -95,12 +96,12 @@ in the MDX file itself; the global map does not provide `lucide-react` names.
 - `next.config.mjs` pins `turbopack.root` to this directory. Without it Next
   finds the enclosing repo's `bun.lock` and infers `/home/user/isolock` as the
   workspace root.
-- The 17 pages under `guides/`, `reference/` and `architecture/` are copied from
+- The 16 pages under `guides/`, `reference/` and `architecture/` are copied from
   `docs/content/docs/` with their relative links rewritten to the new grouped
   URLs. The content is otherwise untouched — the reorganization changes structure
   and presentation, not prose.
-- `package-lock.json` is committed so the install is reproducible; `node_modules`,
-  `.next` and `.source` are gitignored.
+- `bun.lock` is committed so the install is reproducible; `node_modules`, `.next` and
+  `.source` are gitignored.
 
 ## Logo
 

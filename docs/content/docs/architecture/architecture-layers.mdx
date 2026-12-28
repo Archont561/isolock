@@ -28,7 +28,7 @@ only module that names `clifacet`, and it is also the composition root.
 | Layer | Path | Owns | Never contains |
 | --- | --- | --- | --- |
 | Configuration | `src/configuration/` | The reviewed workspace configuration model (`Settings`, `Storage`, `Transport`, `ProxyMode`, `ProxySettings`), the schema version, and typed `ConfigurationError`. Named for what it holds: the executable domain types live in the engine crates, so this layer is a configuration model rather than a domain layer. | `clifacet`, `clap`, `figment`, file or process access, or any outer module. |
-| Application | `src/application/ports/`, `src/application/use_cases/` | One function per workflow (`plan_profile`, `check_locked_profile`, `check_airlock_plan`, `fetch_profile`, `sync_profile`, `export_profile`, `seed_manifest`, `garbage_collect`, `exec_child`, `serve_proxy`, `check_configuration`, `show_configuration`, `explain_configuration`) plus the trait each one needs. | `clifacet`, `clap`, `figment`, `crate::cli`, `crate::infrastructure`, `std::env::args`, `current_dir`, printing, or spawning. |
+| Application | `src/application/ports/`, `src/application/use_cases/` | One function per workflow (`init_project`, `plan_profile`, `check_locked_profile`, `check_airlock_plan`, `fetch_profile`, `sync_profile`, `export_profile`, `seed_manifest`, `derive_pins`, `derive_manifest`, `garbage_collect`, `exec_child`, `serve_proxy`, `check_configuration`, `show_configuration`, `explain_configuration`) plus the ports each one needs. | `clifacet`, `clap`, `figment`, `crate::cli`, `crate::infrastructure`, `std::env::args`, `current_dir`, printing, or spawning. |
 | Infrastructure | `src/infrastructure/` | The reviewed adapters: layered configuration loading, the plan store and CAS lease, directory and Git transport, materialization, ingestion and publication, the loopback proxy runtime, the legacy airlock diff. | `clifacet` or `clap`. |
 | CLI adapter | `src/cli/` | The `#[clifacet::app]`, `#[clifacet::commands]`, and `#[clifacet::group]` declarations, the `AppContext` composition root, outcome rendering, and failure mapping. | Plan diffing, CAS access, Git, transport, or configuration merging. |
 
@@ -40,7 +40,8 @@ without depending on an adapter crate.
 
 ## Ports
 
-Use cases depend on seven small traits, and every one is satisfied by a fake in a unit test:
+These ports are grouped by capability below; several bullets name an interface together with
+its supporting traits. Use-case tests exercise these boundaries with fakes:
 
 - `ConfigurationProvider` with an associated `ConfigProvenance`, so `config explain` renders
   a source without the use case seeing `figment::Figment`.
@@ -56,14 +57,14 @@ Use cases depend on seven small traits, and every one is satisfied by a fake in 
   commands.
 - `Progress`, so a workflow reports lines without printing them.
 
-`ProcessRunner` is the eighth port, and the one every adapter shares. It models a program,
-its arguments, an optional working directory, environment removals and additions, a
-file-backed stdin, and three ways to consume the result: capture stdout, discard the streams,
-or hand stdout back as a reader. `SystemProcesses` is the only implementation, and
-`src/infrastructure/process.rs` is the only file in the crate that constructs a
-`std::process::Command`. Adapters such as the archive extractor, the Git transport, reviewed
-acquisition, and publication take a `&dyn ProcessRunner`, so a test can assert exactly what
-would have run.
+`ProcessRunner` is a separate shared port for adapters that need to invoke external programs.
+It models a program, its arguments, an optional working directory, environment removals and
+additions, a file-backed stdin, and three ways to consume the result: capture stdout, discard
+the streams, or hand stdout back as a reader. `SystemProcesses` is the production
+implementation; tests supply fakes. `src/infrastructure/process.rs` is the only production
+file in the crate that constructs a `std::process::Command`. Adapters such as the archive
+extractor, the Git transport, reviewed acquisition, and publication take a
+`&dyn ProcessRunner`, so a test can assert exactly what would have run.
 
 `isolock exec` uses the inheriting variant rather than the discarding one, because the
 child's own stdout and stderr must reach the operator unchanged. The child's exit code travels

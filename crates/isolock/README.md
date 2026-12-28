@@ -4,12 +4,14 @@ Main executable binary CLI for the Isolock airlock manager.
 
 ## Responsibilities
 
-- Handles CLI dispatch for `exec`, `sync`, `plan`, `ingest`, `push`, and `serve`.
+- Handles the user-facing commands `init`, `config`, `plan`, `fetch`, `sync` (also exposed as `bootstrap`), `export`, `seed-manifest`, `seed-pins`, `ingest-pins`, `gc`, `exec`, `serve`, `push`, and `ingest`.
 - Injects local proxy registry URLs for Cargo, Conda, PyPI, and NPM.
 
-## Plan drift and dispatch commands
+## Planning and drift checks
 
-`isolock plan` compares `.isolock/plan.json` (or the path in `ISOLOCK_PLAN`) with verified blobs in `.isolock/cas` (or `ISOLOCK_CAS_DIR`). It fails closed if no plan is available. When artifacts are missing, it prints one copyable `gh workflow run isolock.yml` command per registry; `--ci` also exits non-zero so CI can gate on the drift. Generated commands require a reviewed, committed `isolock.ingest.json` with exact source, filename, and SHA-256 pins. The PR workflow skips until a remote `isolock/v1` branch or tag exists, then verifies that published snapshot's plan/CAS in an isolated directory. It does not solve project lockfiles.
+`isolock plan` has two paths. In profile mode, it builds or checks a locked profile plan from the configured profile, supported ecosystem lockfiles, reviewed catalogs, and input digests. It reads the lockfiles but does not resolve dependency versions or fetch packages; package-manager lockfiles remain the source of dependency resolution. `--check`, `--ci`, and `--locked` check the existing profile plan and its inputs.
+
+Without a selected profile, `isolock plan` checks the legacy JSON `AirlockPlan` at `.isolock/plan.json` (or the path in `ISOLOCK_PLAN`) against verified blobs in `.isolock/cas` (or `ISOLOCK_CAS_DIR`). It fails closed if no legacy plan is available. Missing legacy artifacts produce copyable `gh workflow run isolock.yml` commands grouped by registry; `--ci` also exits non-zero for drift. Those generated commands require a reviewed, committed `isolock.ingest.json` with exact source, filename, and SHA-256 pins. The PR workflow skips until a remote `isolock/v1` branch or tag exists, then verifies that published snapshot's plan/CAS in an isolated directory. This legacy path does not discover dependencies from arbitrary project manifests or resolve versions.
 
 ## Reviewed ingestion and publication
 
@@ -27,9 +29,36 @@ See [reviewed ingestion](../../docs/content/docs/guides/ingestion.mdx) and
 [storage epochs](../../docs/content/docs/guides/storage-epochs.mdx) for review, retention, recovery,
 cold-consumer flows, and unsupported large-blob/format-conversion/registry-resolution boundaries.
 
-## POSIX environment bootstrap
+## Profile and legacy POSIX bootstrap
 
-Copy `templates/bootstrap.sh` to `.isolock/bootstrap.sh` and provide `.isolock/environments/active.manifest` plus the archive blobs under `.isolock/blobs/`. The manifest contains a lowercase SHA-256 digest and a safe tar archive basename on each line. Run `sh .isolock/bootstrap.sh` to verify and unpack the archives into `.isolock/state/active/`, then source `.isolock/state/active/activate` to prepend its `bin/` directory to `PATH`. Use `--remote` to fetch the `blobs/` and `environments/` trees from `isolock/v1`. See [the bootstrap architecture](../../backlog/docs/doc-6%20-%20Pure-posix-shell-environment-bootstrapping.md) for the layout and manifest contract.
+For the locked-profile flow, generate the reviewed seed manifest and bootstrap script, then
+restore from the selected storage generation or local CAS:
+
+```sh
+isolock seed-manifest --profile NAME --platform PLATFORM
+sh .isolock/bootstrap.sh --profile NAME --platform PLATFORM --remote
+```
+
+Replace `--remote` with `--offline` when the required objects are already in local CAS. The
+generated `.isolock/bootstrap.sh` pins its storage generation, provisions verified seed tools,
+and synchronizes the selected profile. The materialized prefix is under
+`.isolock/profiles/NAME/PLATFORM/<manifest-digest>/`. See
+[profile materialization](../../docs/content/docs/reference/profiles-materialize.mdx).
+
+The older positional archive mode remains available for v1 environment manifests. Provide
+`.isolock/environments/<environment>.manifest` and matching archives under `.isolock/blobs/`.
+Each non-comment manifest line contains a lowercase SHA-256 digest and a safe archive basename,
+separated by whitespace. Run:
+
+```sh
+sh .isolock/bootstrap.sh [--remote] [environment]
+```
+
+The script verifies and unpacks the archives to `.isolock/state/<environment>/`; source its
+`activate` file to prepend `bin/` to `PATH`. With `--remote`, the generated script fetches the
+configured storage generation's `blobs/` and `environments/` trees. See [the legacy bootstrap
+architecture](../../backlog/docs/doc-6%20-%20Pure-posix-shell-environment-bootstrapping.md)
+for that layout and manifest contract.
 
 ## Verification
 
