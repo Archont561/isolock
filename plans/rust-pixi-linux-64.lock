@@ -2,7 +2,7 @@
   "schema-version": 1,
   "profile": "rust-pixi",
   "platform": "linux-64",
-  "configuration-digest": "d7c3dbed5c33c89751db6407924faa61cd6c0ab2298f1c21191cdceca6357b97",
+  "configuration-digest": "27fe2660420eb3e01ad852735892df9507d8a26e349373e7f3ec62604327fa8b",
   "specification": {
     "provider": "pixi",
     "platforms": [
@@ -51,12 +51,12 @@
     "kind": "git",
     "repository": "https://github.com/Archont561/isolock.git",
     "reference": "isolock/v1",
-    "commit": "ca348acc81a4d2d394d1fdc5f5de7fe8d8bb2566"
+    "commit": "05885504ed53744777ff98ba601c5b0ef3ca2d84"
   },
   "inputs": {
-    "Cargo.lock": "04b26a4b36ee596c5700e8cc5ebc976efed2c7526932c20ae92e5e515088589e",
+    "Cargo.lock": "064d08d06536da0610ece3fea6d2919c5e6eb45d062a4a5d28f2ab9bd64df1eb",
     "pixi.lock": "aaf0861333ce9157c19a65dce5476a4d3b2149c4d1e2b51349654f2a118ad82f",
-    "pixi.toml": "25b8808b28520a77190bfbeb0d5a7b5faede269f9638f6fa96f5f69f24b2f03f"
+    "pixi.toml": "1b41984ba8ff29c4d4e6e19faeab2616cb25ec83321afcc4fe24a4ae28b2ccf1"
   },
   "artifacts": [
     {
@@ -7011,9 +7011,9 @@
     }
   ],
   "cargo-payloads": {
-    "8858a3f200ad2f288d11e21554f58c4e4b25d87d5a5abceb47c8216c59727669": {
+    "87c092fecbb2e5d28ad78761d2c05e33a2455c6d5752cc6e622d804477647f88": {
       "schema-version": 1,
-      "lock-digest": "04b26a4b36ee596c5700e8cc5ebc976efed2c7526932c20ae92e5e515088589e",
+      "lock-digest": "064d08d06536da0610ece3fea6d2919c5e6eb45d062a4a5d28f2ab9bd64df1eb",
       "platform": "linux-64",
       "policy": {
         "cargo-version": "1.100.0",
