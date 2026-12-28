@@ -64,15 +64,16 @@ Unmilestoned follow-ups:
 | :--- | :--- | :--- | :--- |
 | `ISO-81` | Make a release runnable against the tree it builds | Done | Release verification checks that the target tree provides the tooling the workflow invokes. |
 | `ISO-88` | Nothing compares a plan's locked payloads against the generation | Done | Release verification checks plan-locked payloads against the published generation, including sharded layouts. |
-| `ISO-93` | Make Bun lockfile v2 planning deterministic and complete | To Do | Bun v2 lockfiles and repeated-descriptor install paths still need to be handled in this base tree. |
-| `ISO-94` | Accept npm tarballs with non-package root directories | To Do | Materialization still requires the top-level directory to be named `package`. |
+| `ISO-93` | Make Bun lockfile v2 planning deterministic and complete | Done | Bun v2 lockfiles are accepted, and repeated descriptors retain deterministic installation paths. |
+| `ISO-94` | Accept npm tarballs with non-package root directories | Done | A single top-level directory of any name is accepted after package identity validation. |
 | `ISO-95` | Preserve Conda build identity in published package records | Done | Distinct Conda archive filenames retain separate builds while exact-build re-publication stays immutable. |
 | `ISO-96` | Fetch artifacts published after the plan storage commit | Done | Git fetch and profile publication use the configured ref head while requiring `storage.commit` to remain an ancestor; selected bytes remain digest-verified. |
 
-`ISO-93` and `ISO-94` track GitHub issues #183–#185, which are closed, but the corresponding
-fixes are absent from this base tree; both tasks remain `To Do`. `ISO-95` was implemented in PR #189, and issue #187 is now closed. The combined source tree
-passed full-workspace validation in PR #190. `ISO-96` was implemented in PR #190, which closes
-issue #188. `ISO-87` is withdrawn; task files other than `ISO-93` and `ISO-94` are `Done`.
+`ISO-93` and `ISO-94` are completed unmilestoned follow-ups; their task files record the
+fixes, acceptance coverage, and validation. GitHub issues #183–#185 are closed. `ISO-95` was
+implemented in PR #189, and issue #187 is now closed. The combined source tree passed
+full-workspace validation in PR #190. `ISO-96` was implemented in PR #190, which closes
+issue #188. `ISO-87` is withdrawn; all other task files are `Done`.
 The deferred capabilities below are not active backlog tasks.
 
 Milestone completion refers to its scoped tasks, not every architectural aspiration.
@@ -83,10 +84,10 @@ adoption. Unsupported legacy/sharded formats receive conversion guidance. Direct
 solving, selective Git/HTTP transport, connected proxy-miss fetching, and broader native
 publication coverage remain deferred.
 
-**Current status:** All scoped milestones from M0 through M15 are recorded complete. `ISO-93`
-and `ISO-94` remain unmilestoned `To Do` tasks; `ISO-95` and `ISO-96` are Done. No active
-milestone is currently scoped. The product capabilities listed above as deferred are not active
-backlog tasks.
+**Current status:** All scoped milestones from M0 through M15 are recorded complete. All
+tracked task files are `Done` except `ISO-87`, which is `Withdrawn`. No active milestone is
+currently scoped. The product capabilities listed above as deferred are not active backlog
+tasks.
 
 **M11 (complete):** [M11](milestones/m-11%20-%20m11-%E2%80%94-the-restore-loop-closes.md)
 closed the documented loop from an empty repository. It resolved the seed-pin/ingest mismatch

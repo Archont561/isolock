@@ -3,7 +3,7 @@ id: doc-8
 title: Profiled environment materialization and runtime providers
 type: architecture
 created_date: '2026-11-18 10:00'
-updated_date: '2026-11-18 10:00'
+updated_date: '2026-11-23 00:00'
 ---
 
 ## Profiled Environment Materialization and Runtime Providers
@@ -22,27 +22,38 @@ A selected profile produces an immutable manifest containing only its reachable 
 
 Seed tools break package-manager bootstrap cycles. Isolock and Pixi are platform-specific verified executables under `.isolock/bin/`; their source may be a host installation under a permissive local policy or a verified bootstrap archive under a locked policy. Seed Pixi is used to construct a Conda prefix and is therefore never obtained from that prefix.
 
-CAS retains original bytes and provenance:
+CAS retains original bytes and provenance. Current materializer paths are separated by role:
 
 ```text
 .isolock/
-├── bin/                         # standalone verified seed tools
-├── cas/sha256/                  # immutable source artifacts
-├── channels/conda/              # derived local channel and repodata view
-├── vendor/cargo/<input-digest>/ # derived Cargo vendor materialization
-└── plans/<profile>-<platform>.lock
+├── bin/.seeds/<seed-digest>/<tool>                  # verified seed bytes
+├── cas/sha256/                                       # immutable source artifacts
+├── channels/conda/<manifest-digest>/                 # derived local channel and repodata
+├── plans/<profile>-<platform>.lock                  # profile alias
+├── profiles/<profile>/<platform>/<manifest-digest>/ # sealed command/activation prefix
+├── runtimes/<artifact-key>/                         # unpacked or copied tool runtimes
+├── vendor/cargo/<key>/                               # derived Cargo vendor source
+├── vendor/pypi/<key>/                                # wheelhouse
+├── vendor/javascript/<key>/                          # restored JavaScript packages
+├── python-sites/<manifest-digest>/                   # locked Python package target
+└── workspaces/<manifest-digest>/                     # generated Pixi project and environment
 ```
 
-Conda archives remain CAS objects. Isolock derives a local Conda channel from their package records and `repodata.json`; seed Pixi performs the normal package linking operation into `.pixi/envs/<environment>`. This preserves Conda package metadata and activation semantics instead of directly untarring package archives into an arbitrary prefix.
+The profile's `bin/` is the command entry point placed first on `PATH`. Pixi's underlying
+prefix is in `.isolock/workspaces/<manifest-digest>/.pixi/envs/<environment>/bin`; the other
+runtime and derived trees are keyed under `.isolock/runtimes/` and `.isolock/vendor/` rather
+than stored in a profile-named `.isolock/state/` directory.
+
+Conda archives remain CAS objects. Isolock derives a local Conda channel from their package records and `repodata.json`; seed Pixi performs the normal package linking operation into the generated workspace's `.pixi/envs/<environment>`. This preserves Conda package metadata and activation semantics instead of directly untarring package archives into an arbitrary prefix.
 
 ### Provider-specific Materialization
 
-| Provider | Runtime location | Locked payload materialization |
-| --- | --- | --- |
-| Pixi/Conda | `.pixi/envs/<environment>/bin` | local Conda channel plus `pixi install --locked --offline` |
-| Standalone Rust | `.isolock/state/<profile>/bin` | Rust distribution plus Cargo vendor/local registry |
-| Standalone Python | `.isolock/state/<profile>/bin` | Python runtime/venv plus PyPI wheelhouse |
-| Bun/Node | `.isolock/state/<profile>/bin` or Pixi prefix | runtime plus restored `node_modules` or local npm registry |
+| Provider | Runtime and derived payload locations |
+| --- | --- |
+| Pixi/Conda | Local channel under `.isolock/channels/conda/<manifest-digest>/`; environment under `.isolock/workspaces/<manifest-digest>/.pixi/envs/<environment>/` via `pixi install --locked --offline` |
+| Standalone Rust | Runtime under `.isolock/runtimes/<artifact-key>/`; Cargo vendor source under `.isolock/vendor/cargo/<key>/` |
+| Standalone Python | Runtime under `.isolock/runtimes/<artifact-key>/`; wheels under `.isolock/vendor/pypi/<key>/` and locked install target under `.isolock/python-sites/<manifest-digest>/` |
+| Bun/Node | Runtime under `.isolock/runtimes/<artifact-key>/` or supplied by Pixi; restored packages under `.isolock/vendor/javascript/<key>/`, projected as `node_modules` in the selected lockfile workspace |
 
 An executable capability is not enough to make artifacts interchangeable. A Conda Rust package and a standalone Rust distribution retain their own registry provenance, byte digest, and materializer even if both expose `cargo` and `rustc`.
 
