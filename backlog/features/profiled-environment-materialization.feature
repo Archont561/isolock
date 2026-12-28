@@ -27,3 +27,9 @@ Feature: Profile-scoped environment materialization
     Then both manifests may reference the same Cargo vendor digest
     And each manifest records its own runtime-provider artifacts
     And no CAS blob is mutated to represent either profile
+
+  Scenario: Preserve every Bun installation path for a repeated descriptor
+    Given a Bun v2 lockfile repeats string-width 7.2.0 under cliui and wrap-ansi beside a top-level 8.3.0
+    When I check the Bun plan repeatedly and synchronize it offline
+    Then the original v2 lockfile remains the planned input
+    And both nested string-width installations are materialized
