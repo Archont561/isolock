@@ -50,6 +50,7 @@ install-hooks = "lefthook install"
 
 [feature.packaging.dependencies]
 rattler-build = "==0.72.2"
+zstd = "==1.5.7"
 
 [feature.packaging.tasks]
 build-conda = "rattler-build build --recipe crates/isolock/recipe.yaml --output-dir dist/conda"
