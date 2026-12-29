@@ -15,17 +15,22 @@ pixi run --as-is --offline tools test bdd
 ```
 
 `tools quality all` runs `cargo fmt --check`, the blocking Clippy policy,
-`cargo deny check bans licenses sources`, `alint`, `rumdl check`, and an offline `lychee`
-link pass, in that order.
+`cargo deny check bans licenses sources`, `alint`, a README/template/version check,
+the repository-tool unit tests, `rumdl check`, and an offline `lychee` link pass, in that order.
+The README check compares `README.md` with `templates/README.md.j2` rendered using
+`[workspace.package].version` from `Cargo.toml`. The link pass checks local Markdown/MDX paths
+and fragments without requiring network access.
 
 Every tool declared in `pixi.toml` falls on one side of this boundary, and the sides are not
-obvious from the configuration alone, so they are recorded here:
+obvious from the configuration alone, so they are recorded here. The table also includes the
+README parity guard, which is a repository check rather than a Pixi tool:
 
 | Check | Runs on a pull request | Notes |
 | --- | --- | --- |
 | `cargo fmt`, `cargo clippy` | yes, via `tools quality all` | |
 | `cargo deny` bans, licenses, sources | yes, via `tools quality deny` | |
 | `alint` | yes, via `tools quality lint` | |
+| README template/version parity | yes, via `tools quality readme` and `tools quality all` | exact render of `templates/README.md.j2` using `[workspace.package].version` from `Cargo.toml` |
 | `rumdl` | yes, via `tools quality prose` | scoped by `.rumdl.toml`, which excludes `.agents/` |
 | `lychee` | yes, via `tools quality links`, offline | external hosts unreachable in CI, so only local links resolve |
 | `cargo deny check advisories` | weekly, `advisories.yml` | needs a RustSec database; see below |

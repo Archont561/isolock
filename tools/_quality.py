@@ -5,8 +5,10 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+import tomllib
+from pathlib import Path
 
-from _shared import REPO, merged_env, run
+from _shared import REPO, fail, merged_env, run
 
 PROFILE_JOURNEYS = {
     "rust-pixi": [
@@ -77,6 +79,45 @@ def links(_: argparse.Namespace) -> None:
     run(["lychee", "--config", "lychee.toml", "--offline", "docs", "README.md", "AGENTS.md"])
 
 
+def render_readme(template: str, cargo_toml: str) -> str:
+    """Render the README's one supported template value from the workspace manifest."""
+    token = "{{ version }}"
+    if (
+        template.count(token) != 1
+        or template.count("{{") != 1
+        or template.count("}}") != 1
+    ):
+        raise ValueError("README template must contain exactly one `{{ version }}` placeholder")
+    try:
+        version = tomllib.loads(cargo_toml)["workspace"]["package"]["version"]
+    except (KeyError, TypeError, tomllib.TOMLDecodeError) as error:
+        raise ValueError("Cargo.toml must define `[workspace.package].version`") from error
+    if not isinstance(version, str) or not version:
+        raise ValueError("Cargo.toml `[workspace.package].version` must be a non-empty string")
+    return template.replace(token, version)
+
+
+def check_readme(root: Path) -> None:
+    """Refuse a generated README that differs from its template and workspace version."""
+    template = (root / "templates/README.md.j2").read_text(encoding="utf-8")
+    cargo_toml = (root / "Cargo.toml").read_text(encoding="utf-8")
+    try:
+        expected = render_readme(template, cargo_toml)
+    except ValueError as error:
+        fail(str(error))
+    actual = (root / "README.md").read_text(encoding="utf-8")
+    if actual != expected:
+        fail(
+            "README.md is out of date; regenerate it from `templates/README.md.j2` "
+            "using `[workspace.package].version` from Cargo.toml"
+        )
+
+
+def readme(_: argparse.Namespace) -> None:
+    """Check README template and workspace-version parity."""
+    check_readme(REPO)
+
+
 def toolchain(_: argparse.Namespace) -> None:
     """Run the repository tool CLI's own unit tests.
 
@@ -89,7 +130,7 @@ def toolchain(_: argparse.Namespace) -> None:
 
 def quality(_: argparse.Namespace) -> None:
     """Run the complete blocking quality gate."""
-    for command in (fmt, clippy, deny, lint, toolchain, prose, links):
+    for command in (fmt, clippy, deny, lint, readme, toolchain, prose, links):
         command(argparse.Namespace())
 
 
@@ -200,6 +241,7 @@ def register(groups: argparse._SubParsersAction) -> None:
         ("deny", deny, "Audit bans, licenses, and sources."),
         ("advisories", advisories, "Check RustSec advisories, fetching the database."),
         ("lint", lint, "Enforce repository and workflow policy."),
+        ("readme", readme, "Check README template and workspace-version parity."),
         ("toolchain", toolchain, "Run the repository tool CLI's unit tests."),
         ("prose", prose, "Lint the project's Markdown with rumdl."),
         ("links", links, "Resolve documentation links with lychee."),
