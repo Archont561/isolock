@@ -1,0 +1,129 @@
+---
+title: Command-line reference
+description: Locate Isolock commands, shared options, and command-specific behavior.
+---
+
+Isolock's CLI is organized around a profile lifecycle: declare and validate, plan, acquire or
+publish reviewed bytes, restore, then run commands against the restored profile. This page is a
+lookup index, not a substitute for the task walkthroughs. Every installed version is the
+source of truth for its exact flags:
+
+```sh
+isolock --help
+isolock plan --help
+isolock exec --help
+```
+
+Each command accepts `--help`; it reports the options supported by the installed version.
+
+## Commands
+
+| Command | Purpose | More detail |
+| --- | --- | --- |
+| `init` | Scaffold a minimal `isolock.toml`; `--seed-source` also writes a manifest record for the running Isolock executable. Existing files require `--force` to replace. | [Materialize a locked profile](../guides/materializing-profiles.mdx) |
+| `config check` | Validate the layered configuration without fetching artifacts. | [Profile configuration](./profiles-reference.mdx) |
+| `config show` | Print the effective configuration. | [Profile configuration](./profiles-reference.mdx) |
+| `config explain PATH` | Explain a setting and which configuration layer supplies it. | [Profile configuration](./profiles-reference.mdx) |
+| `plan` | Generate a profile plan, check a locked profile, or check the legacy airlock plan. | [Materialize a locked profile](../guides/materializing-profiles.mdx) |
+| `fetch` | Fetch the selected locked manifest graph and missing payloads into CAS. | [Reviewed ingestion and publication](../guides/ingestion.mdx) |
+| `sync` | Materialize a selected locked profile. `bootstrap` is an alias. | [Materialize a locked profile](../guides/materializing-profiles.mdx) |
+| `export` | Write the selected profile and its reachable blobs to a portable directory snapshot. | [Materialize a locked profile](../guides/materializing-profiles.mdx) |
+| `seed-pins` | Derive seed and runtime pin blocks from a locked plan; `--write` applies them to the configuration. | [Minimum configuration](../architecture/minimum-configuration.mdx) |
+| `seed-manifest` | Write the reviewed POSIX seed manifest and `.isolock/bootstrap.sh`. | [Materialize a locked profile](../guides/materializing-profiles.mdx) |
+| `ingest-pins` | Derive a reviewed ingestion manifest from a locked plan. | [Reviewed ingestion and publication](../guides/ingestion.mdx) |
+| `ingest` | Verify reviewed original files and import them into CAS. It does not resolve package versions. | [Reviewed ingestion and publication](../guides/ingestion.mdx) |
+| `push` | Publish verified reviewed artifacts to storage without force-pushing. | [Adoption guide](../guides/adoption.mdx) |
+| `gc` | Report unreachable local CAS blobs; deletion is opt-in. | [Profile guarantees and retention](../architecture/profiles-semantics.mdx) |
+| `serve` | Serve the local locked registry snapshot on loopback. | [Proxy guide](../guides/proxy.mdx) |
+| `exec` | Run a child command with the local registry proxy and optional profile restore. | [Proxy guide](../guides/proxy.mdx) |
+
+`plan` keeps a legacy path for projects that use an `AirlockPlan`: when no profile workflow is
+selected, it checks that plan instead. A profile workflow selects a profile and platform, either
+from the command line or the project configuration.
+
+## Shared options
+
+Most commands accept these project and selection options. Run the specific command's help for
+its complete option list and for options added in later releases.
+
+| Option | Meaning |
+| --- | --- |
+| `--config PATH` | Project configuration path; defaults to `isolock.toml`. |
+| `--user-config PATH` | Select the user-level operational configuration file. |
+| `--profile NAME` | Select a named profile when the command operates on one. |
+| `--platform PLATFORM` | Select a target platform, such as `linux-64`. |
+| `--cas-dir PATH` | Override the local CAS directory. |
+| `--storage-ref REF` | Override the configured storage reference. |
+| `--pixi-environment NAME` | Override the selected Pixi environment. |
+| `--pixi-version VERSION` | Override the Pixi version setting. |
+
+The proxy commands also accept shared runtime settings:
+
+| Option | Meaning |
+| --- | --- |
+| `--port PORT` | Loopback listener port; `0` asks the OS for an available port. |
+| `--mode MODE` | Proxy mode: `connected`, `ci`, or `local-airlock`. |
+| `--max-concurrency N` | Maximum concurrent proxy requests, from 1 through 256. |
+
+For configuration precedence, environment variable names, and allowed values, see the
+[configuration reference](./profiles-reference.mdx) and [proxy behavior reference](./proxy-reference.mdx).
+
+## Planning and restore flags
+
+- `plan --ci`, `plan --locked`, and `plan --check` check the existing lock instead of
+  replacing it. `--ci` makes drift a failing result; review changes and create a new plan
+  deliberately.
+- `fetch --manifest DIGEST` selects a specific reviewed plan object rather than the current
+  profile alias.
+- `sync --locked` documents that the reviewed lock is required. `sync` always consumes a
+  reviewed lock; the flag does not make an unlocked plan safe.
+- `sync --offline` forbids all transport. It fails with missing digests if the closure is not
+  already in local CAS.
+- `sync --manifest DIGEST` requires the locked plan to carry that exact manifest digest.
+- `export --output DIRECTORY` writes an offline directory snapshot. Export is local; it does
+  not publish a remote reference.
+
+## Review and publication flags
+
+- `ingest --manifest FILE` chooses the reviewed JSON pins; the default is
+  `isolock.ingest.json`.
+- `ingest --artifacts DIRECTORY` locates local originals named by the manifest. Use
+  `ingest --download` only when you explicitly want Isolock to acquire the already-pinned
+  HTTPS sources.
+- `ingest --registry NAME` and `push --registry NAME` restrict an operation to `cargo`,
+  `conda`, `pypi`, `npm`, or `generic` records. Optional positional selections accept
+  reviewed `NAME==VERSION` entries or an exact Conda archive filename.
+- `push --remote REMOTE` selects a remote name, local repository path, or credential-free
+  HTTPS URL. `push --dry-run` measures a staged publication without updating the reference.
+  `push` is explicit and non-force; see [storage epochs](../guides/storage-epochs.mdx) for
+  reviewed rollover behavior.
+- `ingest-pins --inputs` also emits file records for the lockfile inputs in a profile;
+  those records need local reviewed originals. `ingest-pins --manifest-only` writes only
+  JSON to stdout, so it can be redirected to a manifest file.
+
+## Proxy execution flags
+
+`exec` requires a child command and passes the command and its arguments through. Use `--`
+to make the boundary visible when the child has flags of its own:
+
+```sh
+isolock exec --profile dev --platform linux-64 --restore --offline -- cargo build --locked --offline
+```
+
+- `exec --restore` fetches any missing closure, verifies it, materializes the profile, then
+  starts the child.
+- `exec --offline` is only valid with `--restore`; it refuses storage access and fails before
+  the child starts if bytes are missing.
+- `exec --manifest DIGEST` requires the locked plan to match a specific manifest.
+
+`serve` starts the proxy without a child process. Both commands bind loopback; their proxy
+configuration and resource limits are documented in the [proxy reference](./proxy-reference.mdx).
+
+## Other safety switches
+
+- `gc` is a dry run by default. `gc --root NAME` selects one or more plan aliases as roots;
+  `gc --apply` is required before unreachable CAS blobs are deleted.
+- `init --force` replaces generated configuration files. Without it, `init` refuses to
+  overwrite existing paths.
+- `sync` and `bootstrap` name the same operation. The generated shell bootstrap verifies its
+  seed and plan before invoking the installed Isolock seed.

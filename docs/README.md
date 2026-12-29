@@ -1,8 +1,8 @@
 # isolock documentation site
 
-The published documentation: a hand-written landing page plus a grouped handbook
-sidebar, replacing the earlier flat list of 18 entries. Deployed to GitHub Pages
-by `.github/workflows/pages.yml`.
+The published documentation has a hand-written landing page and a grouped handbook
+sidebar organized by tutorials, how-to guides, reference, and explanation. It is deployed
+to GitHub Pages by `.github/workflows/pages.yml`.
 
 ## Run it
 
@@ -34,52 +34,50 @@ for labels, serif only for display headings. That is deliberately *not* a copy
 of the cream "Fieldnotes" look in `Archont561/templates`; the mechanics are what
 carry over, the identity is isolock's own.
 
-**Grouped sidebar (`content/docs/meta.json` + per-folder `meta.json`)** — the
-flat 18-entry list becomes:
+**Grouped sidebar (`content/docs/meta.json` + per-folder `meta.json`)** — pages are grouped
+by the job they serve, following the Diátaxis distinctions without forcing URL names to match
+the labels:
 
 ```text
 index
 ---Start here---
 getting-started
+---Tutorials---
 tutorial-offline-build
+---How-to guides---
 guides/         (defaultOpen)
 ---Reference---
 reference/      (collapsed)
----Architecture---
+---Explanation---
 architecture/   (collapsed)
 [GitHub](https://github.com/Archont561/isolock)
 ```
 
-Folders carry `defaultOpen`, so the reading path opens by default and the
-lookup-heavy reference stays shut. A separator groups, a link item gives the
-GitHub escape hatch, and none of it needs a component.
+The first page is a route map; the offline-build tutorial is the complete learning path.
+Procedures live in `guides/`, lookup material in `reference/`, and rationale/design material
+in the `architecture/` folder presented as **Explanation**. A separator groups each purpose,
+and a link item gives the GitHub escape hatch.
 
-**Rich MDX** — the shipped handbook uses all five registered components. The landing page
-exercises `Cards`, `Steps`, `Callout`, and `Files`; `getting-started.mdx` exercises `Tabs`
-and `Callout`, so the shared component map below is used by real content:
-
-| page | shows |
-| :-- | :-- |
-| `index.mdx` | `<Cards>`, `<Steps>`, `<Callout>`, `<Files>` |
-| `getting-started.mdx` | `<Tabs>` (three providers), `<Callout type="warn">` |
+**Rich MDX** — the landing page (`content/docs/index.mdx`) uses `<Cards>`, `<Steps>`,
+`<Callout>`, and `<Files>`. Fumadocs provides `Cards` and `Callout`; the shared component
+map registers `Files` and `Steps` from their own entry points. The remaining pages use
+standard MDX and Markdown.
 
 ## The one non-obvious wiring detail
 
-In Fumadocs 16, `defaultMdxComponents` exports only `Cards`, `Callout`,
-`CalloutTitle` and the `CodeBlockTabs` family. `Tabs`, `Files` and `Steps` live
-at their own entry points, so they must be registered by hand or MDX throws
-`Expected component 'Tab' to be defined`:
+In Fumadocs 16, `defaultMdxComponents` exports `Cards`, `Callout`,
+`CalloutTitle` and the `CodeBlockTabs` family. `Files` and `Steps` live at their
+own entry points, so register them in the shared map when MDX uses them:
 
 ```tsx
 // src/lib/mdx.tsx
 import defaultMdxComponents from "fumadocs-ui/mdx";
-import { Tab, Tabs } from "fumadocs-ui/components/tabs";
 import { File, Files, Folder } from "fumadocs-ui/components/files";
 import { Step, Steps } from "fumadocs-ui/components/steps";
 
 export const docsComponents: MDXComponents = {
   ...defaultMdxComponents,
-  Tab, Tabs, File, Files, Folder, Step, Steps,
+  File, Files, Folder, Step, Steps,
 };
 ```
 
@@ -96,10 +94,10 @@ in the MDX file itself; the global map does not provide `lucide-react` names.
 - `next.config.mjs` pins `turbopack.root` to this directory. Without it Next
   finds the enclosing repo's `bun.lock` and infers `/home/user/isolock` as the
   workspace root.
-- The 16 pages under `guides/`, `reference/` and `architecture/` are copied from
-  `docs/content/docs/` with their relative links rewritten to the new grouped
-  URLs. The content is otherwise untouched — the reorganization changes structure
-  and presentation, not prose.
+- The handbook pages under `guides/`, `reference/` and `architecture/` are the
+  maintained source in `content/docs/`. Keep page purpose, sidebar metadata, and
+  relative links aligned when moving or splitting content; `sh tools/run docs verify`
+  builds the static export and the link gate checks local targets.
 - `bun.lock` is committed so the install is reproducible; `node_modules`, `.next` and
   `.source` are gitignored.
 

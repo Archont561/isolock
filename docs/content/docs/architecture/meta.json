@@ -1,1 +1,12 @@
-{"title": "Architecture", "defaultOpen": false, "pages": ["index", "architecture-layers", "release-publication-order", "loop-evidence"]}
+{
+  "title": "Explanation",
+  "defaultOpen": false,
+  "pages": [
+    "index",
+    "profiles-semantics",
+    "minimum-configuration",
+    "architecture-layers",
+    "release-publication-order",
+    "loop-evidence"
+  ]
+}

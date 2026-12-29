@@ -1,1 +1,13 @@
-{ "title": "Guides", "defaultOpen": true, "pages": ["ingestion", "storage-epochs", "profiles", "proxy", "minimum-configuration", "adoption"] }
+{
+  "title": "How-to guides",
+  "defaultOpen": true,
+  "pages": [
+    "profiles",
+    "materializing-profiles",
+    "ingestion",
+    "storage-epochs",
+    "adoption",
+    "proxy",
+    "release-checklist"
+  ]
+}
