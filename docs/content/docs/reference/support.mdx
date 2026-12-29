@@ -5,19 +5,20 @@ description: Tested host targets, install artifacts, workflows, and explicit lim
 
 ## What this page states
 
-The support statement below was written for the `0.1` line and governs it. It is kept because the
-limits have not been re-tested since, and an untested widening would be a claim this project cannot
-make. Where a later release has narrowed or removed a limit, the paragraph says so.
+The support statement below was first written for `0.1.0`. The [`v0.3.0` release run](https://github.com/Archont561/isolock/actions/runs/52414889785)
+re-ran native artifact and Linux profile acceptance. Post-merge [CI](https://github.com/Archont561/isolock/actions/runs/52528383864)
+and [native smoke](https://github.com/Archont561/isolock/actions/runs/52528383835) also passed,
+without broadening the target or package-manager claims. This remains the project's current tested
+contract; an artifact being built or uploaded is not, by itself, evidence of support.
 
-**Current as of 0.2.1.** A release that changes this statement updates this paragraph.
+**Current as of 0.3.0.** A release that changes this statement updates this paragraph.
 
-## The 0.1 support contract
+## Current tested support
 
-This page is the support contract for Isolock `0.1.0`. An artifact being built or uploaded
-is not, by itself, evidence that the corresponding workflow is supported. The table below
-separates native CLI artifact coverage from the narrower profile-materialization matrix.
+The claim set originated with Isolock `0.1.0` and remains the support contract through `0.3.0`.
+The table separates native CLI artifact coverage from the narrower profile-materialization matrix.
 
-| Surface | 0.1 tested support | Acceptance test | Runner and network | Evidence artifact |
+| Surface | Tested support | Acceptance test | Runner and network | Evidence artifact |
 | --- | --- | --- | --- | --- |
 | Standalone CLI archive | Linux x86_64 GNU, macOS arm64, Windows x86_64 | Release-artifact smoke job extracts the archive and checks version, help, typed config, and a clean CI plan | Native `ubuntu-latest`, `macos-latest`, `windows-latest`; no registry access | Job status per platform in the CI run |
 | Conda CLI package | `linux-64`, `osx-arm64`, and `win-64` packages built by the release workflow | `rattler-build` recipe test invokes the installed package's version, help, and configuration commands | Native matrix runners in the release workflow; offline after build | Job status in the release run |
@@ -70,23 +71,24 @@ broader snapshot before retaining only the selected closure in the local CAS. Au
 legacy/sharded storage migration, old-epoch deletion, and connected proxy-miss acquisition
 are not part of this release contract.
 
-Release targets are exactly three: `linux-x86_64` (GNU), `macos-arm64` (Apple silicon), and
-`windows-x86_64` (MSVC). Every other target is unsupported for 0.1, including Linux `aarch64`,
-macOS `x86_64` on Intel hardware, and Windows GNU builds. A successful cross-compilation is not
-acceptance evidence: each claimed target is built on its own native runner and smoke-tested
-there, and `release host-smoke` refuses to run when the runner's host triple differs from the
-target triple. No target is claimed that lacks a native runner.
+Release targets in this contract are exactly three: `linux-x86_64` (GNU), `macos-arm64`
+(Apple silicon), and `windows-x86_64` (MSVC). Every other target is outside the current
+contract, including Linux `aarch64`, macOS `x86_64` on Intel hardware, and Windows GNU builds.
+A successful cross-compilation is not acceptance evidence: each claimed target is built on its
+own native runner and smoke-tested there, and `release host-smoke` refuses to run when the
+runner's host triple differs from the target triple. No target is claimed that lacks a native
+runner.
 
 Follow the [release validation checklist](./release-checklist.mdx) for candidate evidence,
 non-publishing rehearsal, and the explicit GO/NO-GO process.
 
 ## Workflow and trust boundaries
 
-The 0.1 contract uses exact, reviewed inputs. Isolock does not select versions or solve
-registry dependency graphs. Planning consumes supported lockfiles and reviewed metadata;
-ingestion accepts explicit names, versions, sources, and digests. Connected acquisition is
-explicit and pin-verified. Missing proxy artifacts fail closed; a proxy listener is not a
-host firewall or a general network sandbox.
+This contract uses exact, reviewed inputs. Isolock does not select versions or solve registry
+dependency graphs. Planning consumes supported lockfiles and reviewed metadata; ingestion
+accepts explicit names, versions, sources, and digests. Connected acquisition is explicit and
+pin-verified. Missing proxy artifacts fail closed; a proxy listener is not a host firewall or
+a general network sandbox.
 
 The proxy acceptance test exercises real CLI process/environment routing and HTTP protocol
 responses against a deterministic local CAS snapshot. Two release-gated journeys in the
@@ -94,15 +96,15 @@ profile matrix go further and run real clients: `pixi add` resolves a reviewed C
 from the generated channel and fails closed for an unreviewed one, and `cargo add` records a
 reviewed crate offline from the vendored source. Both run in CI on `linux-64`.
 
-pip and npm are **not** exercised as clients, and `cargo add` resolves from the vendored
-directory source rather than over the proxy. No 0.1 claim covers dependency resolution for
-those clients or transitive dependency discovery for any of them.
+pip and npm are **not** exercised as package-manager clients, and `cargo add` resolves from
+the vendored directory source rather than over the proxy. The current claims do not cover
+dependency resolution for those clients or transitive dependency discovery for any ecosystem.
 
 The profile matrix proves only the selected Rust/Pixi and standalone Rust workflows on
 `linux-64`. Other runtime providers, host/target combinations, artifact sizes, and connected
-proxy-miss behavior are not covered by this 0.1 support statement. Archived storage epochs
-are retained; rollover budgets are not a global remote-size limit, and legacy/sharded
-storage conversion is not automatic.
+proxy-miss behavior are not covered by this support statement. Archived storage epochs are
+retained; rollover budgets are not a global remote-size limit, and legacy/sharded storage
+conversion is not automatic.
 
 ## Install the tested CLI
 

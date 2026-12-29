@@ -1,12 +1,13 @@
 ---
 title: Build this repository offline
-description: Restore a verified toolchain from the storage generation and compile the workspace with no network, in six steps.
+description: Restore a verified toolchain from the storage generation and compile the workspace with no network, in five steps.
 ---
 
 This tutorial takes you from an empty directory to a compiled workspace, using a toolchain that was
 verified by digest and no network access. It has one path and no alternatives, and each step names
-what you should see before you continue. Every command here was run against this repository's real
-storage generation before it was written down.
+what you should see before you continue. The transcript below is a preserved run from the v0.2.1
+repository snapshot. Its counts, digest prefixes, timings, and printed version are historical; rerun
+the commands against the current checkout for current v0.3.0 output.
 
 Allow about ten minutes: a two-minute fetch and a two-minute first build are most of it, and about
 3 GiB of disk.

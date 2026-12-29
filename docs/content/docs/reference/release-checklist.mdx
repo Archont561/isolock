@@ -5,30 +5,43 @@ description: Reproducible go/no-go procedure for cutting a release.
 
 ## Scope of this checklist
 
-The procedure below is the one used to cut a release; the recorded evidence under
-[evidence record](#evidence-record) is from `0.1.0` and is kept as the worked example.
+The procedure below is the one used to cut a release. Historical `0.1.0` evidence remains as a
+worked example, and the latest `0.3.0` evidence is recorded in the [evidence record](#evidence-record).
 
-**Current as of 0.2.2.** The gates named here run in `release.yml` on every release, so a
+**Current as of 0.3.0.** The gates named here run in `release.yml` on every release, so a
 candidate that would not be restorable fails there rather than at a consumer.
 
 ## Release scope
 
-The first release is `0.1.0` (`v0.1.0`). The tested support statement is in the
-[0.1 support matrix](./support.mdx). It is intentionally narrower than the project's
+The first release was `0.1.0` (`v0.1.0`). The current tested support statement is in the
+[support and test matrix](./support.mdx). It remains intentionally narrower than the project's
 architecture: no registry solver, no automatic legacy/sharded storage conversion, and no
 profile-materialization claim for macOS or Windows.
 
-### Proposed next release: 0.3.0
+### Published release: 0.3.0
 
-The selected target is `v0.3.0` (minor). The **Release & Publish** job generates the hosted
-release notes from merged pull requests at publication time; no changelog is committed to the
-source tree. This is a scope proposal, not a GO decision or acceptance evidence; the candidate SHA
-and its CI and non-publishing rehearsal must be recorded below after the candidate is merged.
+[Release v0.3.0](https://github.com/Archont561/isolock/releases/tag/v0.3.0) is published as a
+non-prerelease. The tag targets candidate `6dc319d6c07e82286e97c17cde0745f32f1c3b3d`.
+A successful [`workflow_dispatch` run](https://github.com/Archont561/isolock/actions/runs/52410813392)
+completed on that exact SHA: release acceptance, both profile jobs, all native builds, artifact
+verification, and candidate assembly passed, and all three publication jobs were skipped. The
+later tag-triggered publishing run completed successfully after the macOS arm64
+artifact-verification job was retried for hosted-runner capacity. See the run links in the
+evidence record below.
+
+After publication, PR #198 pinned the v0.3.0 seed and re-locked the plan at
+`bb9d93ccbca2b7b342fa463e1e9bcec3d9c815c4`; post-merge [CI](https://github.com/Archont561/isolock/actions/runs/52528383864)
+and [native smoke](https://github.com/Archont561/isolock/actions/runs/52528383835) both passed.
+The candidate-specific GO/NO-GO decision was not recorded in this checklist before publication;
+these run results document checks and publication, not a retroactive approval.
+
+The **Release & Publish** job generates hosted release notes from merged pull requests at
+publication time; no changelog is committed to the source tree.
 
 A workspace version bump is a separate preflight: `Cargo.lock` is a locked profile input, so
 changing the version before the matching lockfile input and profile plan are published can make the
 tree un-restorable. Follow the accepted [decision-19](../../../../backlog/decisions/decision-19%20-%20Publish%20the%20inputs%2C%20lock%20once%2C%20and%20publish%20the%20plan%20before%20the%20tag.md)
-sequence before committing the version bump. Keep the seed pin on the newest published release;
+sequence before committing a version bump. Keep the seed pin on the newest published release;
 a candidate cannot pin its own not-yet-published binary.
 
 ## Precondition for 0.2 and later
@@ -53,32 +66,30 @@ Record the exact candidate commit and complete every item below against that com
 run on a different SHA is useful context, but is not a substitute for evidence on the
 candidate.
 
-- [ ] The candidate is merged to `main`; record its full 40-character commit SHA.
-- [ ] The required CI checks pass on that SHA: quality/security, workspace tests and
+- [x] The candidate is merged to `main`; record its full 40-character commit SHA.
+- [x] The required CI checks pass on that SHA: quality/security, workspace tests and
   coverage, CLI/profile/storage acceptance, both Linux profile jobs, and native standalone
   release-artifact smoke jobs for Linux x86_64, macOS arm64, and Windows x86_64.
-- [ ] The **Release & Publish** acceptance jobs pass on that SHA. Profile journeys run as
+- [x] The **Release & Publish** acceptance jobs pass on that SHA. Profile journeys run as
   separate required jobs (`Required release profile rust-pixi / linux-64` and
   `rust-standalone / linux-64`), matching CI's split. Do not fold them back into one job:
   a single runner cannot hold the restored sandbox, the full `target/` tree, and a profile
   build at once, so the journeys fail on disk exhaustion rather than on product behavior.
-- [ ] The **Release & Publish** workflow is dispatched on that candidate with
-  `publish=false`. Its Linux/macOS/Windows binary and Conda-package builds succeed, native
-  archive checksums and extracted-binary smoke tests pass, Conda artifact checksums and
-  archive integrity verify, a combined candidate asset bundle is produced, and both
-  publication jobs are skipped.
-- [ ] Review the workflow run and its job summaries; confirm the candidate SHA matches the
-  one selected above and that no release tag was pushed during rehearsal.
-- [ ] The 0.1 release-scope review is signed. [decision-8](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-8%20-%200.1-release-scope-review.md)
-  must have every approval field filled by a maintainer, not left `pending`. A GO recorded
-  while the review is still `proposed` does not count, because it asserts a claim set nobody
-  approved.
-- [ ] The seed pin in `isolock.toml` names the newest **published** release, and
-  `sh tools/run release check-seed-pin` exits zero on the candidate. It cannot name the version
-  being tagged, because that artifact does not exist yet; the check excludes the tag under build
+- [x] For the `v0.3.0` candidate, the **Release & Publish** workflow has a successful
+  `workflow_dispatch` run on the exact SHA. Linux/macOS/Windows binary and Conda-package builds,
+  native archive checksum and extracted-binary smoke tests, Conda checksum/archive checks, and
+  candidate assembly passed; all three publication jobs were skipped.
+- [x] Review the run and job summaries; confirm the head SHA matches the selected candidate and
+  record the completed and skipped job outcomes.
+- [x] The 0.1 release-scope review is signed. [decision-8](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-8%20-%200.1-release-scope-review.md)
+  has every approval field filled by a maintainer, not left `pending`.
+- [x] The seed pin in `isolock.toml` named the newest **published** release, and
+  `sh tools/run release check-seed-pin` exited zero on the candidate. It could not name the version
+  being tagged, because that artifact did not exist yet; the check excludes the tag under build
   for exactly that reason.
 - [ ] A maintainer records an explicit GO/NO-GO decision, date, candidate SHA, and links to
-  the CI and non-publishing release workflow runs below.
+  the CI and `workflow_dispatch` runs below. A candidate-specific decision was not recorded in
+  this checklist before `v0.3.0` was published; see the evidence record.
 
 ### Published — 0.2.0
 
@@ -181,6 +192,7 @@ one.
 | `be4398374d09532ed4d6cc793d128860417acc3b` (`main`) | [CI passed](https://github.com/Archont561/isolock/actions/runs/45233919422) | [acceptance, all native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped](https://github.com/Archont561/isolock/actions/runs/45236330031) | **GO, 2026-11-23**, `v0.1.0` tagged and pushed |
 | `dcdf545fffe3cad877083c71d4a2ff75758a9b98` (`main`) | [CI passed](https://github.com/Archont561/isolock/actions/runs/45351039538) | [acceptance, both per-profile jobs, all native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped](https://github.com/Archont561/isolock/actions/runs/45348849749); the full publishing run succeeded afterward (see below) | **GO, 2026-11-24**, `v0.1.0` re-tagged and published |
 | `a5fac17909bb288135268a9d80821f97d14440a8` (`main`) | [CI passed](https://github.com/Archont561/isolock/actions/runs/45974246760) | [acceptance, both per-profile jobs, all three native builds, standalone checksums/smokes, Conda checksums/archive checks, and candidate bundle passed; both publish jobs skipped and no tag created](https://github.com/Archont561/isolock/actions/runs/46373192217) | **GO, 2026-11-30**, [scope review signed](https://github.com/Archont561/isolock/blob/main/backlog/decisions/decision-8%20-%200.1-release-scope-review.md); no tag moved, `v0.1.0` still at `dcdf545` |
+| `6dc319d6c07e82286e97c17cde0745f32f1c3b3d` (`main`, tag `v0.3.0`) | [CI](https://github.com/Archont561/isolock/actions/runs/52409642966) and [native smoke](https://github.com/Archont561/isolock/actions/runs/52409643051) passed | [Successful `workflow_dispatch` run](https://github.com/Archont561/isolock/actions/runs/52410813392) on this SHA: acceptance, profile journeys, native builds, artifact checks, and candidate assembly passed; all three publication jobs were skipped | **Published** via [tag-triggered run](https://github.com/Archont561/isolock/actions/runs/52414889785); candidate-specific GO record not captured in this checklist |
 
 ## Publication runs
 
@@ -262,6 +274,22 @@ platform's standalone archive, platform binary, Conda package, and `SHA256SUMS`.
 the release assets and verify the checksums. Confirm the Conda packages are visible in the
 `archont561/archont561` Prefix.dev channel. Record the published release URL and final tag
 commit in the evidence table or release notes.
+
+### Recorded for `v0.3.0`
+
+- Release: [v0.3.0](https://github.com/Archont561/isolock/releases/tag/v0.3.0), not a prerelease.
+- Candidate: `6dc319d6c07e82286e97c17cde0745f32f1c3b3d`.
+- Assets: three Conda packages, three standalone binaries, three platform archives, and
+  `SHA256SUMS`.
+- Validation run: [workflow_dispatch 52410813392](https://github.com/Archont561/isolock/actions/runs/52410813392)
+  completed successfully on the exact candidate SHA; all three publication jobs were skipped.
+- Publication: [run 52414889785](https://github.com/Archont561/isolock/actions/runs/52414889785)
+  succeeded after the macOS arm64 artifact-verification job was retried for hosted-runner capacity.
+- Current main verification after the seed/plan update: [CI 52528383864](https://github.com/Archont561/isolock/actions/runs/52528383864)
+  and [Native smoke 52528383835](https://github.com/Archont561/isolock/actions/runs/52528383835) passed.
+
+The release and run evidence are recorded here. The candidate-specific GO/NO-GO decision was
+not captured in this checklist before publication; do not infer it retroactively from green runs.
 
 ### Recorded for `v0.1.0`
 

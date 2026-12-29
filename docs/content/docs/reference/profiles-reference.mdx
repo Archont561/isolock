@@ -175,7 +175,12 @@ on shared seed policy. Ambiguous executable names are rejected, not silently ove
 A standalone Python root uses `pypi-lock = "requirements.lock"` containing exact
 platform-resolved `name==version --hash=sha256:DIGEST` wheel pins. A JavaScript root uses
 `javascript-lock = "package-lock.json"` (also Bun, pnpm, or Yarn tarball locks).
-Declare `catalog = "catalog.json"` for either adapter. The JSON catalog is an array:
+Declare `catalog = "catalog.json"` for either adapter. Bun `bun.lock` files with
+`lockfileVersion` 0, 1, or 2 are supported; v2 requires `configVersion = 1`. The planner
+accepts Bun's JSONC comments and trailing commas. It derives installation paths from each
+package key and retains all distinct paths when the same package identity appears more than
+once. Repeated descriptors with conflicting metadata are rejected instead of being collapsed.
+The JSON catalog is an array:
 
 ```json
 [

@@ -44,8 +44,11 @@ identifier syntax; ranges and version solving are not supported.
 Optional `metadata` retains the existing registry-plan fields: `filename`, `subdir`,
 `registry_metadata`, and `requires_python`. A metadata filename must equal the record's
 filename. Registry metadata remains the reviewer's responsibility; ingestion verifies bytes,
-not the archive's package identity or dependency closure. The legacy `AirlockPlan` projection
-supports one archive per registry/name/version, not multiple wheel or Conda build variants.
+not the archive's package identity or dependency closure. For non-Conda registries, the legacy
+`AirlockPlan` projection still permits one archive per registry/name/version, so multiple PyPI
+wheel variants for one version are not supported. Conda records use the exact archive filename
+as identity: distinct builds of the same name/version coexist, while re-publishing the same
+filename with different bytes or metadata is refused.
 
 The schema rejects unknown fields, duplicate identities/filenames, unsafe basenames, and
 credential-bearing sources. Sources must be HTTPS or `file://` URLs without userinfo, query
@@ -129,12 +132,25 @@ isolock ingest --manifest isolock.ingest.json --artifacts originals
 ```
 
 The defaults are `--manifest isolock.ingest.json` and `--artifacts .`. To select only exact
-reviewed records from a larger manifest, pass an ecosystem and package pins:
+reviewed records from a larger manifest, pass an ecosystem and package selectors. Non-Conda
+registries use `NAME==VERSION`; for Conda, that form selects every pinned build of the name and
+version, while an exact archive filename selects one build:
 
 ```sh
+# Select a reviewed Cargo package.
 isolock ingest --manifest isolock.ingest.json --artifacts originals \
   --registry cargo demo==1.0.0
+
+# Select all pinned Conda builds of this version, or one exact build.
+isolock ingest --manifest isolock.ingest.json --artifacts originals \
+  --registry conda fastar==0.12.0
+isolock ingest --manifest isolock.ingest.json --artifacts originals \
+  --registry conda fastar-0.12.0-h12345678_4.conda
 ```
+
+`push --registry conda` accepts the same version or exact-filename selectors. Every selector
+must match an artifact in the reviewed manifest; a missing archive name fails instead of
+silently selecting a nearby build.
 
 Ingestion checks **every supplied original**, including cache hits and records sharing a
 digest. It stages and validates the selected batch before importing any of its bytes into
