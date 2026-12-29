@@ -1,12 +1,12 @@
 ---
-title: What a locked profile guarantees
-description: Receipts, retention, and the boundaries a materialized profile does and does not promise.
+title: Locked-profile guarantees and boundaries
+description: What profile receipts, materialization, and retention guarantee—and what remains outside the seal.
 ---
 
-This page explains what holding a locked profile actually buys you — what the receipts record, what
-garbage collection is allowed to remove, and which boundaries are explicit non-goals. The
-declarations are in [profile configuration reference](./profiles-reference.mdx); the steps that
-produce a profile are in [materializing a locked profile](./profiles-materialize.mdx).
+This explanation covers what holding a locked profile actually buys you — what receipts record, what
+garbage collection is allowed to remove, and which boundaries are explicit non-goals. Declarations
+are in the [profile configuration reference](../reference/profiles-reference.mdx); the operational
+steps are in [Materialize a locked profile](../guides/materializing-profiles.mdx).
 
 ## Materialization and receipts
 
@@ -154,6 +154,18 @@ tree which no longer matches its derivation.
 A profile that plans git dependencies therefore builds offline with the origin repository
 unreachable. Cargo's own `[patch]` cannot do this: it still resolves the original git source
 first. See `backlog/docs/doc-10 - Cargo-git-dependencies-in-a-locked-profile.md` for why each alternative fails.
+
+## Activation and sealed profiles
+
+The activation file Isolock writes prepends the profile's `bin/` directory to `PATH`. Each
+executable there is an Isolock launcher or a verified seed. It deliberately does not export
+`CONDA_PREFIX`, `CONDA_DEFAULT_ENV`, or `PIXI_ENVIRONMENT_NAME`: the restored prefix is sealed,
+not a writable package-manager environment. Letting a child treat it as writable would make
+later receipt checks fail for bytes the plan never declared.
+
+For that reason `pixi run` is not the documented way to use a restored profile. Read the
+profile's environment from its plan or from `ISOLOCK_PIXI_ENVIRONMENT`. To run package-manager
+commands against the reviewed closure, use the [proxy guide](../guides/proxy.mdx).
 
 ## Garbage collection and CI
 

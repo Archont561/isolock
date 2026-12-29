@@ -69,7 +69,7 @@ pixi run --as-is --offline tools test coverage
 - [Architecture Documents](backlog/docs/) - CAS layout, Git orphan branch storage, loopback proxy interception, and POSIX bootstrapping
 - [Architecture Decisions](backlog/decisions/) - recorded ADRs for zero-infrastructure storage, pure shell bootstrapping, and canonical crate reuse
 - [Support and Test Matrix](docs/content/docs/reference/support.mdx) - tested targets, workflows, and explicit release limits
-- [Release Validation Checklist](docs/content/docs/reference/release-checklist.mdx) - candidate gate, rehearsal, and go/no-go record
+- [Release Validation Guide](docs/content/docs/guides/release-checklist.mdx) - candidate gate, rehearsal, and go/no-go record
 - [Backlog & Roadmap](backlog/README.md) - delivery milestones, tasks, and acceptance criteria
 - [Gherkin Contracts](backlog/features/) - executable specification scenarios for CAS, proxy, and plan verification
 

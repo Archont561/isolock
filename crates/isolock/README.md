@@ -43,7 +43,7 @@ Replace `--remote` with `--offline` when the required objects are already in loc
 generated `.isolock/bootstrap.sh` pins its storage generation, provisions verified seed tools,
 and synchronizes the selected profile. The materialized prefix is under
 `.isolock/profiles/NAME/PLATFORM/<manifest-digest>/`. See
-[profile materialization](../../docs/content/docs/reference/profiles-materialize.mdx).
+[profile materialization guide](../../docs/content/docs/guides/materializing-profiles.mdx).
 
 The older positional archive mode remains available for v1 environment manifests. Provide
 `.isolock/environments/<environment>.manifest` and matching archives under `.isolock/blobs/`.

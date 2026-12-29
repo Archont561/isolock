@@ -1,1 +1,11 @@
-{ "title": "Reference", "defaultOpen": false, "pages": ["profiles-reference", "profiles-materialize", "profiles-semantics", "quality", "release-checklist", "support"] }
+{
+  "title": "Reference",
+  "defaultOpen": false,
+  "pages": [
+    "cli",
+    "profiles-reference",
+    "proxy-reference",
+    "quality",
+    "support"
+  ]
+}

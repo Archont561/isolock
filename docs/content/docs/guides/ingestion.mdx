@@ -5,10 +5,16 @@ description: Verify pinned originals, publish linear storage commits, and restor
 
 ## The supported path
 
-Isolock implements **reviewed artifact → verified CAS → explicit Git publication → offline
-consumer**. It does not resolve versions, discover transitive dependencies, or turn an
-unreviewed download into a trusted pin. Planning and materialization do not acquire upstream
-artifacts. Storage transfer is a separate, explicit operation.
+This is a maintainer procedure for **reviewed artifact → verified CAS → explicit Git publication
+→ offline consumer**. In order: review exact pins, ingest the original bytes, publish the
+payloads, lock and publish the profile, then test a cold consumer. The order prevents a plan
+from naming bytes the generation does not carry. For option syntax, see the
+[CLI reference](../reference/cli.mdx); for the profile fields those commands consume, see the
+[configuration reference](../reference/profiles-reference.mdx).
+
+Isolock does not resolve versions, discover transitive dependencies, or turn an unreviewed
+download into a trusted pin. Planning and materialization do not acquire upstream artifacts.
+Storage transfer is a separate, explicit operation.
 
 Keep reviewed JSON/TOML and lockfiles with code. Keep original archives and CAS payloads
 out of code branches. Nothing in this guide requires checking out a storage branch in the

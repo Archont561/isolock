@@ -1,0 +1,122 @@
+---
+title: Materialize a locked profile
+description: Prepare a reviewed profile, fetch its closure, and restore it offline.
+---
+
+This guide assumes that `isolock.toml`, the ecosystem lockfiles, and reviewed artifact pins
+already describe the profile you want. Isolock does not solve versions or turn an unreviewed
+download into a pin. If the bytes are not in your local CAS or published storage yet, first
+follow [reviewed ingestion and publication](./ingestion.mdx).
+
+For field-by-field configuration, see the [profile configuration reference](../reference/profiles-reference.mdx).
+For guarantees and boundaries, see [how a locked profile behaves](../architecture/profiles-semantics.mdx).
+
+## 1. Scaffold only when you need a starting point
+
+```sh
+isolock init --profile dev --platform linux-64
+```
+
+`init` writes a minimal `isolock.toml`. Without `--seed-source`, it leaves the seed block
+commented and writes no `isolock.ingest.json`: an empty manifest is not useful, and a local
+`file://` source would not be portable. If you supply `--seed-source`, the generated manifest
+contains one record for the running Isolock executable; add every other reviewed original it
+needs before ingestion.
+
+The scaffold is not a ready-to-run profile. Review and fill every required pin, source, and
+lockfile path with real values before continuing. A digest must name bytes a reviewer can
+verify; placeholders fail `config check`. Existing files are not replaced unless you explicitly
+pass `--force`.
+
+## 2. Validate and lock the declaration
+
+```sh
+isolock config check
+isolock plan --profile dev --platform linux-64
+```
+
+Review the generated `.isolock/plans/dev-linux-64.lock` alias and its immutable object under
+`.isolock/plans/objects/`. If your profile needs seed or runtime pins derived from the locked
+closure, review them with `seed-pins` and then recheck the lock:
+
+```sh
+isolock seed-pins --profile dev --platform linux-64 --write
+isolock plan --profile dev --platform linux-64 --ci
+```
+
+`seed-pins` reads the plan; it cannot create the first plan. When you are setting up the first
+profile and need seed information from an already-published generation, follow the derivation
+notes in the [minimum-configuration explanation](../architecture/minimum-configuration.mdx).
+
+## 3. Write the bootstrap manifest, then fetch
+
+```sh
+isolock seed-manifest --profile dev --platform linux-64
+isolock fetch --profile dev --platform linux-64
+```
+
+Review and commit the generated `.isolock/seeds/dev-linux-64.manifest` and
+`.isolock/bootstrap.sh` alongside the plan files. `fetch` transfers the selected closure from
+configured storage into CAS and verifies each digest; it does not contact package registries.
+For Git transport, it may transfer a broader snapshot before retaining only the selected
+closure locally. The publication order and its history-floor rule are described in the
+[adoption guide](./adoption.mdx).
+
+Now check that the local lockfiles still match and the closure is complete:
+
+```sh
+isolock plan --profile dev --platform linux-64 --ci
+```
+
+A successful check reports `locked inputs match; ALL DEPENDENCIES SATISFIED`. A changed
+lockfile or configuration is drift: review it and create a new plan rather than bypassing the
+check.
+
+## 4. Restore offline and use the profile
+
+```sh
+isolock sync --profile dev --platform linux-64 --locked --offline
+. .isolock/activate/dev-linux-64
+```
+
+Run a command that belongs to the profile, for example:
+
+```sh
+cargo build --locked --offline
+```
+
+`sync --offline` refuses all transport and fails with the missing artifacts if the closure is
+not already in CAS. Run `sync` again to re-check and reuse the same locked profile. If you want
+a single command that restores before running a child, use `isolock exec --restore`; its flags
+and child-argument rules are in the [CLI reference](../reference/cli.mdx).
+
+## Bootstrap without an installed Isolock command
+
+The generated shell script can provision the verified Isolock seed before materializing the
+profile:
+
+```sh
+sh .isolock/bootstrap.sh --profile dev --platform linux-64 --offline
+```
+
+For an incomplete local CAS, use the published Git generation or a local directory snapshot:
+
+```sh
+# The generated storage branch is available from this checkout's `origin`:
+sh .isolock/bootstrap.sh --profile dev --platform linux-64 --remote
+
+# Or point at a directory snapshot containing plans/ and cas/:
+sh .isolock/bootstrap.sh --profile dev --platform linux-64 --source /srv/isolock-snapshot
+```
+
+The script requires a reviewed seed manifest and a host matching the selected platform. It
+checks the seed and plan digests before executing the verified Isolock binary; it never falls
+back to an Isolock, Pixi, or runtime found on `PATH`. The `sync` command and its `bootstrap`
+alias are the same materialization step.
+
+## Related tasks
+
+- [Adopt Isolock in a repository](./adoption.mdx) — files to commit, storage publication, and a cold consumer restore.
+- [Review and publish artifacts](./ingestion.mdx) — prepare the CAS and storage generation this profile consumes.
+- [Configure a local registry proxy](./proxy.mdx) — run package-manager commands against reviewed bytes.
+- [Command-line reference](../reference/cli.mdx) — command options and aliases.

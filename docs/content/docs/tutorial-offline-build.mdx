@@ -1,16 +1,17 @@
 ---
 title: Build this repository offline
-description: Restore a verified toolchain from the storage generation and compile the workspace with no network, in five steps.
+description: Restore the reviewed Linux toolchain and compile the workspace without registry or network access.
 ---
 
-This tutorial takes you from an empty directory to a compiled workspace, using a toolchain that was
-verified by digest and no network access. It has one path and no alternatives, and each step names
-what you should see before you continue. The transcript below is a preserved run from the v0.2.1
-repository snapshot. Its counts, digest prefixes, timings, and printed version are historical; rerun
-the commands against the current checkout for current v0.3.0 output.
+This tutorial takes a fresh clone through a complete offline build. It uses the repository's
+reviewed `rust-pixi` profile and one path: restore the seed and closure, activate the profile,
+check the lock, then build. The displayed outcomes are intentionally schematic; plan digests,
+closure counts, local paths, tool versions, and timings change when the reviewed profile changes.
 
-Allow about ten minutes: a two-minute fetch and a two-minute first build are most of it, and about
-3 GiB of disk.
+Use a Linux x86_64 host with `git`, `tar`, `sha256sum` or `shasum`, and a POSIX shell. Plan for
+roughly 3 GiB for the restored profile plus space for the build's `target/` directory. The
+repository's [support matrix](./reference/support.mdx) is the authority for tested hosts and
+platforms.
 
 ## 1. Clone the repository
 
@@ -19,21 +20,17 @@ git clone --depth 1 https://github.com/Archont561/isolock.git
 cd isolock
 ```
 
-You now have the code and the *reviewed text* that describes the toolchain: a plan in
-`.isolock/plans/`, a seed manifest in `.isolock/seeds/`, and the bootstrap script. Check that the
-directory is small:
+The checkout contains reviewed text — a plan in `.isolock/plans/`, a seed manifest in
+`.isolock/seeds/`, and the bootstrap script — but not the large profile payloads. Check the
+size of the checked-in state:
 
 ```sh
 du -sh .isolock
 ```
 
-```text
-2.3M	.isolock
-```
-
-**A fresh clone has the declarations and none of the bytes, and no `isolock` binary at all.** That
-is the design, not a broken checkout. The payloads live in a separate Git branch — the storage
-generation — and the next step fetches exactly the ones this plan locks.
+The exact size varies with the plan history. A fresh checkout has neither the profile bytes nor
+an `isolock` executable on `PATH`; the next step obtains the verified Isolock seed and payloads
+from the separate storage generation.
 
 ## 2. Restore the toolchain
 
@@ -41,43 +38,30 @@ generation — and the next step fetches exactly the ones this plan locks.
 sh .isolock/bootstrap.sh --profile rust-pixi --platform linux-64 --remote
 ```
 
+A successful run ends with a ready profile and its activation command. The path and digest
+prefix vary:
+
 ```text
-isolock transport: Git fallback fetches a broader snapshot; profile selection is local, not blob-selective transfer
-From https://github.com/Archont561/isolock
- * branch            isolock/v1 -> FETCH_HEAD
-isolock transport: Git fallback fetches a broader storage snapshot; profile selection is local, not blob-selective transfer
-Fetched 477 selected blob(s); unrelated profiles were not copied into CAS
-Profile rust-pixi/linux-64 ready: …/.isolock/profiles/rust-pixi/linux-64/3a20dc52…
+Profile rust-pixi/linux-64 ready: .isolock/profiles/rust-pixi/linux-64/<plan-digest>
 Activate: . .isolock/activate/rust-pixi-linux-64
 ```
 
-This one command provisions the published `isolock` seed, verifies its digest, and runs
-`isolock sync` for the profile. It took **1 m 53 s** here. It needs `git`, `tar`, and `sha256sum` or
-`shasum`, and nothing else — in particular it does not need Isolock installed, because the seed it
-verifies *is* the client.
-
-`477 selected blob(s)` is the number to check. The plan locks 474 artifacts plus 3 lockfile inputs,
-and a different number means the plan and the generation disagree.
+This one command verifies and provisions the published Isolock seed, reads the locked plan and
+its selected payloads from storage, then runs the equivalent of `isolock sync`. It needs no
+preinstalled Isolock. Git transport may fetch a broader snapshot than the profile closure; the
+bootstrap script verifies and uses only the objects selected by the reviewed manifest. Do not
+treat a Git transfer count as a stable profile-size check.
 
 ## 3. Activate the profile
 
 ```sh
 . .isolock/activate/rust-pixi-linux-64
-```
-
-```sh
 cargo --version
 rustc --version
 ```
 
-```text
-cargo 1.100.0 (3acc79c0c 2026-11-05)
-rustc 1.100.0 (0ef1bc386 2026-11-09)
-```
-
-Activation puts the restored toolchain first on `PATH` and points `CARGO_HOME` at the verified
-vendor tree. It does not touch anything outside this shell; open a new terminal and you are back to
-your system tools.
+The first path on `PATH` now comes from the verified profile. The versions should match the
+reviewed plan. Activation affects this shell only; a new terminal returns to its normal toolchain.
 
 ## 4. Confirm the closure
 
@@ -85,15 +69,15 @@ your system tools.
 isolock plan --ci
 ```
 
+Expected result:
+
 ```text
-inferred profile rust-pixi from the single declared profile, and platform linux-64 from this host
 Profile rust-pixi/linux-64: locked inputs match; ALL DEPENDENCIES SATISFIED
 ```
 
-`--ci` compares the locked plan against what is actually in CAS and against the lockfile inputs.
-Before step 2 the same command exits 1 and lists 477 absent digests. That failure is correct — it
-tells you what is missing instead of fetching it — and it is why this step comes after the restore
-rather than before it.
+This checks both the recorded lockfile inputs and the locally available closure; it does not
+fetch anything. If it reports drift or missing artifacts, stop and follow the reported remedy
+rather than proceeding with a partial profile.
 
 ## 5. Build with no network
 
@@ -101,44 +85,32 @@ rather than before it.
 cargo build --workspace --locked --offline
 ```
 
-```text
-   Compiling isolock v0.2.1 (/path/to/isolock/crates/isolock)
-   …
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 31s
-```
-
-`--locked` refuses to update `Cargo.lock`; `--offline` refuses to reach the network. To show that
-the build does not depend on an ambient cache or a warm network, run it again with both taken away:
+`--locked` refuses to change `Cargo.lock`; `--offline` refuses Cargo's network fallback. To
+also remove ambient environment and network access on a Linux host that permits user
+namespaces, run the build again from the repository root:
 
 ```sh
-unshare -rn env -i HOME=/tmp/empty PATH=/usr/bin:/bin \
+unshare -rn env -i HOME=/tmp/isolock-empty PATH=/usr/bin:/bin \
   bash -c 'cd "$PWD" && . .isolock/activate/rust-pixi-linux-64 && cargo build --workspace --locked --offline'
 ```
 
-```text
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.15s
-```
-
-`unshare -rn` removes the network namespace, and `env -i` removes every inherited variable
-including `HOME`. The second run finishing in 0.15 s proves it reused the build from the first,
-which is the point: nothing had to be downloaded to get there.
+Here `unshare -rn` removes network access and `env -i` starts without inherited package-manager
+or Cargo settings. If your host does not permit `unshare`, the first build still exercises
+Cargo's offline mode; it just does not provide the additional network-namespace check.
 
 ## What you have now
 
-A compiled workspace, built from a toolchain that was verified by digest against bytes fetched from
-the storage generation, with the network removed. The `isolock` you used came from that fetch, not
-from `PATH`.
+The workspace was built from a toolchain whose selected bytes were verified against the
+reviewed plan and fetched from the storage generation. The `isolock` command used during
+bootstrap came from that verified seed, not from `PATH`.
 
 From here:
 
-- **[Adopting Isolock](./guides/adoption.mdx)** — the files a consumer commits and the order that produces
-  a published profile.
-- **[Reviewed ingestion and publication](./guides/ingestion.mdx)** — how artifacts become verified
-  payloads in the first place.
-- **[Locked environment profiles](./guides/profiles.mdx)** — declaring a different closure than
-  `rust-pixi`.
+- [Materialize a locked profile](./guides/materializing-profiles.mdx) explains the same steps for a project's own profile.
+- [Adopting Isolock](./guides/adoption.mdx) covers committed files, publication order, and a cold consumer restore.
+- [Reviewed ingestion and publication](./guides/ingestion.mdx) explains how reviewed originals enter storage.
+- [Command-line reference](./reference/cli.mdx) lists commands, common options, and aliases.
 
-If step 2 failed, the cause is almost always one of two things: the generation does not carry the
-plan object this tree's seed manifest names, or the pinned seed cannot read this `isolock.toml`.
-Both are release-time defects with their own gates, described in
-[publication order](./architecture/release-publication-order.mdx).
+If bootstrap fails, first check that the generation carries the plan object named by the seed
+manifest and the payloads named by that plan. The [release publication explanation](./architecture/release-publication-order.mdx)
+describes how those objects are delivered and the checks that catch an incomplete generation.

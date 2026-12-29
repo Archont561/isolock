@@ -1,11 +1,13 @@
 ---
-title: The minimum viable configuration
-description: Which lines a profile actually needs, which come from the generation, and which are decoration.
+title: Why the profile configuration has this shape
+description: Measured reasons fields are required, inherited from storage, or hashed despite not being read.
 ---
 
-A configuration file for this project was 40 lines, and a measured 5 of them did nothing. This
-page states the minimum, with the measurement behind each removal, so a new profile starts
-small and every line it grows is one somebody chose.
+This is an explanation of the measured configuration choices for this repository, not a drop-in
+scaffold. Start with the [profile configuration reference](../reference/profiles-reference.mdx) for
+field definitions, then use [Materialize a locked profile](../guides/materializing-profiles.mdx) for
+the workflow. The measurements below show why some lines are required, some come from defaults or
+the storage generation, and some are decoration.
 
 ## The measured minimum
 
