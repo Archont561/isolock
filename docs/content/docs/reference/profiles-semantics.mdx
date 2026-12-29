@@ -58,11 +58,14 @@ produce a profile are in [materializing a locked profile](./profiles-materialize
   environment so the Conda solve pins it. Isolock will not fetch or install it for you,
   for the same reason it will not fetch anything else a lockfile did not name.
 - **JavaScript:** locked destinations and executable entries are restored without running
-  lifecycle scripts. `bun x NAME`/`bunx NAME` dispatch only to restored executable names,
-  never registry resolution; missing names fail before calling Bun. Resolution-changing
-  Bun subcommands are disabled and normal execution uses `--no-install`. Node is exposed
-  with its verified runtime and restored tree. Only one distinct `node_modules` projection
-  may own a workspace; use separate workspaces for incompatible JavaScript profiles.
+  lifecycle scripts. Each package tarball must contain exactly one top-level directory; the
+  directory may have any name, but its `package.json` name and version must match the lock.
+  Multiple roots, missing metadata, or a name/version mismatch fail closed. `bun x NAME`/`bunx NAME`
+  dispatch only to restored executable names, never registry resolution; missing names fail
+  before calling Bun. Resolution-changing Bun subcommands are disabled and normal
+  execution uses `--no-install`. Node is exposed with its verified runtime and restored tree.
+  Only one distinct `node_modules` projection may own a workspace; use separate workspaces
+  for incompatible JavaScript profiles.
 
 `.isolock/receipts/PROFILE-PLATFORM.json` records manifest/provider/environment, exact
 original/linked artifact groups, shared payload paths, materializer versions, and derived

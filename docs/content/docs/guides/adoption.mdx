@@ -153,12 +153,16 @@ several ecosystems takes one run per registry, then one run that publishes the p
 ```text
 # 1. payloads, once per registry; each run merges at the current storage tip
 registry = cargo     packages = <the cargo NAME==VERSION list>     profile =    platform =
-registry = conda     packages = <the conda NAME==VERSION list>     profile =    platform =
+registry = conda     packages = <the conda NAME==VERSION or exact archive filenames>  profile =    platform =
 
 # 2. the profile, after every payload it selects is in the generation
 registry = cargo     packages = <any reviewed selection>            profile = rust-pixi
                                                                     platform = linux-64
 ```
+
+For Conda, a `NAME==VERSION` selection includes all reviewed builds for that version; an exact
+archive filename selects one build. Use the exact filename when a dispatch should publish only
+one build that shares its package name and version with another.
 
 Payloads alone are not a published profile. The plan guard extracts the storage snapshot and
 plans against it, so a run that published only objects would leave the guard auditing a
